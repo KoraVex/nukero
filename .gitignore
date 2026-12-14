@@ -28,17 +28,31 @@ __pycache__/
 **/.build/
 .swiftpm/
 **/.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserdata
 *.xcresult
 app/VPNGuardApp/VPNGuard.app/
 *.app/
 
-# Scratch files
+# IDEs & coverage
+.vscode/
+.idea/
+coverage/
+*.profraw
+*.profdata
+
+# Scratch files & local release archives
 *.bak
 *.tmp
 AUDIT_REPORT.md
+VPNGuard-*.zip
+VPNGuard-*.zip.sha256
+VPNGuard-*.zip.sig
 
-# Pinned upstream binaries fetched by scripts/fetch-third-party.sh
+# Pinned upstream binaries and Go build tools
 /third_party/
+/build-tools/
 
 # vpnguard-awg built in place by hand (release builds go to libexec/)
 /src/awg/vpnguard-awg
