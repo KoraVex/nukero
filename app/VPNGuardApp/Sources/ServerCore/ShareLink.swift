@@ -2,7 +2,7 @@ import Foundation
 import VPNGuardSchema
 
 /// Shared share-link parsing (`vless://`, `trojan://`, `vmess://`, `ss://`) and Xray
-/// `streamSettings` construction. Matches `src/vpnguard_core/share_link.py` 1:1.
+/// `streamSettings` construction.
 public enum ShareLinkParser {
     public typealias ParamGetter = (_ key: String, _ defaultValue: String) -> String
 

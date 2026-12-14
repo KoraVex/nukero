@@ -1,6 +1,6 @@
 import Foundation
 
-/// Default routing rules and preset domain lists matching `src/vpnguard_core/constants.py`.
+/// Default routing rules and preset domain lists.
 public enum RoutingDefaults {
     public static let ruDirectDomains: [String] = [
         ".ru", ".рф", ".xn--p1ai", ".su", "2gis.com", "yandex.ru", "ya.ru",

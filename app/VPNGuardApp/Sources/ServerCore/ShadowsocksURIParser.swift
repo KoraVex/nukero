@@ -2,7 +2,7 @@ import BypassProbeCore
 import Foundation
 import VPNGuardSchema
 
-/// `ss://` Shadowsocks URI parser (SIP002 + legacy base64) matching `src/vpnguard_core/shadowsocks_uri.py` 1:1.
+/// `ss://` Shadowsocks URI parser (SIP002 + legacy base64).
 public enum ShadowsocksURIParser {
     /// Lower-case method name -> canonical Xray Shadowsocks method name.
     public static let methods: [String: String] = [

@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-/// RFC 1035 DNS A-record query builder and response parser matching `gid890_worker.py`.
+/// RFC 1035 DNS A-record query builder and response parser.
 public enum DNSCodec {
     public enum DNSError: Error, Equatable, CustomStringConvertible {
         case emptyHostname

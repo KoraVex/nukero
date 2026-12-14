@@ -21,8 +21,7 @@ public struct AuditRunOutcome: Equatable, Sendable {
 }
 
 /// 16-point active leak penetration audit (`vpnguard test`).
-/// Matches `src/vpnguard_core/audit_sandbox_checks.py`, `audit_system_checks.py`, and `diagnostics.py` 1:1,
-/// using native `vpnguard-cli audit-probe` instead of inline Python subprocesses.
+/// Runs sandbox, DNS, IPv6, PF, and daemon checks via native `vpnguard-cli audit-probe`.
 public enum AuditRunner {
     public typealias PortChecker = (_ host: String, _ port: Int, _ timeout: TimeInterval) -> Bool
     public typealias Socks5DNSChecker = (_ host: String, _ socksPort: Int) -> (ok: Bool, error: String?)

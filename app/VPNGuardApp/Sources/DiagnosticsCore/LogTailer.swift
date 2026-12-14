@@ -5,7 +5,6 @@ import SysNetCore
 import VPNGuardSchema
 
 /// Bounded reverse-tail log reader, sensitive literal collector, and `vpnguard logs --json` builder.
-/// Matches `src/vpnguard_core/logs.py` 1:1.
 public enum LogTailer {
     private static let safeIPs: Set<String> = [
         "127.0.0.1", "0.0.0.0", "1.1.1.1", "77.88.8.8", "172.19.0.1", "172.19.0.2",

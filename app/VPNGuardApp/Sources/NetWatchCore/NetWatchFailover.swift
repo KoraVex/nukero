@@ -254,7 +254,7 @@ public final class NetWatchFailover {
         host.publishFailoverState(Self.encodeState(monitor, context: context, now: host.now))
     }
 
-    /// JSON read back by `read_failover_state()` in `failover_settings.py`; times are Unix seconds.
+    /// Encodes `failover_state.json` read by `FailoverSettings`; timestamps are Unix seconds.
     static func encodeState(_ monitor: FailoverMonitor, context: FailoverContext, now: Date) -> Data {
         func unix(_ date: Date?) -> Any { date.map { Int($0.timeIntervalSince1970) } ?? NSNull() }
         var object: [String: Any] = [

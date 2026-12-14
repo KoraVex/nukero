@@ -2,7 +2,6 @@ import Foundation
 import VPNGuardSchema
 
 /// Active local proxy resolution for sandboxed processes and diagnostics.
-/// Matches `resolve_active_proxy()` in `src/vpnguard_core/sandbox.py` 1:1.
 public struct ActiveProxyEndpoint: Equatable, Sendable {
     public let host: String
     public let socksPort: Int

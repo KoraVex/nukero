@@ -2,7 +2,6 @@ import CoreRuntime
 import Foundation
 
 /// Detection of foreign VPN tunnels, IPv6-only networks, system proxies, and DNS resolvers.
-/// Matches `src/vpnguard_core/network_conflicts.py` 1:1.
 public enum NetworkConflicts {
     public static let ipv6OnlyNetworkWarning =
         "Сеть работает только по IPv6 (NAT64): VPNGuard туннелирует только IPv4, поэтому " +

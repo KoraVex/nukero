@@ -63,7 +63,6 @@ public struct PFStatus: Equatable, Codable, Sendable {
 }
 
 /// PF inspection, blocked-packet parsing, stale state flushing, and `<gid888_lan_allow>` table management.
-/// Matches `src/vpnguard_core/pf_control.py` 1:1.
 public enum PFControl {
     public static let pfctl = "/sbin/pfctl"
     public static let ifconfig = "/sbin/ifconfig"

@@ -7,7 +7,6 @@ import VPNGuardSchema
 
 /// Compiles `rules.json` into fail-closed `sing-box.json`, validates via `vpnguard-singbox check`,
 /// atomically applies rules with `.bak` rollback, and implements `internal render-configs`.
-/// Matches `src/vpnguard_core/routing.py` and `rules_commands.py` 1:1.
 public enum SingBoxBuilder {
     public enum RoutingError: Error, Equatable, CustomStringConvertible {
         case message(String)

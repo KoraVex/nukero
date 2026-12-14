@@ -23,7 +23,7 @@ public struct StatusReportOutcome: Equatable, Sendable {
 }
 
 /// Security posture & daemon state reporter (`vpnguard status`).
-/// Matches `src/vpnguard_core/status.py` 1:1 (including explicit `null`s and exact JSON types).
+/// Preserves explicit `null` fields and exact JSON types for the CLI/GUI contract.
 public enum StatusReporter {
     public typealias PortChecker = (_ host: String, _ port: Int, _ timeout: TimeInterval) -> Bool
 

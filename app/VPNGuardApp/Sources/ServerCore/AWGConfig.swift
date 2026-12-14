@@ -4,7 +4,7 @@ import Foundation
 import VPNGuardSchema
 
 /// AmneziaWG / WireGuard `.conf` strict INI parser, `awg.json` builder, and `vpnguard-awg check` validator.
-/// Matches `src/vpnguard_core/awg_config.py` 1:1. Error messages name keys/sections, never secret values.
+/// Error messages name keys/sections, never secret values.
 public enum AWGConfig {
     public static let configVersion = 1
     public static let defaultMTU = 1280

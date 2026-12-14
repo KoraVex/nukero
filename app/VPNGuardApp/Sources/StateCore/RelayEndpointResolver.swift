@@ -4,7 +4,6 @@ import Foundation
 import VPNGuardSchema
 
 /// Active relay endpoint resolution and 0644 `active_server.json` metadata sync.
-/// Matches `src/vpnguard_core/relay_endpoint.py` 1:1.
 public enum RelayEndpointResolver {
     private static let ipv4Regex = try? NSRegularExpression(pattern: #"\b(?:\d{1,3}\.){3}\d{1,3}\b"#)
     private static let portRegex = try? NSRegularExpression(pattern: #"\bport\s+(\d+)\b"#)

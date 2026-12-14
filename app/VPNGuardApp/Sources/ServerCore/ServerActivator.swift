@@ -8,7 +8,7 @@ import SysNetCore
 import VPNGuardSchema
 
 /// Atomic server activation (engine config + sing-box + PF egress + daemon restart with full rollback)
-/// and `awg.json` endpoint syncing. Matches `src/vpnguard_core/server_activation.py` 1:1.
+/// and `awg.json` endpoint syncing.
 public enum ServerActivator {
     public struct ActivationResult: Equatable, Sendable {
         public let ok: Bool

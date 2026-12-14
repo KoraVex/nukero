@@ -1,8 +1,6 @@
 import Foundation
 
 /// Single redaction engine shared across CLI logs, crash output, and `vpnguard-netwatch`.
-///
-/// Matches `redact_sensitive_text()` in `src/vpnguard_core/logs.py` 1:1.
 public enum SecretRedactor {
     private static let uriRegex = try? NSRegularExpression(
         pattern: #"\b(vless|trojan|ss|vmess|vpn)://[^\s"'<>]+"#,

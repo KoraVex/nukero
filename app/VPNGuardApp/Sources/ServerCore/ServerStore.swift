@@ -5,7 +5,6 @@ import StateCore
 import VPNGuardSchema
 
 /// Atomic `servers.json` persistence (`0600`) with legacy `xray.json` seeding and `active_server.json` sync.
-/// Matches `src/vpnguard_core/server_store.py` 1:1.
 public enum ServerStore {
     /// Load server profiles from `servers.json`, migrating `xray.json` if empty.
     /// Lock-free read-only callers MUST pass `persistIfMigrated: false`.

@@ -2,8 +2,6 @@ import Foundation
 import VPNGuardSchema
 
 /// Specificity-sorted domain rule compiler and static policy routing explainer.
-/// Matches `compile_domain_rules`, `_normalize_explain_domain`, and `explain_routing_target`
-/// in `src/vpnguard_core/routing.py` 1:1.
 public struct CompiledDomainRule: Equatable, Sendable {
     public let domain: String
     public let action: String

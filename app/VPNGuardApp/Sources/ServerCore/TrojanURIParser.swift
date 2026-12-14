@@ -2,7 +2,7 @@ import BypassProbeCore
 import Foundation
 import VPNGuardSchema
 
-/// `trojan://` URI parser matching `src/vpnguard_core/trojan_uri.py` 1:1.
+/// `trojan://` URI parser.
 public enum TrojanURIParser {
     public static func parse(_ uri: String, prober: BypassProbing? = nil) throws -> [String: JSONValue] {
         let trimmed = uri.trimmingCharacters(in: .whitespacesAndNewlines)

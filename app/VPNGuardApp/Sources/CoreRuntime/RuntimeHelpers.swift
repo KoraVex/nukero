@@ -64,7 +64,6 @@ public enum LogRotation {
     public static let maxMode: mode_t = VPNGuardConstants.logMaxMode
 
     /// Rotates a daemon log (`<path>` -> `<path>.1`) strictly BEFORE `launchctl bootstrap/kickstart`.
-    /// Matches `rotate_log_if_needed()` in `src/vpnguard_core/system.py`.
     @discardableResult
     public static func rotateDaemonLogIfNeeded(
         path: String,

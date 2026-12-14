@@ -8,7 +8,6 @@ import VPNGuardSchema
 
 /// GID 888 LAN allowlist validation, atomic persistence (`lan_allow.json` + `gid888_lan_allow.txt`),
 /// default gateway detection, PF table synchronization, and rollback-safe `lan apply`.
-/// Matches `src/vpnguard_core/lan_allow.py` and `lan_commands.py` 1:1.
 public enum LanAllowStore {
     public enum ValidationError: Error, Equatable, CustomStringConvertible {
         case message(String)

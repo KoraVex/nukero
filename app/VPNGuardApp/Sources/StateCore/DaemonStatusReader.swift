@@ -63,7 +63,6 @@ public struct UtunStatusSnapshot: Equatable, Codable, Sendable {
 }
 
 /// Inspects Xray, sing-box, netwatch LaunchDaemons and the `utun99` TUN interface.
-/// Matches `src/vpnguard_core/daemon_status.py` 1:1.
 public enum DaemonStatusReader {
     private static let pidRegex = try? NSRegularExpression(pattern: #"^\s*pid\s*=\s*(\d+)"#, options: [.anchorsMatchLines])
 

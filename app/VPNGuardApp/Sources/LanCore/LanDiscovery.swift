@@ -7,7 +7,6 @@ import VPNGuardSchema
 /// Read-only discovery of local RFC1918 Wi-Fi/LAN devices on the physical egress interface.
 /// Runs as root without `StateLock`: UDP ARP wakeup (`/24` cap), direct QU-bit mDNS (`MDNSCodec`),
 /// kernel ARP table parsing, OUI / `Private MAC` vendor lookup, and bounded parallel TCP probes.
-/// Matches `src/vpnguard_core/lan_discovery.py` and `mdns.py` 1:1.
 public enum LanDiscovery {
     public static let ouiVendors: [String: String] = [
         // Routers & Network

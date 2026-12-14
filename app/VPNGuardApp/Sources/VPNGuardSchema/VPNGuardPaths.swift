@@ -6,7 +6,7 @@ public enum VPNGuardVersion {
     public static let current = "1.0.0"
 }
 
-/// Shared numeric and protocol constants matching `src/vpnguard_core/constants.py`.
+/// Shared numeric and protocol constants.
 public enum VPNGuardConstants {
     public static let lanAllowMaxHosts = 32
     public static let managedDNSServer = "1.1.1.1"

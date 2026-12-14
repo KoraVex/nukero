@@ -4,7 +4,6 @@ import VPNGuardSchema
 
 /// Xray daemon config normalization (loopback SOCKS UDP inbound, XHTTP xmux floor),
 /// 2-hop relay chaining (`dialerProxy: "relay-entry"`), and `vpnguard-xray run -test` validation.
-/// Matches `src/vpnguard_core/xray_config.py` 1:1.
 public enum XrayConfigBuilder {
     public static let relayEntryTag = "relay-entry"
     public static let xhttpXmuxMinConnections = VPNGuardConstants.xhttpXmuxMinConnections

@@ -4,7 +4,6 @@ import Foundation
 import VPNGuardSchema
 
 /// Local TCP port checks and exit-IP probes (SOCKS5, HTTP proxy, physical interface).
-/// Matches `src/vpnguard_core/ip_probes.py` 1:1.
 public enum IPProbes {
     public static let curlBin = "/usr/bin/curl"
 

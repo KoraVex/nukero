@@ -3,7 +3,6 @@ import Foundation
 import VPNGuardSchema
 
 /// Upstream proxy engine registry (Xray or AmneziaWG behind `127.0.0.1:18088/18089`).
-/// Matches `src/vpnguard_core/upstream_engine.py` 1:1.
 public enum UpstreamEngineRegistry {
     public struct EngineSpec: Equatable, Sendable {
         public let kind: UpstreamEngineKind

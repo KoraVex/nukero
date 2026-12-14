@@ -23,7 +23,6 @@ public struct LifecycleOutput: Equatable, Sendable {
 
 /// Protection lifecycle controller (`vpnguard on`, `off`, `dns-sync`, `resume-if-expired`).
 ///
-/// Mirrors `src/vpnguard_core/lifecycle.py` and `cmd_resume_if_expired` in `pause.py` 1:1.
 /// All mutating paths run under `StateLock` (order: state lock -> PF lock in `vpnguard-pf-boot.sh`).
 public enum LifecycleController {
     public typealias PortChecker = (_ host: String, _ port: Int, _ timeout: TimeInterval) -> Bool

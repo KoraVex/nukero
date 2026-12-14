@@ -4,7 +4,7 @@ import Foundation
 import VPNGuardSchema
 
 /// Persistent autofailover setting (`failover.json`) and sanitized `failover_state.json` reader/writer.
-/// Matches `src/vpnguard_core/failover_settings.py` 1:1 and serves as the single owner for both
+/// Serves as the single owner for both
 /// `vpnguard-netwatch` and `vpnguard-cli`.
 public enum FailoverSettings {
     /// Missing or unreadable `failover.json` defaults to enabled.

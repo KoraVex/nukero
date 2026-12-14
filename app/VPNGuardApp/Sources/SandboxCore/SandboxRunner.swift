@@ -31,7 +31,6 @@ public enum SandboxError: Error, Equatable, CustomStringConvertible {
 }
 
 /// Fail-closed GID 888 sandbox runner (`vpnguard run`, `shell`, `watch`).
-/// Matches `src/vpnguard_core/sandbox.py` 1:1.
 public enum SandboxRunner {
     public typealias PortChecker = (_ host: String, _ port: Int, _ timeout: TimeInterval) -> Bool
     public typealias SleepFn = (_ seconds: TimeInterval) -> Void

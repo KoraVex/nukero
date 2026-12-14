@@ -4,7 +4,6 @@ import Foundation
 import VPNGuardSchema
 
 /// Captive-portal pause state files (`pause_until`, `pause_token`, `pause_watcher.pid`).
-/// Matches `src/vpnguard_core/pause_state.py` and `is_captive_pause_active` in `system.py` 1:1.
 public enum PauseStateStore {
     public static func readPauseUntil(paths: VPNGuardPaths = .system, pauseFile: String? = nil) -> Int? {
         let target = pauseFile ?? paths.pauseUntilFile

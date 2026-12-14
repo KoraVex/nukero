@@ -2,7 +2,7 @@ import BypassProbeCore
 import Foundation
 import VPNGuardSchema
 
-/// `vmess://` URI parser (v2rayN base64 JSON + URL form) matching `src/vpnguard_core/vmess_uri.py` 1:1.
+/// `vmess://` URI parser (v2rayN base64 JSON + URL form).
 public enum VmessURIParser {
     public static let supportedSecurities: [String] = ["auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero"]
 

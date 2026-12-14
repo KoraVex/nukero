@@ -9,7 +9,7 @@ import VPNGuardSchema
 public enum AuditProbe {
     private static let ipv4Regex = try? NSRegularExpression(pattern: #"\b(?:\d{1,3}\.){3}\d{1,3}\b"#)
 
-    /// Minimal DNS A query for `google.com` (matches `audit_sandbox_checks.py` / `audit_system_checks.py`).
+    /// Minimal DNS A query for `google.com`.
     private static let dnsQueryBytes: [UInt8] = [
         0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         0x06, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x03, 0x63, 0x6f, 0x6d, 0x00,

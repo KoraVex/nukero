@@ -4,7 +4,6 @@ import VPNGuardSchema
 
 /// Server profile parsing from Xray JSON (strict port validation, insecure-TLS inspection,
 /// fail-closed loopback inbounds & zero `freedom`/`direct` outbounds).
-/// Matches `src/vpnguard_core/server_profiles.py` 1:1.
 public enum ServerProfileBuilder {
     /// Strictly parse and validate a TCP/UDP port in 1..65535 (rejecting booleans and non-integers).
     public static func parseValidPort(_ raw: JSONValue?) throws -> Int {

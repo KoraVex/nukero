@@ -2,7 +2,7 @@ import BypassProbeCore
 import Foundation
 import VPNGuardSchema
 
-/// `vless://` URI parser matching `src/vpnguard_core/vless_uri.py` 1:1.
+/// `vless://` URI parser.
 public enum VlessURIParser {
     public static func parse(_ uri: String, prober: BypassProbing? = nil) throws -> [String: JSONValue] {
         let trimmed = uri.trimmingCharacters(in: .whitespacesAndNewlines)

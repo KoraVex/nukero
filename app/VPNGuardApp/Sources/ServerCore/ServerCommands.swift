@@ -8,7 +8,6 @@ import SysNetCore
 import VPNGuardSchema
 
 /// High-level `vpnguard server ...` and `vpnguard internal ...` operations.
-/// Matches `src/vpnguard_core/servers.py` 1:1.
 public enum ServerCommands {
     public static let activationOrigins: Set<String> = ["user", "failover", "failback"]
 

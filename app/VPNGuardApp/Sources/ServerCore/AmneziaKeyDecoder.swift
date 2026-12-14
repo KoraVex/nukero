@@ -3,7 +3,7 @@ import Foundation
 import VPNGuardSchema
 
 /// Decoder/encoder for Amnezia `vpn://` share keys (Qt `qCompress` = 4-byte BE length + zlib stream).
-/// Matches `src/vpnguard_core/amnezia_key.py` 1:1. Errors never quote key material.
+/// Errors never quote key material.
 public enum AmneziaKeyDecoder {
     public static let prefix = "vpn://"
     public static let maxDecodedBytes = 1024 * 1024
@@ -23,7 +23,7 @@ public enum AmneziaKeyDecoder {
         public let dnsSubstitutions: [String: String]
     }
 
-    /// Decode unpadded base64url (ignoring whitespace, matching `amnezia_key.py::_b64url_decode`).
+    /// Decode unpadded base64url (ignoring whitespace).
     private static func b64urlDecode(_ payload: String) throws -> Data {
         let compact = payload.components(separatedBy: .whitespacesAndNewlines).joined()
         guard let data = ShadowsocksURIParser.strictBase64Decode(compact) else {

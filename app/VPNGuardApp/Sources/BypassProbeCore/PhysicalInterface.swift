@@ -3,7 +3,6 @@ import Darwin
 import Foundation
 
 /// Physical IPv4 default interface detection via `netstat -rn -f inet` and `networksetup`.
-/// Matches `_get_physical_default_interface()` in `gid890_worker.py`.
 public enum PhysicalInterface {
     public static let excludedPrefixes: [String] = [
         "utun", "lo", "awdl", "llw", "ipsec", "bridge", "gif", "stf",
@@ -47,7 +46,6 @@ public enum PhysicalInterface {
     }
 
     /// Detect active physical IPv4 default interface (excluding `utun`/`lo`/`awdl`/etc.).
-    /// Mirrors `_get_physical_default_interface()` in `gid890_worker.py`.
     public static func detectDefaultInterface(runner: CommandRunner = BoundedProcess()) -> String? {
         let netstat = runner.run("/usr/sbin/netstat", ["-rn", "-f", "inet"], timeout: 3.0)
         if netstat.succeeded, let iface = parsePhysicalDefaultInterface(netstatIPv4Output: netstat.stdout) {

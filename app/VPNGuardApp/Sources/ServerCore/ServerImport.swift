@@ -5,7 +5,6 @@ import StateCore
 import VPNGuardSchema
 
 /// Unified server format detection, parsing, display name validation, and public view projection.
-/// Matches `src/vpnguard_core/server_import.py` 1:1.
 public enum ServerImport {
     public static let formatVless = "vless"
     public static let formatTrojan = "trojan"

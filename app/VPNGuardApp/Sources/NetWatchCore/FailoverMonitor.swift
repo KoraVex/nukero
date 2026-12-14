@@ -81,7 +81,7 @@ public struct FailoverContext: Equatable {
     }
 }
 
-/// Phase names shared with `vpnguard status --json` (`FAILOVER_PHASES` in `failover_settings.py`).
+/// Phase names shared with `vpnguard status --json`.
 public enum FailoverPhase: String, Equatable {
     case idle, healthy, degraded, repairing, switching, cooldown
 }
