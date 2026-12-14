@@ -217,7 +217,7 @@ public final class NetWatchFailover {
     }
 
     private func pingServers() -> [ServerPingEntry] {
-        let result = host.runCLICapturing(["server", "ping", "--json"], stdin: nil, timeout: 30)
+        let result = host.runCLICapturing(["server", "ping", "--json"], stdin: nil, timeout: 40)
         guard result.succeeded else { return [] }
         return (try? JSONDecoder().decode([ServerPingEntry].self, from: result.stdout)) ?? []
     }

@@ -3569,18 +3569,18 @@
         }
       }
     },
-    "Измерить задержку до всех серверов через GID 890": {
+    "Измерить реальную сквозную задержку до всех серверов": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Measure latency to all servers via GID 890"
+            "value": "Measure real end-to-end latency to all servers"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "通过 GID 890 测量到所有服务器的延迟"
+            "value": "测量所有服务器的真实端到端延迟"
           }
         }
       }

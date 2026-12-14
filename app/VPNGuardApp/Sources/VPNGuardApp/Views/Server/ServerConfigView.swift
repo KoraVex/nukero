@@ -23,7 +23,7 @@ public struct ServerConfigView: View {
                         Task { await vm.pingAllServers() }
                     }
                     .disabled(vm.isPingingServers || vm.servers.isEmpty)
-                    .help(L("Измерить задержку до всех серверов через GID 890"))
+                    .help(L("Измерить реальную сквозную задержку до всех серверов"))
 
                     SakugaButton(L("Обновить"), systemImage: "arrow.clockwise", variant: .secondary, impact: .medium, isLoading: vm.isLoadingServers) {
                         Task {
@@ -476,7 +476,8 @@ public struct ServerConfigView: View {
     @ViewBuilder
     private func latencyBadge(for ping: ServerPingResult) -> some View {
         if ping.reachable, let ms = ping.latencyMs {
-            let tone: VGStatusBadge.Tone = ms < 150 ? .protected : (ms < 400 ? .warning : .danger)
+            // Thresholds calibrated for end-to-end HTTPS URL-test (TCP + tunnel + TLS + HTTP 204)
+            let tone: VGStatusBadge.Tone = ms < 500 ? .protected : (ms < 1000 ? .warning : .danger)
             VGStatusBadge(L("%@ мс", "\(ms)"), tone: tone)
         } else {
             VGStatusBadge(L("Недоступен"), tone: .danger)

@@ -333,4 +333,142 @@ final class BypassProbeCoreTests: XCTestCase {
         XCTAssertTrue(source.contains("seteuid(0) == 0 || setuid(0) == 0"))
         XCTAssertTrue(source.contains("getpwnam(\"nobody\")"))
     }
+
+    func testXrayURLProberBatchConfigPinsIPInterfaceAndChains() throws {
+        let singleOutbound: [String: JSONValue] = [
+            "tag": .string("proxy"),
+            "protocol": .string("vless"),
+            "settings": .object([
+                "vnext": .array([
+                    .object([
+                        "address": .string("single.example.com"),
+                        "port": .int(443),
+                        "users": .array([.object(["id": .string("00000000-0000-4000-8000-000000000001"), "encryption": .string("none")])]),
+                    ]),
+                ]),
+            ]),
+            "streamSettings": .object([
+                "network": .string("tcp"),
+                "security": .string("tls"),
+                "tlsSettings": .object(["serverName": .string("single.example.com")]),
+            ]),
+        ]
+        let exitOutbound: [String: JSONValue] = [
+            "tag": .string("proxy"),
+            "protocol": .string("vless"),
+            "settings": .object([
+                "vnext": .array([
+                    .object([
+                        "address": .string("exit.example.com"),
+                        "port": .int(8443),
+                        "users": .array([.object(["id": .string("00000000-0000-4000-8000-000000000002"), "encryption": .string("none")])]),
+                    ]),
+                ]),
+            ]),
+            "streamSettings": .object([
+                "network": .string("tcp"),
+                "security": .string("tls"),
+                "tlsSettings": .object(["serverName": .string("exit.example.com")]),
+            ]),
+        ]
+        let relayOutbound: [String: JSONValue] = [
+            "tag": .string("proxy"),
+            "protocol": .string("vless"),
+            "settings": .object([
+                "vnext": .array([
+                    .object([
+                        "address": .string("relay.example.com"),
+                        "port": .int(443),
+                        "users": .array([.object(["id": .string("00000000-0000-4000-8000-000000000003"), "encryption": .string("none")])]),
+                    ]),
+                ]),
+            ]),
+            "streamSettings": .object([
+                "network": .string("tcp"),
+                "security": .string("tls"),
+                "tlsSettings": .object(["serverName": .string("relay.example.com")]),
+            ]),
+        ]
+
+        let item0 = XrayURLProber.BatchItem(
+            input: ProbeServerInput(id: "s0", name: "Single", host: "single.example.com", port: 443, ip: "203.0.113.10"),
+            resolvedIP: "203.0.113.10",
+            outbounds: [singleOutbound]
+        )
+        let item1 = XrayURLProber.BatchItem(
+            input: ProbeServerInput(id: "s1", name: "Chained", host: "relay.example.com", port: 443, ip: "203.0.113.20"),
+            resolvedIP: "203.0.113.20",
+            outbounds: [exitOutbound, relayOutbound]
+        )
+
+        let cfg = XrayURLProber.buildBatchConfig(items: [item0, item1], ports: [19100, 19101], iface: "en0")
+
+        // Verify inbounds strictly on loopback 127.0.0.1
+        let inbounds = cfg["inbounds"]?.arrayValue ?? []
+        XCTAssertEqual(inbounds.count, 2)
+        XCTAssertEqual(inbounds[0]["listen"]?.stringValue, "127.0.0.1")
+        XCTAssertEqual(inbounds[0]["port"]?.intValue, 19100)
+        XCTAssertEqual(inbounds[1]["port"]?.intValue, 19101)
+
+        // Verify outbounds: out-0 (pinned IP + en0), out-1 (dialerProxy=relay-1, no iface), relay-1 (pinned IP + en0), block
+        let outbounds = cfg["outbounds"]?.arrayValue ?? []
+        XCTAssertEqual(outbounds.count, 4)
+
+        let out0 = outbounds[0]
+        XCTAssertEqual(out0["tag"]?.stringValue, "out-0")
+        XCTAssertEqual(out0["settings"]?["vnext"]?.arrayValue?.first?["address"]?.stringValue, "203.0.113.10")
+        XCTAssertEqual(out0["streamSettings"]?["sockopt"]?["interface"]?.stringValue, "en0")
+        XCTAssertEqual(out0["streamSettings"]?["tlsSettings"]?["serverName"]?.stringValue, "single.example.com")
+
+        let out1 = outbounds[1]
+        XCTAssertEqual(out1["tag"]?.stringValue, "out-1")
+        XCTAssertEqual(out1["streamSettings"]?["sockopt"]?["dialerProxy"]?.stringValue, "relay-1")
+        XCTAssertNil(out1["streamSettings"]?["sockopt"]?["interface"])
+        // Exit keeps its own address, NOT overwritten by relay IP
+        XCTAssertEqual(out1["settings"]?["vnext"]?.arrayValue?.first?["address"]?.stringValue, "exit.example.com")
+
+        let relay1 = outbounds[2]
+        XCTAssertEqual(relay1["tag"]?.stringValue, "relay-1")
+        XCTAssertEqual(relay1["settings"]?["vnext"]?.arrayValue?.first?["address"]?.stringValue, "203.0.113.20")
+        XCTAssertEqual(relay1["streamSettings"]?["sockopt"]?["interface"]?.stringValue, "en0")
+
+        XCTAssertEqual(outbounds[3]["protocol"]?.stringValue, "blackhole")
+
+        // If real vpnguard-xray is installed, validate the generated batch config via `run -test -c stdin:`
+        let xrayBin = VPNGuardPaths.system.xrayBin
+        if FileManager.default.isExecutableFile(atPath: xrayBin) {
+            let data = try cfg.encodeData(pretty: false, sortedKeys: false)
+            let check = BoundedProcess().run(xrayBin, ["run", "-test", "-c", "stdin:"], stdin: data, timeout: 5)
+            XCTAssertTrue(check.succeeded, "xray rejected generated batch config: \(check.stderr)\n\(check.stdout)")
+        }
+    }
+
+    func testXrayURLProberPreservesImplicitTLSSNIWhenPinningIP() {
+        let implicitTLSOutbound: [String: JSONValue] = [
+            "tag": .string("proxy"),
+            "protocol": .string("vless"),
+            "settings": .object([
+                "vnext": .array([
+                    .object([
+                        "address": .string("implicit-sni.example.com"),
+                        "port": .int(443),
+                        "users": .array([.object(["id": .string("00000000-0000-4000-8000-000000000009"), "encryption": .string("none")])]),
+                    ]),
+                ]),
+            ]),
+            "streamSettings": .object([
+                "network": .string("ws"),
+                "security": .string("tls"),
+            ]),
+        ]
+        let item = XrayURLProber.BatchItem(
+            input: ProbeServerInput(id: "s-tls", name: "ImplicitTLS", host: "implicit-sni.example.com", port: 443, ip: "203.0.113.55"),
+            resolvedIP: "203.0.113.55",
+            outbounds: [implicitTLSOutbound]
+        )
+        let cfg = XrayURLProber.buildBatchConfig(items: [item], ports: [19200], iface: "en0")
+        let out0 = cfg["outbounds"]?.arrayValue?.first
+        XCTAssertEqual(out0?["settings"]?["vnext"]?.arrayValue?.first?["address"]?.stringValue, "203.0.113.55")
+        XCTAssertEqual(out0?["streamSettings"]?["tlsSettings"]?["serverName"]?.stringValue, "implicit-sni.example.com")
+    }
 }

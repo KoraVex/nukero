@@ -598,4 +598,98 @@ final class ServerCoreTests: XCTestCase {
         XCTAssertTrue(third.changed)
         XCTAssertEqual(third.error, "")
     }
+
+    func testPingServersAttachesLocalProxyOrXrayProbeOutbounds() throws {
+        let proberInit = StaticProber(hostMap: [
+            "active.example.com": ["203.0.113.11"],
+            "entry.example.com": ["203.0.113.12"],
+            "exit.example.com": ["203.0.113.13"],
+        ])
+        var active = try VlessURIParser.parse(
+            "vless://\(testUUID)@active.example.com:443?security=tls&sni=active.example.com#ActiveXray",
+            prober: proberInit
+        )
+        var entrySrv = try VlessURIParser.parse(
+            "vless://\(testUUID)@entry.example.com:443?security=tls&sni=entry.example.com#EntryRelay",
+            prober: proberInit
+        )
+        var exitSrv = try VlessURIParser.parse(
+            "vless://\(testUUID)@exit.example.com:8443?security=tls&sni=exit.example.com#ChainedExit",
+            prober: proberInit
+        )
+        active["id"] = .string("xray-active")
+        entrySrv["id"] = .string("xray-entry")
+        exitSrv["id"] = .string("xray-exit")
+        exitSrv["relayServerId"] = .string("xray-entry")
+
+        final class CapturePayload: @unchecked Sendable {
+            private let lock = NSLock()
+            private var byId: [String: [String: JSONValue]] = [:]
+            func record(_ s: [String: JSONValue]) {
+                lock.lock(); defer { lock.unlock() }
+                if let id = s["id"]?.stringValue { byId[id] = s }
+            }
+            func get(_ id: String) -> [String: JSONValue]? {
+                lock.lock(); defer { lock.unlock() }
+                return byId[id]
+            }
+        }
+
+        // Case 1: com.vpnguard.xray is running -> active uses local proxy 18089, others carry xrayProbeOutbounds
+        let runningRunner = MockServerCommandRunner { exe, args in
+            if exe == "/bin/launchctl", args == ["print", "system/com.vpnguard.xray"] {
+                return CommandOutput(status: 0, stdout: "state = running\n", stderr: "")
+            }
+            return CommandOutput(status: 1, stdout: "", stderr: "")
+        }
+        let cap1 = CapturePayload()
+        let prober1 = StaticProber(onPing: { servers in
+            for s in servers { cap1.record(s) }
+            return servers.map {
+                ProbeServerResult(
+                    id: $0["id"]?.stringValue ?? "",
+                    name: $0["name"]?.stringValue ?? "",
+                    host: $0["host"]?.stringValue ?? "",
+                    ip: "203.0.113.1",
+                    port: $0["port"]?.intValue ?? 443,
+                    latencyMs: 95,
+                    reachable: true,
+                    error: nil
+                )
+            }
+        })
+        _ = ServerCommands.pingServers(
+            servers: [active, entrySrv, exitSrv],
+            activeId: "xray-active",
+            paths: paths,
+            runner: runningRunner,
+            prober: prober1
+        )
+        XCTAssertEqual(cap1.get("xray-active")?["useLocalProxyPort"]?.intValue, VPNGuardConstants.httpProxyPort)
+        XCTAssertNil(cap1.get("xray-active")?["xrayProbeOutbounds"])
+        XCTAssertNil(cap1.get("xray-entry")?["useLocalProxyPort"])
+        XCTAssertEqual(cap1.get("xray-entry")?["xrayProbeOutbounds"]?.arrayValue?.count, 1)
+        XCTAssertNil(cap1.get("xray-exit")?["useLocalProxyPort"])
+        XCTAssertEqual(cap1.get("xray-exit")?["xrayProbeOutbounds"]?.arrayValue?.count, 2)
+        XCTAssertEqual(cap1.get("xray-exit")?["host"]?.stringValue, "entry.example.com")
+
+        // Case 2: com.vpnguard.xray is stopped -> even active Xray uses xrayProbeOutbounds
+        let stoppedRunner = MockServerCommandRunner { _, _ in
+            CommandOutput(status: 113, stdout: "", stderr: "Could not find service")
+        }
+        let cap2 = CapturePayload()
+        let prober2 = StaticProber(onPing: { servers in
+            for s in servers { cap2.record(s) }
+            return []
+        })
+        _ = ServerCommands.pingServers(
+            servers: [active],
+            activeId: "xray-active",
+            paths: paths,
+            runner: stoppedRunner,
+            prober: prober2
+        )
+        XCTAssertNil(cap2.get("xray-active")?["useLocalProxyPort"])
+        XCTAssertEqual(cap2.get("xray-active")?["xrayProbeOutbounds"]?.arrayValue?.count, 1)
+    }
 }

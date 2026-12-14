@@ -11,6 +11,10 @@ public struct ProbeServerInput: Equatable, Sendable {
     public let port: Int
     public let ip: String?
     public let awgProbeConfig: [String: JSONValue]?
+    /// Optional Xray outbounds for true end-to-end URL-test (`[exit]` or `[exit, relay]`).
+    public let xrayProbeOutbounds: [[String: JSONValue]]?
+    /// Optional loopback HTTP proxy port (`18089`) to probe an already-active engine directly.
+    public let useLocalProxyPort: Int?
 
     public init(
         id: String,
@@ -18,7 +22,9 @@ public struct ProbeServerInput: Equatable, Sendable {
         host: String,
         port: Int,
         ip: String?,
-        awgProbeConfig: [String: JSONValue]? = nil
+        awgProbeConfig: [String: JSONValue]? = nil,
+        xrayProbeOutbounds: [[String: JSONValue]]? = nil,
+        useLocalProxyPort: Int? = nil
     ) {
         self.id = id
         self.name = name
@@ -26,6 +32,8 @@ public struct ProbeServerInput: Equatable, Sendable {
         self.port = port
         self.ip = ip
         self.awgProbeConfig = awgProbeConfig
+        self.xrayProbeOutbounds = xrayProbeOutbounds
+        self.useLocalProxyPort = useLocalProxyPort
     }
 
     public func toJSONValue() -> JSONValue {
@@ -41,6 +49,12 @@ public struct ProbeServerInput: Equatable, Sendable {
         } else {
             obj["awgProbeConfig"] = .null
         }
+        if let xrayProbeOutbounds, !xrayProbeOutbounds.isEmpty {
+            obj["xrayProbeOutbounds"] = .array(xrayProbeOutbounds.map(JSONValue.object))
+        }
+        if let useLocalProxyPort {
+            obj["useLocalProxyPort"] = .int(Int64(useLocalProxyPort))
+        }
         return .object(obj)
     }
 
@@ -52,13 +66,17 @@ public struct ProbeServerInput: Equatable, Sendable {
         let port = obj["port"]?.intValue ?? 443
         let ip = obj["ip"]?.stringValue
         let awgCfg = obj["awgProbeConfig"]?.objectValue
+        let xrayOuts = obj["xrayProbeOutbounds"]?.arrayValue?.compactMap { $0.objectValue }
+        let localProxyPort = obj["useLocalProxyPort"]?.intValue
         return ProbeServerInput(
             id: id,
             name: name,
             host: host,
             port: port,
             ip: ip,
-            awgProbeConfig: awgCfg
+            awgProbeConfig: awgCfg,
+            xrayProbeOutbounds: (xrayOuts?.isEmpty == false) ? xrayOuts : nil,
+            useLocalProxyPort: localProxyPort
         )
     }
 }
@@ -132,6 +150,8 @@ public enum ProbeWorker {
     public static let defaultDNSServers: [String] = ["1.1.1.1", "8.8.8.8"]
     public static let defaultAWGBin: String = VPNGuardPaths.system.awgBin
     public static let defaultAWGTimeoutSec: TimeInterval = 3.0
+    public static let defaultXrayBin: String = VPNGuardPaths.system.xrayBin
+    public static let defaultURLTestTimeoutSec: TimeInterval = XrayURLProber.defaultProbeTimeout
 
     /// Direct UDP/53 A-record lookup bound to `ifIndex` (hard per-server monotonic timeout).
     /// Fails closed immediately on IPv6-only / unreachable routes without hanging.
@@ -360,7 +380,10 @@ public enum ProbeWorker {
         return (nil, (errMsg?.isEmpty == false) ? errMsg : "No AmneziaWG handshake")
     }
 
-    /// Probe all servers concurrently using a bounded GCD pool (`min(8, count)` workers),
+    /// Probe all servers concurrently, using:
+    /// - Direct local HTTP proxy `generate_204` for items with `useLocalProxyPort` (active server),
+    /// - Batched ephemeral `vpnguard-xray` `generate_204` URL-test for items with `xrayProbeOutbounds`,
+    /// - `vpnguard-awg probe` / TCP RTT for AmneziaWG and legacy items,
     /// preserving original input order.
     public static func probeServers(
         items: [ProbeServerInput],
@@ -369,39 +392,140 @@ public enum ProbeWorker {
         timeout: TimeInterval = 2.0,
         awgBin: String = defaultAWGBin,
         awgTimeout: TimeInterval = defaultAWGTimeoutSec,
+        xrayBin: String = defaultXrayBin,
+        urlTestTimeout: TimeInterval = defaultURLTestTimeoutSec,
+        probeURL: String = XrayURLProber.defaultProbeURL,
         dnsServers: [String] = defaultDNSServers,
         runner: CommandRunner = BoundedProcess()
     ) -> [ProbeServerResult] {
         guard !items.isEmpty else { return [] }
 
-        let maxWorkers = min(8, items.count)
-        let semaphore = DispatchSemaphore(value: maxWorkers)
-        let group = DispatchGroup()
-        let queue = DispatchQueue.global(qos: .userInitiated)
         let lock = NSLock()
         var results = [ProbeServerResult?](repeating: nil, count: items.count)
+        let group = DispatchGroup()
+        let queue = DispatchQueue.global(qos: .userInitiated)
+
+        var xrayIndicesAndItems: [(index: Int, item: ProbeServerInput)] = []
+        var otherIndicesAndItems: [(index: Int, item: ProbeServerInput)] = []
 
         for (index, item) in items.enumerated() {
-            semaphore.wait()
-            group.enter()
-            queue.async {
-                defer {
-                    semaphore.signal()
+            if let localPort = item.useLocalProxyPort {
+                group.enter()
+                queue.async {
+                    let (rtt, err) = XrayURLProber.probeLocalHTTPProxy(
+                        port: localPort,
+                        probeURL: probeURL,
+                        timeout: urlTestTimeout
+                    )
+                    let res = ProbeServerResult(
+                        id: item.id,
+                        name: item.name,
+                        host: item.host,
+                        ip: item.ip,
+                        port: item.port,
+                        latencyMs: rtt,
+                        reachable: rtt != nil,
+                        error: err
+                    )
+                    lock.lock()
+                    results[index] = res
+                    lock.unlock()
                     group.leave()
                 }
-                let result = probeOne(
-                    item: item,
-                    iface: iface,
-                    ifIndex: ifIndex,
-                    timeout: timeout,
-                    awgBin: awgBin,
-                    awgTimeout: awgTimeout,
-                    dnsServers: dnsServers,
-                    runner: runner
-                )
-                lock.lock()
-                results[index] = result
-                lock.unlock()
+            } else if let outs = item.xrayProbeOutbounds, !outs.isEmpty {
+                xrayIndicesAndItems.append((index, item))
+            } else {
+                otherIndicesAndItems.append((index, item))
+            }
+        }
+
+        // Run batched ephemeral Xray URL-test concurrently with other probes
+        if !xrayIndicesAndItems.isEmpty {
+            group.enter()
+            queue.async {
+                var batchItems: [XrayURLProber.BatchItem] = []
+                var batchIndexMap: [Int] = []
+                for entry in xrayIndicesAndItems {
+                    let item = entry.item
+                    let resolvedIP: String?
+                    if let cached = item.ip, !cached.isEmpty {
+                        resolvedIP = cached
+                    } else if !item.host.isEmpty {
+                        let ips = directUDPDNSLookup(
+                            host: item.host,
+                            ifIndex: ifIndex,
+                            dnsServers: dnsServers,
+                            timeout: min(timeout, 2.0)
+                        )
+                        resolvedIP = ips.first
+                    } else {
+                        resolvedIP = nil
+                    }
+
+                    guard let ip = resolvedIP, !ip.isEmpty,
+                          let outs = item.xrayProbeOutbounds, !outs.isEmpty else {
+                        lock.lock()
+                        results[entry.index] = ProbeServerResult(
+                            id: item.id,
+                            name: item.name,
+                            host: item.host,
+                            ip: nil,
+                            port: item.port,
+                            latencyMs: nil,
+                            reachable: false,
+                            error: "DNS resolution failed"
+                        )
+                        lock.unlock()
+                        continue
+                    }
+                    batchItems.append(XrayURLProber.BatchItem(input: item, resolvedIP: ip, outbounds: outs))
+                    batchIndexMap.append(entry.index)
+                }
+
+                if !batchItems.isEmpty {
+                    let probed = XrayURLProber.probeXrayItems(
+                        items: batchItems,
+                        xrayBin: xrayBin,
+                        iface: iface,
+                        probeURL: probeURL,
+                        timeout: urlTestTimeout
+                    )
+                    lock.lock()
+                    for (pos, res) in probed.enumerated() where pos < batchIndexMap.count {
+                        results[batchIndexMap[pos]] = res
+                    }
+                    lock.unlock()
+                }
+                group.leave()
+            }
+        }
+
+        // Run AWG & legacy TCP probes with bounded concurrency
+        if !otherIndicesAndItems.isEmpty {
+            let maxWorkers = min(8, otherIndicesAndItems.count)
+            let semaphore = DispatchSemaphore(value: maxWorkers)
+            for entry in otherIndicesAndItems {
+                semaphore.wait()
+                group.enter()
+                queue.async {
+                    defer {
+                        semaphore.signal()
+                        group.leave()
+                    }
+                    let result = probeOne(
+                        item: entry.item,
+                        iface: iface,
+                        ifIndex: ifIndex,
+                        timeout: timeout,
+                        awgBin: awgBin,
+                        awgTimeout: awgTimeout,
+                        dnsServers: dnsServers,
+                        runner: runner
+                    )
+                    lock.lock()
+                    results[entry.index] = result
+                    lock.unlock()
+                }
             }
         }
 
@@ -445,6 +569,9 @@ public enum ProbeWorker {
             let timeout = obj["timeout"]?.doubleValue ?? 2.0
             let awgBin = obj["awgBin"]?.stringValue ?? defaultAWGBin
             let awgTimeout = obj["awgTimeout"]?.doubleValue ?? defaultAWGTimeoutSec
+            let xrayBin = obj["xrayBin"]?.stringValue ?? defaultXrayBin
+            let urlTestTimeout = obj["urlTestTimeout"]?.doubleValue ?? defaultURLTestTimeoutSec
+            let probeURL = obj["probeURL"]?.stringValue ?? XrayURLProber.defaultProbeURL
             let dnsServers = obj["dnsServers"]?.arrayValue?.compactMap { $0.stringValue }
 
             let results = probeServers(
@@ -454,6 +581,9 @@ public enum ProbeWorker {
                 timeout: timeout,
                 awgBin: awgBin,
                 awgTimeout: awgTimeout,
+                xrayBin: xrayBin,
+                urlTestTimeout: urlTestTimeout,
+                probeURL: probeURL,
                 dnsServers: (dnsServers?.isEmpty == false) ? (dnsServers ?? defaultDNSServers) : defaultDNSServers,
                 runner: runner
             )

@@ -543,19 +543,37 @@ public enum ServerCommands {
         var byId: [String: [String: JSONValue]] = [:]
         var toProbe: [[String: JSONValue]] = []
 
+        // Check once if the live Xray daemon is running so the active Xray server can be
+        // URL-tested directly through 127.0.0.1:18089 without spawning a duplicate Xray instance.
+        let activeXrayRunning: Bool = {
+            guard !activeId.isEmpty,
+                  let activeSrv = servers.first(where: { $0["id"]?.stringValue == activeId }),
+                  UpstreamEngineRegistry.engineForServer(.object(activeSrv)) != .amneziaWG else {
+                return false
+            }
+            let out = runner.run("/bin/launchctl", ["print", "system/com.vpnguard.xray"], timeout: 2.0)
+            return out.succeeded && out.stdout.contains("state = running")
+        }()
+
         for server in servers {
             let sid = server["id"]?.stringValue ?? ""
             if UpstreamEngineRegistry.engineForServer(.object(server)) != .amneziaWG {
                 let egress = RelayEndpointResolver.effectiveEgressServer(store: storeView, server: server)
+                var probeServer = server
                 if egress["id"]?.stringValue != server["id"]?.stringValue {
-                    var probeServer = server
                     probeServer["host"] = egress["host"] ?? server["host"] ?? .string("")
                     probeServer["port"] = egress["port"] ?? server["port"] ?? .int(443)
                     probeServer["resolvedIps"] = egress["resolvedIps"] ?? .array([])
-                    toProbe.append(probeServer)
-                } else {
-                    toProbe.append(server)
                 }
+                if sid == activeId && activeXrayRunning {
+                    probeServer["useLocalProxyPort"] = .int(Int64(VPNGuardConstants.httpProxyPort))
+                } else {
+                    let probeOuts = XrayConfigBuilder.extractProbeOutbounds(server: server, egressServer: egress)
+                    if !probeOuts.isEmpty {
+                        probeServer["xrayProbeOutbounds"] = .array(probeOuts.map(JSONValue.object))
+                    }
+                }
+                toProbe.append(probeServer)
                 continue
             }
             if sid == activeId, let live = activeAWGPing(server: server, paths: paths, runner: runner, now: now) {

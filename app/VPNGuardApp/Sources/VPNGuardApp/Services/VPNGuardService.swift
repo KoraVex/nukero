@@ -557,7 +557,7 @@ public final class VPNGuardService {
     }
 
     public func pingServers() async throws -> [ServerPingResult] {
-        let result = await executor.execute(arguments: ["server", "ping", "--json"], timeout: 20.0)
+        let result = await executor.execute(arguments: ["server", "ping", "--json"], timeout: 35.0)
         guard result.isSuccess, let data = result.stdout.data(using: .utf8), !data.isEmpty else {
             let errorDetails = result.stderr.isEmpty ? result.stdout : result.stderr
             throw VPNGuardError.commandFailed(Self.sanitizeCLIError(errorDetails, fallback: L("Не удалось выполнить пинг серверов")))

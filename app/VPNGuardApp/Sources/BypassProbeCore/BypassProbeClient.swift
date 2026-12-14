@@ -149,13 +149,16 @@ public struct BypassProbeClient: BypassProbing, Sendable {
         let ifIndex = PhysicalInterface.interfaceIndex(for: iface)
 
         let prepared: [ProbeServerInput] = servers.map { srv in
-            ProbeServerInput(
+            let xrayOuts = srv["xrayProbeOutbounds"]?.arrayValue?.compactMap { $0.objectValue }
+            return ProbeServerInput(
                 id: srv["id"]?.stringValue ?? "",
                 name: srv["name"]?.stringValue ?? "Unnamed",
                 host: srv["host"]?.stringValue ?? "",
                 port: srv["port"]?.intValue ?? 443,
                 ip: Self.resolveServerProbeIP(srv),
-                awgProbeConfig: srv["awgProbeConfig"]?.objectValue
+                awgProbeConfig: srv["awgProbeConfig"]?.objectValue,
+                xrayProbeOutbounds: (xrayOuts?.isEmpty == false) ? xrayOuts : nil,
+                useLocalProxyPort: srv["useLocalProxyPort"]?.intValue
             )
         }
 
@@ -165,6 +168,8 @@ public struct BypassProbeClient: BypassProbing, Sendable {
             "timeout": .double(timeout),
             "awgBin": .string(paths.awgBin),
             "awgTimeout": .double(ProbeWorker.defaultAWGTimeoutSec),
+            "xrayBin": .string(paths.xrayBin),
+            "urlTestTimeout": .double(ProbeWorker.defaultURLTestTimeoutSec),
         ]
         if let iface {
             req["iface"] = .string(iface)
@@ -173,7 +178,11 @@ public struct BypassProbeClient: BypassProbing, Sendable {
             req["ifIndex"] = .int(Int64(ifIndex))
         }
 
-        guard let resp = invokeWorker(request: .object(req), timeout: workerTimeout),
+        let xrayCount = prepared.filter { $0.xrayProbeOutbounds != nil }.count
+        let batches = max(1, (xrayCount + XrayURLProber.batchSize - 1) / XrayURLProber.batchSize)
+        let scaledTimeout = min(45.0, max(workerTimeout, Double(batches) * (ProbeWorker.defaultURLTestTimeoutSec + 2.5) + 4.0))
+
+        guard let resp = invokeWorker(request: .object(req), timeout: scaledTimeout),
               resp["ok"]?.boolValue == true,
               let rawResults = resp["results"]?.arrayValue else {
             return []

@@ -220,6 +220,27 @@ public enum XrayConfigBuilder {
         throw ServerCoreError.message("Xray config does not contain a valid proxy outbound")
     }
 
+    /// Extracts normalized proxy outbound(s) for ephemeral `XrayURLProber` URL-testing:
+    /// returns `[singleOutbound]` for direct Xray profiles or `[exitOutbound, relayEntryOutbound]`
+    /// for 2-hop `relayServerId` chains. Returns empty if `xrayConfig` is missing/invalid.
+    public static func extractProbeOutbounds(
+        server: [String: JSONValue],
+        egressServer: [String: JSONValue]
+    ) -> [[String: JSONValue]] {
+        guard var exitCfg = server["xrayConfig"]?.objectValue else { return [] }
+        normalizeXhttpXmux(&exitCfg)
+        guard let exitOut = try? extractPrimaryProxyOutbound(exitCfg) else { return [] }
+
+        if egressServer["id"]?.stringValue != server["id"]?.stringValue,
+           var relayCfg = egressServer["xrayConfig"]?.objectValue {
+            normalizeXhttpXmux(&relayCfg)
+            if let relayOut = try? extractPrimaryProxyOutbound(relayCfg) {
+                return [exitOut, relayOut]
+            }
+        }
+        return [exitOut]
+    }
+
     /// Compose a 2-hop Xray config where `exitConfig`'s proxy outbound dials through `relayConfig` (`dialerProxy: "relay-entry"`).
     public static func buildChainedConfig(
         exitConfig: [String: JSONValue],
