@@ -1,0 +1,453 @@
+import BypassProbeCore
+import CoreRuntime
+import Foundation
+import StateCore
+import VPNGuardSchema
+
+/// High-level `vpnguard server sub-*` operations (ADR 0005).
+/// Network fetches ALWAYS happen outside `StateLock` inside the unprivileged `nobody` worker;
+/// `StateLock` is acquired only for `servers.json` read/write and active-server re-activation.
+public enum SubscriptionCommands {
+    // MARK: - List (read-only, redacted)
+
+    public static func listSubscriptions(paths: VPNGuardPaths = .system) -> [JSONValue] {
+        let store = ServerStore.load(paths: paths, persistIfMigrated: false)
+        let subs = (store["subscriptions"]?.arrayValue ?? []).compactMap { $0.objectValue }
+        let servers = (store["servers"]?.arrayValue ?? []).compactMap { $0.objectValue }
+
+        var countsBySub: [String: Int] = [:]
+        for s in servers {
+            if let sid = s["subscriptionId"]?.stringValue, !sid.isEmpty {
+                countsBySub[sid, default: 0] += 1
+            }
+        }
+
+        return subs.map { sub in
+            let id = sub["id"]?.stringValue ?? ""
+            let rawURL = sub["url"]?.stringValue ?? ""
+            let host = URL(string: rawURL)?.host ?? sub["urlHost"]?.stringValue ?? ""
+            var obj: [String: JSONValue] = [
+                "id": .string(id),
+                "name": .string(sub["name"]?.stringValue ?? host),
+                "urlHost": .string(host),
+                "updatedAt": .int(Int64(sub["updatedAt"]?.intValue ?? 0)),
+                "updateIntervalHours": .int(Int64(sub["updateIntervalHours"]?.intValue ?? SubscriptionParser.defaultUpdateIntervalHours)),
+                "serverCount": .int(Int64(countsBySub[id] ?? 0)),
+            ]
+            if let ui = sub["userInfo"]?.objectValue {
+                obj["userInfo"] = .object(ui)
+            } else {
+                obj["userInfo"] = .null
+            }
+            return .object(obj)
+        }
+    }
+
+    // MARK: - Import
+
+    public static func importSubscription(
+        rawInput: String,
+        paths: VPNGuardPaths = .system,
+        runner: CommandRunner = BoundedProcess(),
+        prober: BypassProbing? = nil
+    ) -> ServerCommands.CommandOutput {
+        guard let req = try? JSONValue.parse(string: rawInput),
+              let reqObj = req.objectValue,
+              let rawURL = reqObj["url"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !rawURL.isEmpty else {
+            return .error("Expected JSON object with 'url' field")
+        }
+        let requestedName = reqObj["name"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+        let validatedURL: URL
+        do {
+            validatedURL = try SubscriptionSSRF.validateURL(rawURL)
+        } catch {
+            return .error("\(error)")
+        }
+        let host = validatedURL.host ?? "Subscription"
+
+        // Fetch OUTSIDE StateLock via unprivileged worker
+        let resolvedProber = prober ?? BypassProbeClient(paths: paths, runner: runner)
+        let fetched: SubscriptionFetchResult
+        switch resolvedProber.fetchSubscriptionViaUnprivilegedWorker(
+            url: validatedURL.absoluteString,
+            timeout: SubscriptionFetcher.defaultTimeoutSec
+        ) {
+        case .success(let res):
+            fetched = res
+        case .failure(let err):
+            return .error("\(err.localizedDescription)")
+        }
+
+        let parsedSub: ParsedSubscription
+        do {
+            parsedSub = try SubscriptionParser.parse(
+                body: fetched.body,
+                headers: fetched.headers,
+                fallbackName: requestedName.isEmpty ? host : requestedName
+            )
+        } catch {
+            return .error("\(error)")
+        }
+
+        let finalName: String
+        if !requestedName.isEmpty {
+            finalName = (try? ServerImport.normalizeServerName(requestedName)) ?? parsedSub.name
+        } else {
+            finalName = parsedSub.name
+        }
+
+        // Parse share links into server profiles
+        var importedProfiles: [[String: JSONValue]] = []
+        var skippedCount = 0
+        for link in parsedSub.links {
+            do {
+                let res = try ServerImport.parseServerText(link, prober: resolvedProber)
+                importedProfiles.append(res.profile)
+            } catch {
+                skippedCount += 1
+            }
+        }
+        guard !importedProfiles.isEmpty else {
+            return .error("No valid server profiles could be parsed from subscription (\(host))")
+        }
+
+        let subId = UUID().uuidString
+        let nowSec = Int64(Date().timeIntervalSince1970)
+
+        for idx in importedProfiles.indices {
+            importedProfiles[idx]["subscriptionId"] = .string(subId)
+        }
+
+        var subRecord: [String: JSONValue] = [
+            "id": .string(subId),
+            "name": .string(finalName),
+            "url": .string(validatedURL.absoluteString),
+            "urlHost": .string(host),
+            "updatedAt": .int(nowSec),
+            "updateIntervalHours": .int(Int64(parsedSub.updateIntervalHours)),
+        ]
+        if let ui = parsedSub.userInfo {
+            subRecord["userInfo"] = encodeUserInfo(ui)
+        }
+
+        do {
+            return try StateLock.withLock(paths: paths) {
+                var store = ServerStore.load(paths: paths, prober: resolvedProber)
+                var subs = store["subscriptions"]?.arrayValue ?? []
+                if subs.count >= SubscriptionParser.maxSubscriptions {
+                    return .error("Maximum number of subscriptions (\(SubscriptionParser.maxSubscriptions)) reached")
+                }
+                var servers = store["servers"]?.arrayValue ?? []
+                subs.append(.object(subRecord))
+                servers.append(contentsOf: importedProfiles.map(JSONValue.object))
+                store["subscriptions"] = .array(subs)
+                store["servers"] = .array(servers)
+                try ServerStore.save(store, paths: paths)
+
+                return .ok(.object([
+                    "status": .string("ok"),
+                    "subscriptionId": .string(subId),
+                    "name": .string(finalName),
+                    "urlHost": .string(host),
+                    "importedCount": .int(Int64(importedProfiles.count)),
+                    "skippedCount": .int(Int64(skippedCount)),
+                ]))
+            }
+        } catch {
+            return .error("\(error)")
+        }
+    }
+
+    // MARK: - Refresh
+
+    public static func refreshSubscription(
+        rawInput: String,
+        paths: VPNGuardPaths = .system,
+        runner: CommandRunner = BoundedProcess(),
+        prober: BypassProbing? = nil
+    ) -> ServerCommands.CommandOutput {
+        guard let req = try? JSONValue.parse(string: rawInput),
+              let subId = req["id"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !subId.isEmpty else {
+            return .error("Expected JSON object with 'id' field")
+        }
+
+        let resolvedProber = prober ?? BypassProbeClient(paths: paths, runner: runner)
+
+        // Read subscription URL without holding StateLock across the network request
+        let initialStore = ServerStore.load(paths: paths, persistIfMigrated: false, prober: resolvedProber)
+        let initialSubs = (initialStore["subscriptions"]?.arrayValue ?? []).compactMap { $0.objectValue }
+        guard let existingSub = initialSubs.first(where: { $0["id"]?.stringValue == subId }),
+              let rawURL = existingSub["url"]?.stringValue,
+              !rawURL.isEmpty else {
+            return .error("Subscription '\(subId)' not found")
+        }
+
+        let validatedURL: URL
+        do {
+            validatedURL = try SubscriptionSSRF.validateURL(rawURL)
+        } catch {
+            return .error("\(error)")
+        }
+        let host = validatedURL.host ?? "Subscription"
+        let existingName = existingSub["name"]?.stringValue ?? host
+
+        let fetched: SubscriptionFetchResult
+        switch resolvedProber.fetchSubscriptionViaUnprivilegedWorker(
+            url: validatedURL.absoluteString,
+            timeout: SubscriptionFetcher.defaultTimeoutSec
+        ) {
+        case .success(let res):
+            fetched = res
+        case .failure(let err):
+            return .error("\(err.localizedDescription)")
+        }
+
+        let parsedSub: ParsedSubscription
+        do {
+            parsedSub = try SubscriptionParser.parse(
+                body: fetched.body,
+                headers: fetched.headers,
+                fallbackName: existingName
+            )
+        } catch {
+            return .error("\(error)")
+        }
+
+        var freshProfiles: [[String: JSONValue]] = []
+        var skippedCount = 0
+        for link in parsedSub.links {
+            do {
+                let res = try ServerImport.parseServerText(link, prober: resolvedProber)
+                freshProfiles.append(res.profile)
+            } catch {
+                skippedCount += 1
+            }
+        }
+        // Never wipe an existing subscription on empty/unparseable response
+        guard !freshProfiles.isEmpty else {
+            return .error("Subscription refresh from \(host) returned 0 valid servers; keeping existing list")
+        }
+
+        let nowSec = Int64(Date().timeIntervalSince1970)
+
+        do {
+            return try StateLock.withLock(paths: paths) {
+                var store = ServerStore.load(paths: paths, prober: resolvedProber)
+                var subs = store["subscriptions"]?.arrayValue ?? []
+                guard let subIdx = subs.firstIndex(where: { $0.objectValue?["id"]?.stringValue == subId }),
+                      var subObj = subs[subIdx].objectValue else {
+                    return .error("Subscription '\(subId)' was deleted concurrently")
+                }
+
+                let activeId = store["activeId"]?.stringValue ?? ""
+                let allServers = (store["servers"]?.arrayValue ?? []).compactMap { $0.objectValue }
+
+                // Collect IDs referenced as entry relays by any server
+                var referencedRelayIds: Set<String> = []
+                for s in allServers {
+                    if let rid = s["relayServerId"]?.stringValue, !rid.isEmpty {
+                        referencedRelayIds.insert(rid)
+                    }
+                }
+
+                // Index existing servers belonging to this subscription by stable fingerprint
+                var existingByFingerprint: [String: [[String: JSONValue]]] = [:]
+                for s in allServers where s["subscriptionId"]?.stringValue == subId {
+                    let fp = SubscriptionParser.serverFingerprint(s)
+                    existingByFingerprint[fp, default: []].append(s)
+                }
+
+                var matchedExistingIds: Set<String> = []
+                var updatedSubServers: [[String: JSONValue]] = []
+                var addedCount = 0
+                var updatedCount = 0
+                var activeServerChanged = false
+
+                for var fresh in freshProfiles {
+                    let fp = SubscriptionParser.serverFingerprint(fresh)
+                    if var bucket = existingByFingerprint[fp], !bucket.isEmpty {
+                        let existing = bucket.removeFirst()
+                        existingByFingerprint[fp] = bucket
+                        let existingId = existing["id"]?.stringValue ?? UUID().uuidString
+                        matchedExistingIds.insert(existingId)
+
+                        // Preserve stable ID, user display name, and relay attachment
+                        fresh["id"] = .string(existingId)
+                        if let userName = existing["name"]?.stringValue, !userName.isEmpty {
+                            fresh["name"] = .string(userName)
+                        }
+                        if let relayId = existing["relayServerId"] {
+                            fresh["relayServerId"] = relayId
+                        }
+                        fresh["subscriptionId"] = .string(subId)
+
+                        if existingId == activeId && connectionParamsDiffer(existing, fresh) {
+                            activeServerChanged = true
+                        }
+                        updatedSubServers.append(fresh)
+                        updatedCount += 1
+                    } else {
+                        fresh["subscriptionId"] = .string(subId)
+                        updatedSubServers.append(fresh)
+                        addedCount += 1
+                    }
+                }
+
+                // Rebuild server list: keep other servers, detach protected disappeared servers, drop removed ones
+                var finalServers: [[String: JSONValue]] = []
+                var detachedCount = 0
+                var removedCount = 0
+
+                for var s in allServers {
+                    guard s["subscriptionId"]?.stringValue == subId else {
+                        finalServers.append(s)
+                        continue
+                    }
+                    let sid = s["id"]?.stringValue ?? ""
+                    if matchedExistingIds.contains(sid) {
+                        // Replaced below by updatedSubServers
+                        continue
+                    }
+                    if sid == activeId || referencedRelayIds.contains(sid) {
+                        // Detach instead of deleting to avoid breaking active tunnel or relay chain
+                        s.removeValue(forKey: "subscriptionId")
+                        finalServers.append(s)
+                        detachedCount += 1
+                    } else {
+                        removedCount += 1
+                    }
+                }
+                finalServers.append(contentsOf: updatedSubServers)
+
+                subObj["updatedAt"] = .int(nowSec)
+                subObj["updateIntervalHours"] = .int(Int64(parsedSub.updateIntervalHours))
+                if let ui = parsedSub.userInfo {
+                    subObj["userInfo"] = encodeUserInfo(ui)
+                }
+                subs[subIdx] = .object(subObj)
+
+                store["subscriptions"] = .array(subs)
+                store["servers"] = .array(finalServers.map(JSONValue.object))
+                // Never modify preferredId during subscription refresh
+                try ServerStore.save(store, paths: paths)
+
+                var reactivated = false
+                if activeServerChanged && !activeId.isEmpty {
+                    let actRes = ServerActivator.activate(
+                        serverId: activeId,
+                        paths: paths,
+                        runner: runner,
+                        prober: resolvedProber
+                    )
+                    if !actRes.ok {
+                        return .error("Subscription saved, but re-applying active server failed: \(actRes.message)")
+                    }
+                    reactivated = true
+                }
+
+                return .ok(.object([
+                    "status": .string("ok"),
+                    "subscriptionId": .string(subId),
+                    "addedCount": .int(Int64(addedCount)),
+                    "updatedCount": .int(Int64(updatedCount)),
+                    "removedCount": .int(Int64(removedCount)),
+                    "detachedCount": .int(Int64(detachedCount)),
+                    "skippedCount": .int(Int64(skippedCount)),
+                    "reactivated": .bool(reactivated),
+                ]))
+            }
+        } catch {
+            return .error("\(error)")
+        }
+    }
+
+    // MARK: - Delete
+
+    public static func deleteSubscription(
+        rawInput: String,
+        paths: VPNGuardPaths = .system
+    ) -> ServerCommands.CommandOutput {
+        guard let req = try? JSONValue.parse(string: rawInput),
+              let subId = req["id"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !subId.isEmpty else {
+            return .error("Expected JSON object with 'id' field")
+        }
+
+        do {
+            return try StateLock.withLock(paths: paths) {
+                var store = ServerStore.load(paths: paths)
+                var subs = store["subscriptions"]?.arrayValue ?? []
+                guard let subIdx = subs.firstIndex(where: { $0.objectValue?["id"]?.stringValue == subId }) else {
+                    return .error("Subscription '\(subId)' not found")
+                }
+                subs.remove(at: subIdx)
+
+                let activeId = store["activeId"]?.stringValue ?? ""
+                let allServers = (store["servers"]?.arrayValue ?? []).compactMap { $0.objectValue }
+                var referencedRelayIds: Set<String> = []
+                for s in allServers {
+                    if let rid = s["relayServerId"]?.stringValue, !rid.isEmpty {
+                        referencedRelayIds.insert(rid)
+                    }
+                }
+
+                var keptServers: [[String: JSONValue]] = []
+                var removedCount = 0
+                var detachedCount = 0
+
+                for var s in allServers {
+                    guard s["subscriptionId"]?.stringValue == subId else {
+                        keptServers.append(s)
+                        continue
+                    }
+                    let sid = s["id"]?.stringValue ?? ""
+                    if sid == activeId || referencedRelayIds.contains(sid) {
+                        s.removeValue(forKey: "subscriptionId")
+                        keptServers.append(s)
+                        detachedCount += 1
+                    } else {
+                        removedCount += 1
+                    }
+                }
+
+                store["subscriptions"] = .array(subs)
+                store["servers"] = .array(keptServers.map(JSONValue.object))
+                try ServerStore.save(store, paths: paths)
+
+                return .ok(.object([
+                    "status": .string("ok"),
+                    "subscriptionId": .string(subId),
+                    "removedCount": .int(Int64(removedCount)),
+                    "detachedCount": .int(Int64(detachedCount)),
+                ]))
+            }
+        } catch {
+            return .error("\(error)")
+        }
+    }
+
+    // MARK: - Helpers
+
+    private static func encodeUserInfo(_ ui: SubscriptionUserInfo) -> JSONValue {
+        var obj: [String: JSONValue] = [:]
+        if let v = ui.upload { obj["upload"] = .int(v) }
+        if let v = ui.download { obj["download"] = .int(v) }
+        if let v = ui.total { obj["total"] = .int(v) }
+        if let v = ui.expire { obj["expire"] = .int(v) }
+        return .object(obj)
+    }
+
+    private static func connectionParamsDiffer(
+        _ a: [String: JSONValue],
+        _ b: [String: JSONValue]
+    ) -> Bool {
+        let keys = ["host", "port", "protocol", "transport", "security", "sni", "flow", "xrayConfig", "awgConfig"]
+        for key in keys {
+            if a[key] != b[key] { return true }
+        }
+        return false
+    }
+}

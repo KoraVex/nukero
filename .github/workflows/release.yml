@@ -1,0 +1,221 @@
+name: Release VPNGuard macOS
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag (e.g. 3.1.0)'
+        required: true
+        default: '3.1.0'
+
+# Least privilege: nothing by default; only the job that publishes may write releases.
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: macos-15
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Swift unit tests
+        working-directory: app/VPNGuardApp
+        run: swift test
+
+      - name: Fetch pinned Go toolchain (SHA-256 verified; builds vpnguard-awg and custom sing-box, never bundled)
+        run: |
+          scripts/fetch-build-tools.sh "${RUNNER_TEMP}/build-tools" arm64
+          cat "${RUNNER_TEMP}/build-tools/VERSIONS"
+          echo "VPNGUARD_BUILD_TOOLS_DIR=${RUNNER_TEMP}/build-tools" >> "$GITHUB_ENV"
+
+      - name: Fetch pinned Xray and build custom minimal sing-box (SHA-256 + GOSUMDB verified)
+        run: |
+          scripts/fetch-third-party.sh "${RUNNER_TEMP}/third_party" arm64
+          cat "${RUNNER_TEMP}/third_party/VERSIONS"
+          echo "${RUNNER_TEMP}/third_party" >> "$GITHUB_PATH"
+
+      - name: Vet and test vpnguard-awg (race detector)
+        working-directory: src/awg
+        env:
+          GOTOOLCHAIN: local
+          GOFLAGS: -mod=readonly
+          GOMODCACHE: ${{ runner.temp }}/build-tools/gomod
+          GOCACHE: ${{ runner.temp }}/build-tools/gocache
+        run: |
+          export PATH="${RUNNER_TEMP}/build-tools/go/bin:${PATH}"
+          go vet ./...
+          go test -race -count=1 -timeout 600s ./...
+
+      - name: Validate Bash, PF syntax, and C helper compilation
+        run: |
+          bash -n install.sh uninstall.sh update.sh scripts/*.sh src/pf/vpnguard-pf-boot.sh src/browser/vpnguard-browser app/VPNGuardApp/build_app.sh
+          pfctl -n -v -f src/pf/vpnguard.pf.conf
+          pfctl -n -v -f src/pf/vpnguard-captive.pf.conf
+          clang -Wall -Wextra -Werror -O2 -arch arm64 -o /tmp/vpnguard-exec src/vpnguard_exec.c
+          clang -Wall -Wextra -Werror -O2 -arch arm64 -o /tmp/vpnguard-gid890-exec src/vpnguard_gid890_exec.c
+          rm -f /tmp/vpnguard-exec /tmp/vpnguard-gid890-exec
+
+      - name: Run shell and contract tests (live-daemon tests self-skip)
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Determine release version
+        id: ver
+        env:
+          # Passed via env, never interpolated into the script, so input text cannot inject shell code.
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          if [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            VERSION="${INPUT_VERSION}"
+            TAG="v${VERSION#v}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+          fi
+          EXPECTED_VERSION="$(tr -d '[:space:]' < VERSION)"
+          ACTUAL_VERSION="${VERSION#v}"
+          if [[ "${ACTUAL_VERSION}" != "${EXPECTED_VERSION}" ]]; then
+            echo "Version mismatch: tag/input '${ACTUAL_VERSION}' != VERSION file '${EXPECTED_VERSION}'" >&2
+            exit 1
+          fi
+          echo "version=${ACTUAL_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Build VPNGuard.app (Release arm64) with bundled backend
+        env:
+          VPNGUARD_ARCH: arm64
+          VPNGUARD_THIRD_PARTY_DIR: ${{ runner.temp }}/third_party
+          VPNGUARD_BUILD_TOOLS_DIR: ${{ runner.temp }}/build-tools
+        working-directory: app/VPNGuardApp
+        run: |
+          REPO_ROOT="$(cd ../.. && pwd)"
+          source "${REPO_ROOT}/scripts/frontend-common.sh"
+          swift build -c release --arch arm64
+          mkdir -p dist
+          vpnguard_assemble_app_bundle "${REPO_ROOT}" ".build/release" "dist/VPNGuard.app" "${{ steps.ver.outputs.version }}"
+
+      - name: Verify assembled bundle
+        working-directory: app/VPNGuardApp/dist
+        run: |
+          APP=VPNGuard.app
+          BACKEND="${APP}/Contents/Resources/backend"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "${APP}/Contents/Info.plist")" = "${{ steps.ver.outputs.version }}"
+          test "$(lipo -archs "${APP}/Contents/MacOS/VPNGuardApp")" = "arm64"
+          for f in install.sh backend.sha256 libexec/vpnguard-exec libexec/vpnguard-gid890-exec libexec/vpnguard-netwatch libexec/vpnguard-cli libexec/vpnguard-probe libexec/vpnguard-awg third_party/sing-box third_party/xray third_party/LICENSES/sing-box.LICENSE third_party/LICENSES/sing-box.THIRD_PARTY.txt third_party/LICENSES/Xray-core.LICENSE third_party/LICENSES/vpnguard-awg.THIRD_PARTY.txt; do
+            test -e "${BACKEND}/${f}" || { echo "::error::missing ${BACKEND}/${f}"; exit 1; }
+          done
+          test ! -e "${BACKEND}/third_party/python" || { echo "::error::CPython leaked into the bundle"; exit 1; }
+          test ! -u "${BACKEND}/libexec/vpnguard-gid890-exec" || { echo "::error::vpnguard-gid890-exec must NOT have setuid bit"; exit 1; }
+          "${BACKEND}/libexec/vpnguard-cli" --version
+          printf '{"op":"probeServers","servers":[]}\n' | "${BACKEND}/libexec/vpnguard-probe" | grep -q '"ok":true'
+          "${BACKEND}/third_party/sing-box" version | head -n 1
+          "${BACKEND}/third_party/xray" version | head -n 1
+          AWG="${BACKEND}/libexec/vpnguard-awg"
+          file -b "${AWG}" | grep -q 'Mach-O 64-bit executable arm64' || { echo "::error::vpnguard-awg is not an arm64 Mach-O"; exit 1; }
+          test "$(lipo -archs "${AWG}")" = "arm64"
+          "${AWG}" version | tee "${RUNNER_TEMP}/awg-version.txt"
+          test ! -e "${BACKEND}/third_party/go" || { echo "::error::Go toolchain leaked into the bundle"; exit 1; }
+          du -sh "${AWG}" "${APP}"
+          codesign --verify --deep --strict "${APP}"
+
+      - name: Package ZIP via ditto and compute SHA-256
+        working-directory: app/VPNGuardApp/dist
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent VPNGuard.app VPNGuard-macos-arm64.zip
+          shasum -a 256 VPNGuard-macos-arm64.zip > VPNGuard-macos-arm64.zip.sha256
+
+      - name: Sign ZIP with Ed25519
+        env:
+          RELEASE_SIGNING_PRIVATE_KEY: ${{ secrets.RELEASE_SIGNING_PRIVATE_KEY }}
+        working-directory: app/VPNGuardApp/dist
+        run: |
+          if [[ -z "${RELEASE_SIGNING_PRIVATE_KEY:-}" ]]; then
+            echo "::error::RELEASE_SIGNING_PRIVATE_KEY secret is not set; refusing to publish unsigned release." >&2
+            exit 1
+          fi
+          swift -e '
+          import Foundation
+          import CryptoKit
+          let keyB64 = ProcessInfo.processInfo.environment["RELEASE_SIGNING_PRIVATE_KEY"]!.trimmingCharacters(in: .whitespacesAndNewlines)
+          guard let keyData = Data(base64Encoded: keyB64) else { fatalError("Invalid base64 key") }
+          let privKey = try Curve25519.Signing.PrivateKey(rawRepresentation: keyData)
+          let zipData = try Data(contentsOf: URL(fileURLWithPath: "VPNGuard-macos-arm64.zip"))
+          let sig = try privKey.signature(for: zipData)
+          try sig.base64EncodedString().write(toFile: "VPNGuard-macos-arm64.zip.sig", atomically: true, encoding: .utf8)
+          '
+          test -s VPNGuard-macos-arm64.zip.sha256
+          test -s VPNGuard-macos-arm64.zip.sig
+          echo "Created Ed25519 signature VPNGuard-macos-arm64.zip.sig"
+
+      - name: Write release notes
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          # The CHANGELOG.md section for this version is required and leads the release notes.
+          awk -v v="${VERSION}" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > "${RUNNER_TEMP}/changelog-section.md"
+          if ! grep -q '[^[:space:]]' "${RUNNER_TEMP}/changelog-section.md"; then
+            echo "::error::CHANGELOG.md has no section for ${VERSION}" >&2
+            exit 1
+          fi
+          {
+            cat "${RUNNER_TEMP}/changelog-section.md"
+            echo
+            echo "### Установка (macOS 14+, Apple Silicon)"
+            echo "**В 1 команду (рекомендуется):** проверяет SHA-256 и подпись Ed25519, ставит \`/Applications/VPNGuard.app\` без \`sudo\`:"
+            echo '```bash'
+            echo "curl -fsSL https://github.com/KoraVex/vpnguard/releases/download/${TAG}/install-app.sh | bash"
+            echo '```'
+            echo "**Вручную:** скачайте \`VPNGuard-macos-arm64.zip\`, распакуйте в «Программы». Так как сборка подписана ad-hoc (без Apple Developer ID), откройте **Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть»** (или выполните \`xattr -dr com.apple.quarantine /Applications/VPNGuard.app\`)."
+            echo "Затем откройте VPNGuard и нажмите «Установить (Touch ID)» — установятся Kill-Switch, туннель и нативная консольная утилита без внешних зависимостей."
+            echo
+            echo "Дальнейшие обновления приходят внутри приложения: архив проверяется подписью Ed25519 и SHA-256. Пользователи 3.0.x обновятся кнопкой «Обновление…» в приложении."
+            echo
+            echo "### Встроенные компоненты"
+            echo '```'
+            cat "${RUNNER_TEMP}/third_party/VERSIONS"
+            cat "${RUNNER_TEMP}/awg-version.txt"
+            echo '```'
+          } > "${RUNNER_TEMP}/release-notes.md"
+          cat "${RUNNER_TEMP}/release-notes.md"
+
+      - name: Publish GitHub Release
+        # The runner's own gh CLI instead of a third-party action holding a write token.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Refusing to publish unexpected tag '${TAG}'" >&2
+            exit 1
+          fi
+          PRERELEASE=()
+          [[ "${TAG}" == *-* ]] && PRERELEASE=(--prerelease)
+          DIST=app/VPNGuardApp/dist
+          gh release create "${TAG}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --target "${GITHUB_SHA}" \
+            --title "VPNGuard ${TAG}" \
+            --notes-file "${RUNNER_TEMP}/release-notes.md" \
+            --generate-notes \
+            "${PRERELEASE[@]}" \
+            "${DIST}/VPNGuard-macos-arm64.zip" \
+            "${DIST}/VPNGuard-macos-arm64.zip.sha256" \
+            "${DIST}/VPNGuard-macos-arm64.zip.sig" \
+            "scripts/install-app.sh"

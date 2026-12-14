@@ -1,0 +1,44 @@
+# VPNGuard gitignore
+# Credentials and sensitive configuration
+src/xray/xray.json
+src/servers.json
+servers.json
+api_secret
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.mobileprovision
+*.secret
+
+# Logs
+*.log
+
+# Compiled artifacts and caches
+bin/vpnguard-xray
+bin/vpnguard-exec
+__pycache__/
+*.py[cod]
+*$py.class
+.DS_Store
+
+# SwiftPM & Xcode / App bundles
+.build/
+**/.build/
+.swiftpm/
+**/.swiftpm/
+*.xcresult
+app/VPNGuardApp/VPNGuard.app/
+*.app/
+
+# Scratch files
+*.bak
+*.tmp
+AUDIT_REPORT.md
+
+# Pinned upstream binaries fetched by scripts/fetch-third-party.sh
+/third_party/
+
+# vpnguard-awg built in place by hand (release builds go to libexec/)
+/src/awg/vpnguard-awg

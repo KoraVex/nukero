@@ -1,0 +1,356 @@
+import SwiftUI
+import AppKit
+
+public struct MainContainerView: View {
+    @Bindable var vm: VPNGuardViewModel
+    private let releaseUpdater = GitHubReleaseUpdater.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.sakugaFX) private var fx
+    @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
+    @State private var selectedSection: NavigationSection = .dashboard
+    @State private var isSidebarVisible: Bool = true
+    @State private var showingUpdateSheet: Bool = false
+    @State private var showingOnboarding: Bool = false
+    @State private var didEvaluateOnboarding: Bool = false
+    @State private var languageChoice: AppLanguage = L10n.preference
+    @State private var showingLanguageRestart: Bool = false
+
+    public init(vm: VPNGuardViewModel) {
+        self.vm = vm
+    }
+
+    private var isCalm: Bool { quietMode || reduceMotion }
+
+    public var body: some View {
+        SakugaStageContainer(isPopover: false) {
+            HStack(spacing: 0) {
+                if isSidebarVisible {
+                    sidebarColumn
+                        .frame(width: 224)
+                        .background(SakugaTheme.background)
+                        .transition(reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
+
+                    Rectangle()
+                        .fill(SakugaTheme.divider)
+                        .frame(width: 1.5)
+                        .accessibilityHidden(true)
+                }
+
+                detailColumn
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(VGTokens.Colors.backgroundContent)
+            }
+            .background(SakugaWindowChromeAccessor())
+            .frame(minWidth: 820, minHeight: 560)
+            .onChange(of: vm.requestedNavigationSection) { _, next in
+                if let next {
+                    withAnimation(VGTokens.Motion.snappy(reduceMotion: reduceMotion)) {
+                        selectedSection = next
+                    }
+                    vm.requestedNavigationSection = nil
+                }
+            }
+            .onChange(of: vm.requestedOpenUpdateSheet) { _, open in
+                if open {
+                    showingUpdateSheet = true
+                    vm.requestedOpenUpdateSheet = false
+                }
+            }
+            .onAppear {
+                vm.setControlCenterVisible(true)
+                GitHubReleaseUpdater.shared.checkBundledBackendSync()
+                // With a local repository the backend prompt depends on the repository's hash.
+                if vm.hasLocalUpdateScript && vm.updateCheckResult == nil {
+                    Task { await vm.checkForUpdates() }
+                }
+                if !didEvaluateOnboarding {
+                    didEvaluateOnboarding = true
+                    Task {
+                        if releaseUpdater.backendInstalled && vm.servers.isEmpty {
+                            await vm.loadServers()
+                        }
+                        let completed = UserDefaults.standard.bool(forKey: OnboardingPolicy.completedKey)
+                        let installed = releaseUpdater.backendInstalled
+                        let empty = vm.servers.isEmpty
+                        if OnboardingPolicy.shouldShow(completed: completed, backendInstalled: installed, serversEmpty: empty) {
+                            showingOnboarding = true
+                        } else if !completed && installed && !empty {
+                            UserDefaults.standard.set(true, forKey: OnboardingPolicy.completedKey)
+                        }
+                    }
+                }
+            }
+            .onDisappear {
+                vm.setControlCenterVisible(false)
+                TrafficMonitorService.shared.stopMonitoring()
+            }
+            .sheet(isPresented: $showingUpdateSheet) {
+                AppUpdateSheetView(vm: vm)
+            }
+            .sheet(isPresented: $showingOnboarding) {
+                OnboardingView(vm: vm)
+            }
+        }
+    }
+
+    private var sidebarColumn: some View {
+        VStack(spacing: 0) {
+            // Brand Header (clears macOS traffic lights cleanly)
+            HStack(spacing: VGTokens.Spacing.inlineGap) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: VGTokens.Radius.control, style: .continuous)
+                        .fill(SakugaTheme.card)
+                        .frame(width: 28, height: 28)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: VGTokens.Radius.control, style: .continuous)
+                                .strokeBorder(SakugaTheme.ink, lineWidth: 1.6)
+                        )
+                        .background(
+                            RoundedRectangle(cornerRadius: VGTokens.Radius.control, style: .continuous)
+                                .fill(SakugaTheme.softShadow)
+                                .offset(x: 1.5, y: 2)
+                        )
+
+                    Image(systemName: "shield.lefthalf.filled")
+                        .font(VGTokens.Typography.iconMedium)
+                        .foregroundStyle(vm.isProtectionActive ? VGTokens.Colors.statusProtected : SakugaTheme.ink)
+                }
+                .accessibilityHidden(true)
+
+                Text("VPNGuard")
+                    .font(VGTokens.Typography.cardTitle)
+                    .foregroundStyle(VGTokens.Colors.textPrimary)
+
+                Spacer(minLength: 4)
+
+                Button {
+                    withAnimation(VGTokens.Motion.snappy(reduceMotion: reduceMotion)) {
+                        isSidebarVisible = false
+                    }
+                } label: {
+                    Image(systemName: "sidebar.left")
+                        .font(VGTokens.Typography.iconMedium)
+                }
+                .buttonStyle(VGIconButtonStyle())
+                .keyboardShortcut("s", modifiers: [.command, .option])
+                .help(L("Скрыть боковую панель (⌥⌘S)"))
+                .accessibilityLabel(L("Скрыть боковую панель"))
+            }
+            .padding(.horizontal, VGPrimitives.Space.s14)
+            .padding(.top, 38)
+            .padding(.bottom, VGPrimitives.Space.s12)
+
+            Rectangle()
+                .fill(SakugaTheme.divider)
+                .frame(height: 1.5)
+                .padding(.horizontal, VGPrimitives.Space.s14)
+                .accessibilityHidden(true)
+
+            // Sakuga Sidebar Navigation
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: VGPrimitives.Space.s6) {
+                    ForEach(Array(NavigationSection.allCases.enumerated()), id: \.element.id) { index, section in
+                        SakugaSidebarItem(
+                            section: section,
+                            isSelected: selectedSection == section,
+                            isCalm: isCalm
+                        ) { rect in
+                            guard selectedSection != section else { return }
+                            let oldIndex = NavigationSection.allCases.firstIndex(of: selectedSection) ?? 0
+                            let dir: CGFloat = index >= oldIndex ? 1 : -1
+                            withAnimation(isCalm ? .easeInOut(duration: 0.15) : .spring(response: 0.28, dampingFraction: 0.65)) {
+                                selectedSection = section
+                            }
+                            if !isCalm {
+                                fx?.triggerTabLand(rect: rect, direction: dir)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, VGPrimitives.Space.s12)
+                .padding(.vertical, VGPrimitives.Space.s12)
+            }
+
+            Spacer(minLength: 0)
+
+            Rectangle()
+                .fill(SakugaTheme.divider)
+                .frame(height: 1.5)
+                .padding(.horizontal, VGPrimitives.Space.s14)
+                .accessibilityHidden(true)
+
+            // Sidebar Footer: Status + Launch at Login + Updates
+            VStack(alignment: .leading, spacing: VGPrimitives.Space.s10) {
+                HStack(spacing: VGPrimitives.Space.s6) {
+                    Circle()
+                        .fill(vm.isProtectionActive ? VGTokens.Colors.statusProtected : ((vm.isPauseActive || vm.isTunnelRecovering) ? VGTokens.Colors.statusWarning : VGTokens.Colors.statusDanger))
+                        .frame(width: 7, height: 7)
+                        .accessibilityHidden(true)
+
+                    if let pauseEnd = vm.pauseEndDate, vm.isPauseActive {
+                        TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                            let countdown = VGFormatters.formatCountdown(until: pauseEnd, now: context.date) ?? "00:00"
+                            Text(L("Пауза Wi-Fi (%@)", "\(countdown)"))
+                                .font(VGTokens.Typography.captionEmphasis)
+                                .monospacedDigit()
+                                .foregroundStyle(VGTokens.Colors.statusWarning)
+                        }
+                    } else if vm.isTunnelRecovering {
+                        Text(L("Kill-Switch активен"))
+                            .font(VGTokens.Typography.captionEmphasis)
+                            .foregroundStyle(VGTokens.Colors.statusWarning)
+                    } else {
+                        Text(vm.isProtectionActive ? L("Защита активна") : L("Защита отключена"))
+                            .font(VGTokens.Typography.captionEmphasis)
+                            .foregroundStyle(VGTokens.Colors.textPrimary)
+                    }
+                    Spacer()
+                }
+
+                SakugaCheckbox(
+                    isChecked: Binding(
+                        get: { vm.launchAtLogin },
+                        set: { vm.setLaunchAtLogin($0) }
+                    ),
+                    label: L("Запуск при входе"),
+                    lightMode: true
+                )
+
+                SakugaCheckbox(
+                    isChecked: $quietMode,
+                    label: L("Тихий режим"),
+                    lightMode: true
+                )
+                .help(L("Отключить анимационные эффекты и манга-надписи"))
+
+                Menu {
+                    ForEach(AppLanguage.allCases) { language in
+                        Button {
+                            guard language != languageChoice else { return }
+                            languageChoice = language
+                            L10n.setPreference(language)
+                            showingLanguageRestart = true
+                        } label: {
+                            if language == languageChoice {
+                                Label(language.menuTitle, systemImage: "checkmark")
+                            } else {
+                                Text(language.menuTitle)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: VGPrimitives.Space.s6) {
+                        Image(systemName: "globe")
+                            .font(VGTokens.Typography.caption)
+                            .accessibilityHidden(true)
+                        Text(L("Язык: %@", languageChoice.menuTitle))
+                            .font(VGTokens.Typography.caption)
+                        Spacer()
+                    }
+                    .foregroundStyle(VGTokens.Colors.textSecondary)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(L("Язык интерфейса"))
+                .alert(L("Перезапустить VPNGuard?"), isPresented: $showingLanguageRestart) {
+                    Button(L("Перезапустить")) { AppRelauncher.relaunch() }
+                    Button(L("Позже"), role: .cancel) {}
+                } message: {
+                    Text(L("Язык интерфейса сменится после перезапуска приложения. Защита при этом не прерывается."))
+                }
+
+                let hasUpdate = releaseUpdater.isUpdateAvailable || releaseUpdater.backendSyncNeeded || vm.repoBackendUpdateNeeded || (vm.updateCheckResult?.updateAvailable == true)
+                Button {
+                    showingUpdateSheet = true
+                } label: {
+                    HStack(spacing: VGPrimitives.Space.s6) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(VGTokens.Typography.caption)
+                            .accessibilityHidden(true)
+                        Text(hasUpdate ? L("Доступно обновление") : L("Обновление…"))
+                            .font(hasUpdate ? VGTokens.Typography.captionEmphasis : VGTokens.Typography.caption)
+                        Spacer()
+                        if hasUpdate {
+                            Circle()
+                                .fill(VGTokens.Colors.accentPrimary)
+                                .frame(width: 7, height: 7)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .foregroundStyle(hasUpdate ? VGTokens.Colors.textPrimary : VGTokens.Colors.textSecondary)
+                    .padding(.horizontal, VGTokens.Spacing.inlineGap)
+                    .padding(.vertical, VGPrimitives.Space.s6)
+                }
+                .buttonStyle(VGSurfaceButtonStyle(isHighlighted: hasUpdate, highlightTint: VGTokens.Colors.accentPrimary))
+            }
+            .padding(VGPrimitives.Space.s14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var detailColumn: some View {
+        ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                if !isSidebarVisible {
+                    HStack(spacing: VGTokens.Spacing.inlineGap) {
+                        Button {
+                            withAnimation(VGTokens.Motion.snappy(reduceMotion: reduceMotion)) {
+                                isSidebarVisible = true
+                            }
+                        } label: {
+                            Image(systemName: "sidebar.left")
+                                .font(VGTokens.Typography.iconMedium)
+                        }
+                        .buttonStyle(VGIconButtonStyle())
+                        .keyboardShortcut("s", modifiers: [.command, .option])
+                        .help(L("Показать боковую панель (⌥⌘S)"))
+                        .accessibilityLabel(L("Показать боковую панель"))
+
+                        Text("VPNGuard Control Center")
+                            .font(VGTokens.Typography.captionStrong)
+                            .foregroundStyle(VGTokens.Colors.textSecondary)
+
+                        Spacer()
+                    }
+                    .padding(.leading, 78)
+                    .padding(.trailing, VGTokens.Spacing.pagePadding)
+                    .padding(.top, 8)
+                    .padding(.bottom, 6)
+
+                    Rectangle()
+                        .fill(SakugaTheme.divider)
+                        .frame(height: 1.5)
+                        .accessibilityHidden(true)
+                }
+
+                Group {
+                    switch selectedSection {
+                    case .dashboard:
+                        DashboardView(vm: vm)
+                    case .apps:
+                        AppsManagementView(vm: vm)
+                    case .websites:
+                        WebsitesManagementView(vm: vm)
+                    case .traffic:
+                        TrafficMonitorView(vm: vm)
+                    case .server:
+                        ServerConfigView(vm: vm)
+                    case .diagnostics:
+                        DiagnosticsView(vm: vm)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+
+            // Floating Toast (offset above VGUnsavedChangesBar when visible)
+            if let toast = vm.toastMessage {
+                ToastView(message: toast, isError: vm.toastIsError)
+                    .padding(.bottom, vm.hasUnappliedChanges ? 76 : VGTokens.Spacing.sectionGap)
+                    .transition(VGTokens.Motion.toastTransition(reduceMotion: reduceMotion))
+            }
+        }
+        .animation(VGTokens.Motion.snappy(reduceMotion: reduceMotion), value: vm.toastMessage)
+        .animation(VGTokens.Motion.snappy(reduceMotion: reduceMotion), value: vm.hasUnappliedChanges)
+    }
+}

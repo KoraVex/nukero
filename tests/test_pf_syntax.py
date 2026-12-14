@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""
+Test pf configuration syntax validation with pfctl -n -v -f
+"""
+import subprocess
+import os
+import sys
+import tempfile
+import unittest
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+
+
+class TestPFSyntax(unittest.TestCase):
+    def test_pf_conf_syntax(self):
+        pf_conf_path = os.path.join(PROJECT_ROOT, "src", "pf", "vpnguard.pf.conf")
+        self.assertTrue(os.path.exists(pf_conf_path), f"File not found: {pf_conf_path}")
+
+        res = subprocess.run(
+            ["pfctl", "-n", "-v", "-f", pf_conf_path],
+            capture_output=True,
+            text=True
+        )
+        self.assertEqual(
+            res.returncode, 0,
+            f"pfctl syntax check failed:\nStdout: {res.stdout}\nStderr: {res.stderr}"
+        )
+        self.assertIn("group = 888", res.stdout)
+        self.assertIn("group = 889", res.stdout)
+        self.assertIn("group = 890", res.stdout)
+        self.assertIn('anchor "egress" all', res.stdout)
+        self.assertIn("block return out quick", res.stdout)
+        self.assertIn("pass quick on lo0", res.stdout)
+        self.assertIn("pass quick on utun99", res.stdout)
+        self.assertIn("port = 53", res.stdout)
+        self.assertIn("port = 853", res.stdout)
+        self.assertIn("gid888_lan_allow", res.stdout)
+        self.assertIn("255.255.255.255", res.stdout)
+        self.assertIn("fe80::/10", res.stdout)
+        self.assertIn("ipv6-icmp", res.stdout)
+
+    def test_coredevice_ula_tunnel_is_private_scoped(self):
+        """Xcode <-> iPhone (CoreDevice/remotepairingd) talks over utunN tunnels addressed from
+        fd00::/8 (ULA). The pass must stay ULA-to-ULA, off utun99, after sandbox rejects and
+        ULA DNS rejects, before the kill-switch; public IPv6 stays blocked."""
+        pf_conf_path = os.path.join(PROJECT_ROOT, "src", "pf", "vpnguard.pf.conf")
+        res = subprocess.run(["pfctl", "-n", "-v", "-f", pf_conf_path], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        lines = [l.strip() for l in res.stdout.splitlines() if l.strip().startswith(("pass", "block", "anchor"))]
+
+        ula_pass = [i for i, l in enumerate(lines) if l.startswith("pass") and "fd00::/8" in l]
+        # tcp + udp, out + in, plus ICMPv6 (no state).
+        self.assertEqual(len(ula_pass), 5, lines)
+        for i in ula_pass:
+            line = lines[i]
+            self.assertIn("on ! utun99", line)
+            self.assertIn("from fd00::/8 to fd00::/8", line)
+            self.assertNotIn("group", line)
+        for line in lines:
+            if line.startswith("pass") and "inet6" in line:
+                self.assertNotIn("to any", line, line)
+
+        def idx(text):
+            self.assertIn(text, lines)
+            return lines.index(text)
+
+        g888 = idx("block return out quick all group = 888")
+        g889 = idx("block drop out quick all group = 889")
+        dns_block = [idx(f"block return out quick inet6 proto {p} from any to fd00::/8 port = {port}")
+                     for p in ("tcp", "udp") for port in (53, 853)]
+        kill_all = idx("block return out quick all")
+        self.assertLess(max(g888, g889, *dns_block), min(ula_pass))
+        self.assertLess(max(ula_pass), kill_all)
+
+    def test_apple_continuity_link_local_ipv6_is_scoped(self):
+        """AirDrop/Continuity link-local IPv6 pass must stay link-scoped, after sandbox
+        rejects, after link-local DNS rejects, and before the global IPv6 kill-switch."""
+        pf_conf_path = os.path.join(PROJECT_ROOT, "src", "pf", "vpnguard.pf.conf")
+        res = subprocess.run(["pfctl", "-n", "-v", "-f", pf_conf_path], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        lines = [l.strip() for l in res.stdout.splitlines() if l.strip().startswith(("pass", "block", "anchor"))]
+
+        def first_index(pred):
+            for i, line in enumerate(lines):
+                if pred(line):
+                    return i
+            self.fail("expected rule not found")
+
+        ll_pass = [
+            i for i, l in enumerate(lines)
+            if l.startswith("pass") and any(
+                f"inet6 proto {p} from fe80::/10 to fe80::/10" in l for p in ("tcp", "udp")
+            )
+        ]
+        self.assertEqual(len(ll_pass), 4, lines)
+        for i in ll_pass:
+            line = lines[i]
+            self.assertIn("on ! utun99", line)
+            self.assertIn("from fe80::/10 to fe80::/10", line)
+            self.assertIn("keep state", line)
+            self.assertNotIn("group", line)
+
+        g888 = first_index(lambda l: l == "block return out quick all group = 888")
+        g889 = first_index(lambda l: l == "block drop out quick all group = 889")
+        dns_block = [
+            first_index(lambda l, p=p, port=port: l == f"block return out quick inet6 proto {p} from any to fe80::/10 port = {port}")
+            for p in ("tcp", "udp") for port in (53, 853)
+        ]
+        # pfctl folds the redundant "inet6 all" kill-switch into the final catch-all block.
+        kill_all = first_index(lambda l: l == "block return out quick all")
+
+        self.assertLess(g888, min(ll_pass))
+        self.assertLess(g889, min(ll_pass))
+        self.assertLess(max(dns_block), min(ll_pass))
+        self.assertLess(max(ll_pass), kill_all)
+        self.assertEqual(kill_all, len(lines) - 1)
+        # No IPv6 rule may open traffic to public destinations: only link-local, link multicast,
+        # or ULA-to-ULA (CoreDevice tunnels) — none of them is reachable from the Internet.
+        for line in lines:
+            if line.startswith("pass") and "inet6" in line and "on lo0" not in line:
+                self.assertTrue(
+                    "to fe80::/10" in line or "to ff02::" in line or "from fd00::/8 to fd00::/8" in line,
+                    f"IPv6 pass rule escapes private scope: {line}",
+                )
+
+    def test_captive_pf_conf_syntax(self):
+        captive_path = os.path.join(PROJECT_ROOT, "src", "pf", "vpnguard-captive.pf.conf")
+        self.assertTrue(os.path.exists(captive_path), f"File not found: {captive_path}")
+
+        res = subprocess.run(
+            ["pfctl", "-n", "-v", "-f", captive_path],
+            capture_output=True,
+            text=True
+        )
+        self.assertEqual(
+            res.returncode, 0,
+            f"pfctl syntax check failed:\nStdout: {res.stdout}\nStderr: {res.stderr}"
+        )
+        self.assertIn("group = 888", res.stdout)
+        self.assertIn("group = 889", res.stdout)
+        self.assertIn("group = 890", res.stdout)
+        self.assertIn("pass quick on lo0", res.stdout)
+        self.assertIn("pass out quick all", res.stdout)
+
+if __name__ == "__main__":
+    unittest.main()

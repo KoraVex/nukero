@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate Bash, PF syntax, and C helper compilation
+        run: |
+          bash -n install.sh uninstall.sh update.sh scripts/*.sh src/pf/vpnguard-pf-boot.sh src/browser/vpnguard-browser app/VPNGuardApp/build_app.sh tests/live_test.sh wrappers/claude wrappers/zshrc_snippet.sh
+          pfctl -n -v -f src/pf/vpnguard.pf.conf
+          pfctl -n -v -f src/pf/vpnguard-captive.pf.conf
+          clang -Wall -Wextra -Werror -O2 -arch arm64 -o /tmp/vpnguard-exec src/vpnguard_exec.c
+          clang -Wall -Wextra -Werror -O2 -arch arm64 -o /tmp/vpnguard-gid890-exec src/vpnguard_gid890_exec.c
+          rm -f /tmp/vpnguard-exec /tmp/vpnguard-gid890-exec
+
+      - name: Fetch pinned Go toolchain (build-only; never bundled)
+        run: |
+          scripts/fetch-build-tools.sh "${RUNNER_TEMP}/build-tools" arm64
+          # Lets fetch-third-party.sh (custom sing-box) and Python tests (vpnguard-awg) reuse the pinned Go toolchain.
+          echo "VPNGUARD_BUILD_TOOLS_DIR=${RUNNER_TEMP}/build-tools" >> "$GITHUB_ENV"
+
+      - name: Fetch pinned Xray and build custom minimal sing-box (same binaries the release bundles)
+        run: |
+          scripts/fetch-third-party.sh "${RUNNER_TEMP}/third_party" arm64
+          echo "${RUNNER_TEMP}/third_party" >> "$GITHUB_PATH"
+
+      - name: Vet and test vpnguard-awg (race detector)
+        working-directory: src/awg
+        env:
+          GOTOOLCHAIN: local
+          GOFLAGS: -mod=readonly
+          GOMODCACHE: ${{ runner.temp }}/build-tools/gomod
+          GOCACHE: ${{ runner.temp }}/build-tools/gocache
+        run: |
+          export PATH="${RUNNER_TEMP}/build-tools/go/bin:${PATH}"
+          go version
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::gofmt differences"; exit 1; }
+          go vet ./...
+          go test -race -count=1 -timeout 600s ./...
+          go test -count=1 -timeout 600s ./...
+          # Python tests check that the awg.json they generate passes the real `vpnguard-awg check`.
+          go build -trimpath -o "${RUNNER_TEMP}/vpnguard-awg" ./cmd/vpnguard-awg
+          echo "VPNGUARD_AWG_TEST_BIN=${RUNNER_TEMP}/vpnguard-awg" >> "$GITHUB_ENV"
+
+      - name: Run shell and contract tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Run Swift unit and contract tests
+        run: swift test --package-path app/VPNGuardApp
+
+      - name: Build VPNGuardApp, vpnguard-netwatch, vpnguard-cli, and vpnguard-probe (Release arm64)
+        run: |
+          swift build --package-path app/VPNGuardApp -c release --arch arm64
+          test -x app/VPNGuardApp/.build/release/VPNGuardApp
+          test -x app/VPNGuardApp/.build/release/vpnguard-netwatch
+          test -x app/VPNGuardApp/.build/release/vpnguard-cli
+          test -x app/VPNGuardApp/.build/release/vpnguard-probe
+          app/VPNGuardApp/.build/release/vpnguard-cli --version
+
+      - name: Enforce Swift core safety invariants (no Process(), try!, fatalError, force cast/unwrap)
+        run: |
+          python3 -c '
+          import os, re, sys
+          roots = [
+              "app/VPNGuardApp/Sources/VPNGuardSchema",
+              "app/VPNGuardApp/Sources/CoreRuntime",
+              "app/VPNGuardApp/Sources/NetWatchCore",
+              "app/VPNGuardApp/Sources/SysNetCore",
+              "app/VPNGuardApp/Sources/BypassProbeCore",
+              "app/VPNGuardApp/Sources/StateCore",
+              "app/VPNGuardApp/Sources/RoutingCore",
+              "app/VPNGuardApp/Sources/LanCore",
+              "app/VPNGuardApp/Sources/ServerCore",
+              "app/VPNGuardApp/Sources/LifecycleCore",
+              "app/VPNGuardApp/Sources/SandboxCore",
+              "app/VPNGuardApp/Sources/DiagnosticsCore",
+              "app/VPNGuardApp/Sources/VPNGuardCLI",
+              "app/VPNGuardApp/Sources/VPNGuardNetWatch",
+              "app/VPNGuardApp/Sources/VPNGuardProbe",
+          ]
+          banned = [
+              (re.compile(r"\bProcess\s*\("), "Process() forbidden in *Core/CLI; use BoundedProcess"),
+              (re.compile(r"\btry!"), "try! forbidden in *Core/CLI"),
+              (re.compile(r"\bfatalError\s*\("), "fatalError() forbidden in *Core/CLI"),
+              (re.compile(r"\bas!"), "force cast as! forbidden in *Core/CLI"),
+          ]
+          errors = []
+          for r in roots:
+              if not os.path.isdir(r):
+                  continue
+              for dirpath, _, files in os.walk(r):
+                  for f in files:
+                      if not f.endswith(".swift"):
+                          continue
+                      p = os.path.join(dirpath, f)
+                      with open(p, encoding="utf-8") as fh:
+                          for idx, line in enumerate(fh, 1):
+                              code = line.split("//", 1)[0]
+                              for rx, msg in banned:
+                                  if rx.search(code):
+                                      errors.append(f"{p}:{idx}: {msg}")
+          if errors:
+              print("\n".join(errors), file=sys.stderr)
+              sys.exit(1)
+          print("Swift core safety checks passed.")
+          '
