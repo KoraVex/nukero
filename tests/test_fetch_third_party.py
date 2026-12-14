@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""scripts/fetch-third-party.sh must refuse anything but the pinned, checksum-verified Xray archive
+and the GOSUMDB + h1:-verified custom minimal sing-box build (ADR 0006)."""
+import hashlib
+import os
+import platform
+import re
+import subprocess
+import tempfile
+import unittest
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+SCRIPT = os.path.join(PROJECT_ROOT, "scripts", "fetch-third-party.sh")
+BACKEND_COMMON = os.path.join(PROJECT_ROOT, "scripts", "backend-common.sh")
+BUILD_TOOLS_SCRIPT = os.path.join(PROJECT_ROOT, "scripts", "fetch-build-tools.sh")
+
+
+class TestFetchThirdParty(unittest.TestCase):
+    def run_script(self, *args, archive_dir=None):
+        env = dict(os.environ)
+        if archive_dir:
+            env["VPNGUARD_THIRD_PARTY_ARCHIVE_DIR"] = archive_dir
+        return subprocess.run(["/bin/bash", SCRIPT, *args], capture_output=True, text=True, env=env, timeout=60)
+
+    def test_tampered_archive_is_rejected_and_nothing_is_written(self):
+        with tempfile.TemporaryDirectory() as archives, tempfile.TemporaryDirectory() as out:
+            with open(os.path.join(archives, "Xray-macos-arm64-v8a.zip"), "wb") as f:
+                f.write(b"not the pinned upstream archive")
+            dest = os.path.join(out, "third_party")
+            res = self.run_script(dest, "arm64", archive_dir=archives)
+            self.assertEqual(res.returncode, 1, res.stderr)
+            self.assertIn("SHA-256 mismatch for Xray-macos-arm64-v8a.zip", res.stderr)
+            self.assertFalse(os.path.exists(dest))
+
+    def test_unsupported_architecture_is_refused(self):
+        with tempfile.TemporaryDirectory() as out:
+            res = self.run_script(os.path.join(out, "third_party"), "x86_64")
+            self.assertEqual(res.returncode, 2)
+            self.assertIn("Apple Silicon only", res.stderr)
+
+    def test_pins_are_full_sha256_over_https_and_custom_singbox_is_pinned(self):
+        with open(SCRIPT, encoding="utf-8") as f:
+            text = f.read()
+        pins = re.findall(r'^        XRAY_SHA256="([0-9a-f]*)"', text, re.MULTILINE)
+        self.assertEqual(len(pins), 1)
+        self.assertRegex(pins[0], r"^[0-9a-f]{64}$")
+        self.assertRegex(text, r'(?m)^SINGBOX_MODULE_SUM="h1:[A-Za-z0-9+/=]{43,}"$')
+        self.assertIn('SINGBOX_BUILD_TAGS="with_gvisor,with_clash_api,badlinkname,tfogo_checklinkname0"', text)
+        self.assertIn("--proto '=https'", text)
+        self.assertNotIn("python-build-standalone", text)
+        self.assertNotIn("CPython", text)
+
+    def test_custom_singbox_build_is_byte_reproducible(self):
+        explicit = os.environ.get("VPNGUARD_BUILD_TOOLS_DIR")
+        if explicit and os.access(os.path.join(explicit, "go", "bin", "go"), os.X_OK):
+            tools = explicit
+        else:
+            with open(BUILD_TOOLS_SCRIPT, "rb") as f:
+                pin = hashlib.sha256(f.read()).hexdigest()[:16]
+            candidate = os.path.expanduser(f"~/Library/Caches/VPNGuard/build-tools/{platform.machine()}-{pin}")
+            tools = candidate if os.access(os.path.join(candidate, "go", "bin", "go"), os.X_OK) else None
+        if not tools:
+            self.skipTest("pinned Go toolchain not cached")
+        with open(SCRIPT, encoding="utf-8") as f:
+            text = f.read()
+        ver = re.search(r'^SINGBOX_VERSION="([^"]+)"$', text, re.MULTILINE).group(1)
+        mod_sum = re.search(r'^SINGBOX_MODULE_SUM="([^"]+)"$', text, re.MULTILINE).group(1)
+        tags = re.search(r'^SINGBOX_BUILD_TAGS="([^"]+)"$', text, re.MULTILINE).group(1)
+        # Skip if module isn't already in local gomod cache (avoid slow network download in unit test)
+        mod_dir = os.path.join(tools, "gomod", f"github.com/sagernet/sing-box@v{ver}")
+        if not os.path.isdir(mod_dir):
+            self.skipTest("sing-box module not yet in local gomod cache")
+        with tempfile.TemporaryDirectory() as tmp:
+            b1 = os.path.join(tmp, "sb1")
+            b2 = os.path.join(tmp, "sb2")
+            lic = os.path.join(tmp, "sing-box.LICENSE")
+            notic = os.path.join(tmp, "sing-box.THIRD_PARTY.txt")
+            cmd = (
+                'set -e; source "$1"; '
+                'vpnguard_build_singbox "$2" "$3" "$4" "$5" "$6" "$8" "$9"; '
+                'vpnguard_build_singbox "$2" "$3" "$4" "$5" "$7"'
+            )
+            env = dict(os.environ, VPNGUARD_BUILD_TOOLS_DIR=tools, VPNGUARD_ARCH="arm64")
+            res = subprocess.run(
+                ["/bin/bash", "-c", cmd, "sb", BACKEND_COMMON, PROJECT_ROOT, ver, mod_sum, tags, b1, b2, lic, notic],
+                capture_output=True, text=True, env=env, timeout=300
+            )
+            self.assertEqual(res.returncode, 0, res.stderr[-2000:])
+            with open(b1, "rb") as f1, open(b2, "rb") as f2:
+                h1 = hashlib.sha256(f1.read()).hexdigest()
+                h2 = hashlib.sha256(f2.read()).hexdigest()
+            self.assertEqual(h1, h2, "custom sing-box build must be byte-reproducible")
+            self.assertGreater(os.path.getsize(lic), 100)
+            self.assertGreater(os.path.getsize(notic), 100)
+
+
+class TestThirdPartyPinsReachUsers(unittest.TestCase):
+    """Bumping only a sing-box/Xray pin must change backend.sha256, or installed users are never offered it."""
+
+    def backend_hash(self, root):
+        cmd = 'source "$1/scripts/backend-common.sh" && vpnguard_compute_backend_hash "$2"'
+        res = subprocess.run(["/bin/bash", "-c", cmd, "_", PROJECT_ROOT, root],
+                             capture_output=True, text=True, timeout=60)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        return res.stdout.strip()
+
+    def test_pin_bump_changes_backend_hash(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("src", "scripts"):
+                shutil.copytree(os.path.join(PROJECT_ROOT, name), os.path.join(tmp, name),
+                                ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            shutil.copy2(os.path.join(PROJECT_ROOT, "install.sh"), tmp)
+            swift_dst = os.path.join(tmp, "app", "VPNGuardApp")
+            os.makedirs(swift_dst, exist_ok=True)
+            shutil.copy2(os.path.join(PROJECT_ROOT, "app", "VPNGuardApp", "Package.swift"), swift_dst)
+            shutil.copytree(
+                os.path.join(PROJECT_ROOT, "app", "VPNGuardApp", "Sources"),
+                os.path.join(swift_dst, "Sources"),
+            )
+            before = self.backend_hash(tmp)
+            self.assertEqual(before, self.backend_hash(PROJECT_ROOT))
+            with open(os.path.join(tmp, "scripts", "fetch-third-party.sh"), "a") as f:
+                f.write("\n# pin bump\n")
+            self.assertNotEqual(before, self.backend_hash(tmp))
+
+    def test_bundle_carries_the_pin_script_so_its_hash_matches(self):
+        with open(BACKEND_COMMON) as f:
+            body = f.read()
+        self.assertIn('cp "${repo_root}/scripts/fetch-third-party.sh" "${dest_dir}/scripts/fetch-third-party.sh"', body)
+
+
+if __name__ == "__main__":
+    unittest.main()

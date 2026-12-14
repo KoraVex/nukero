@@ -1,0 +1,65 @@
+name: Bug Report
+description: Report a bug, leak, or unexpected behavior in VPNGuard
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Security & Privacy:** Never paste real server links (`vless://`, `vpn://`, `trojan://`, `ss://`), `.conf` private keys, or real server IPs here.
+        > For security vulnerabilities, use [Private Vulnerability Reporting](https://github.com/KoraVex/vpnguard/security/advisories/new) instead.
+
+  - type: input
+    id: version
+    attributes:
+      label: VPNGuard version
+      description: Shown in the sidebar or via `cat /Applications/VPNGuard.app/Contents/Info.plist`
+      placeholder: "e.g. 1.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version & chip
+      placeholder: "e.g. macOS 15.3 (Apple M2)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Upstream engine
+      options:
+        - Xray-core (VLESS / Trojan / VMess / Shadowsocks)
+        - AmneziaWG 3.1 / WireGuard
+        - Both / Failover
+        - Not sure / N/A
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected to happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Enable protection in VPNGuard
+        2. Switch Wi-Fi network / wake Mac from sleep
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Anonymized diagnostics (optional)
+      description: Paste output from **Diagnostics → Export Support Report** or `vpnguard status --json` (ensure no private keys or server addresses remain).
+      render: text

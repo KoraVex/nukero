@@ -1,0 +1,1053 @@
+import BypassProbeCore
+import CoreRuntime
+import Darwin
+import Foundation
+import RoutingCore
+import StateCore
+import SysNetCore
+import VPNGuardSchema
+
+/// High-level `vpnguard server ...` and `vpnguard internal ...` operations.
+/// Matches `src/vpnguard_core/servers.py` 1:1.
+public enum ServerCommands {
+    public static let activationOrigins: Set<String> = ["user", "failover", "failback"]
+
+    public struct CommandOutput: Equatable {
+        public let exitCode: Int32
+        public let payload: JSONValue
+        public let isError: Bool
+
+        public static func ok(_ payload: JSONValue) -> CommandOutput {
+            CommandOutput(exitCode: 0, payload: payload, isError: false)
+        }
+
+        public static func error(_ message: String) -> CommandOutput {
+            CommandOutput(
+                exitCode: 1,
+                payload: .object([
+                    "status": .string("error"),
+                    "message": .string(SecretRedactor.redact(message)),
+                ]),
+                isError: true
+            )
+        }
+    }
+
+    // MARK: - List
+
+    public static func listServers(
+        paths: VPNGuardPaths = .system,
+        prober: BypassProbing? = nil
+    ) -> [JSONValue] {
+        let store = ServerStore.load(paths: paths, persistIfMigrated: false, prober: prober)
+        let activeId = store["activeId"]?.stringValue ?? ""
+        let servers = (store["servers"]?.arrayValue ?? []).compactMap { $0.objectValue }
+        var byId: [String: [String: JSONValue]] = [:]
+        for s in servers {
+            if let id = s["id"]?.stringValue {
+                byId[id] = s
+            }
+        }
+
+        var result: [JSONValue] = []
+        result.reserveCapacity(servers.count)
+        for s in servers {
+            let rawRelay = s["relayServerId"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let relayIdClean: String? = (rawRelay?.isEmpty == false) ? rawRelay : nil
+            let relaySrv = relayIdClean.flatMap { byId[$0] }
+            let relayName = relaySrv?["name"]?.stringValue
+
+            let relayIdVal: JSONValue = (relaySrv != nil && relayIdClean != nil) ? .string(relayIdClean ?? "") : .null
+            let relayNameVal: JSONValue = (relaySrv != nil && relayName != nil) ? .string(relayName ?? "") : .null
+            let rawSubId = s["subscriptionId"]?.stringValue
+            let subIdVal: JSONValue = (rawSubId?.isEmpty == false) ? .string(rawSubId ?? "") : .null
+
+            var entry: [String: JSONValue] = [:]
+            entry["id"] = .string(s["id"]?.stringValue ?? "")
+            entry["name"] = .string(s["name"]?.stringValue ?? "Unnamed")
+            entry["protocol"] = .string(s["protocol"]?.stringValue ?? "vless")
+            entry["host"] = .string(s["host"]?.stringValue ?? "")
+            entry["port"] = .int(Int64(s["port"]?.intValue ?? 443))
+            entry["transport"] = .string(s["transport"]?.stringValue ?? "tcp")
+            entry["security"] = .string(s["security"]?.stringValue ?? "none")
+            entry["sni"] = .string(s["sni"]?.stringValue ?? "")
+            entry["flow"] = .string(s["flow"]?.stringValue ?? "")
+            entry["allowInsecure"] = .bool(ServerProfileBuilder.isServerProfileInsecure(s))
+            entry["isActive"] = .bool(s["id"]?.stringValue == activeId)
+            entry["engine"] = .string(UpstreamEngineRegistry.engineForServer(.object(s)).rawValue)
+            entry["relayServerId"] = relayIdVal
+            entry["relayServerName"] = relayNameVal
+            entry["subscriptionId"] = subIdVal
+            result.append(.object(entry))
+        }
+        return result
+    }
+
+    // MARK: - Profile validation helper
+
+    public static func validateServerProfile(
+        _ profile: [String: JSONValue],
+        paths: VPNGuardPaths = .system,
+        runner: CommandRunner = BoundedProcess()
+    ) -> (ok: Bool, message: String) {
+        if UpstreamEngineRegistry.engineForServer(.object(profile)) == .amneziaWG {
+            do {
+                let daemonCfg = try ServerImport.validationDaemonConfig(for: profile, paths: paths)
+                let (ok, err) = AWGConfig.validateDaemonConfig(daemonCfg, paths: paths, runner: runner)
+                return (ok, ok ? "" : "AmneziaWG configuration failed validation: \(err)")
+            } catch {
+                return (false, "AmneziaWG configuration failed validation: \(error)")
+            }
+        }
+        guard let xrayCfg = profile["xrayConfig"]?.objectValue else {
+            return (false, "Generated Xray configuration failed syntax validation: missing xrayConfig")
+        }
+        let (ok, err) = XrayConfigBuilder.validateConfig(xrayCfg, paths: paths, runner: runner)
+        return (ok, ok ? "" : "Generated Xray configuration failed syntax validation: \(err)")
+    }
+
+    // MARK: - Import
+
+    public static func importServer(
+        rawInput: String,
+        sourcePath: String? = nil,
+        fromStdin: Bool = true,
+        paths: VPNGuardPaths = .system,
+        runner: CommandRunner = BoundedProcess(),
+        prober: BypassProbing? = nil
+    ) -> CommandOutput {
+        let text: String
+        var name: String
+        do {
+            let split = try ServerImport.splitImportRequest(rawInput)
+            text = split.text
+            name = split.name
+        } catch {
+            return .error("\(error)")
+        }
+
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return .error("Configuration input is empty")
+        }
+        if name.isEmpty && !fromStdin && ServerImport.detectFormat(text) == ServerImport.formatAWGConf {
+            name = ServerImport.nameFromConfigPath(sourcePath ?? "")
+        }
+
+        let parsed: ServerImport.ParseResult
+        do {
+            parsed = try ServerImport.parseServerText(text, name: name, prober: prober)
+        } catch {
+            return .error("Failed to parse server configuration: \(error)")
+        }
+
+        let (valid, valMsg) = validateServerProfile(parsed.profile, paths: paths, runner: runner)
+        if !valid {
+            return .error(valMsg)
+        }
+
+        var activeId = ""
+        do {
+            try StateLock.withLock(timeout: 15.0, paths: paths) {
+                var store = ServerStore.load(paths: paths, prober: prober)
+                var servers = store["servers"]?.arrayValue ?? []
+                servers.append(.object(parsed.profile))
+                store["servers"] = .array(servers)
+                try ServerStore.save(store, paths: paths)
+                activeId = store["activeId"]?.stringValue ?? ""
+            }
+        } catch {
+            return .error("Failed to persist server profile: \(error)")
+        }
+
+        let isInsecure = ServerProfileBuilder.isServerProfileInsecure(parsed.profile)
+        var payload: [String: JSONValue] = [
+            "status": .string("ok"),
+            "detectedFormat": .string(parsed.detectedFormat),
+            "server": .object(ServerImport.publicServerView(profile: parsed.profile, activeId: activeId, insecure: isInsecure)),
+        ]
+        if let container = parsed.container, !container.isEmpty {
+            payload["container"] = .string(container)
+            if !parsed.skippedContainers.isEmpty {
+                payload["skippedContainers"] = .array(parsed.skippedContainers.map(JSONValue.string))
+            }
+        }
+        if isInsecure {
+            payload["warning"] = .string("TLS certificate verification is disabled (allowInsecure=true); connection is vulnerable to MITM.")
+        }
+        return .ok(.object(payload))
+    }
+
+    // MARK: - Activate
+
+    public static func parseActivationRequest(rawInput: String, fromStdin: Bool) throws -> (serverId: String, origin: String) {
+        let serverId: String
+        let origin: String
+        if fromStdin {
+            let trimmed = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.hasPrefix("{") {
+                let parsed: JSONValue
+                do {
+                    parsed = try JSONValue.parse(string: trimmed)
+                } catch {
+                    throw ServerCoreError.message("Invalid activation request JSON")
+                }
+                guard let obj = parsed.objectValue, Set(obj.keys).isSubset(of: ["id", "origin"]) else {
+                    throw ServerCoreError.message("Activation request accepts only 'id' and 'origin'")
+                }
+                guard let rawId = obj["id"]?.stringValue else {
+                    throw ServerCoreError.message("Invalid activation request")
+                }
+                let rawOrigin = obj["origin"]?.stringValue ?? "user"
+                guard activationOrigins.contains(rawOrigin) else {
+                    throw ServerCoreError.message("Invalid activation request")
+                }
+                serverId = rawId.trimmingCharacters(in: .whitespacesAndNewlines)
+                origin = rawOrigin
+            } else {
+                serverId = trimmed
+                origin = "user"
+            }
+        } else {
+            serverId = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
+            origin = "user"
+        }
+
+        guard !serverId.isEmpty && serverId.count <= 128 else {
+            throw ServerCoreError.message("Invalid or empty server ID")
+        }
+        return (serverId, origin)
+    }
+
+    public static func recordActivationPreference(
+        serverId: String,
+        origin: String,
+        previousActive: String,
+        paths: VPNGuardPaths = .system
+    ) {
+        var store = ServerStore.load(paths: paths)
+        let ids = Set((store["servers"]?.arrayValue ?? []).compactMap { $0.objectValue?["id"]?.stringValue })
+        let current = store["preferredId"]?.stringValue
+
+        let wanted: String
+        if origin == "user" {
+            wanted = serverId
+        } else if let current, ids.contains(current) {
+            return
+        } else if ids.contains(previousActive) {
+            wanted = previousActive
+        } else {
+            return
+        }
+
+        if current != wanted {
+            store["preferredId"] = .string(wanted)
+            try? ServerStore.save(store, paths: paths)
+        }
+    }
+
+    public static func activateServer(
+        rawInput: String,
+        fromStdin: Bool,
+        paths: VPNGuardPaths = .system,
+        runner: CommandRunner = BoundedProcess(),
+        prober: BypassProbing? = nil,
+        pollIntervalSec: TimeInterval = 0.5
+    ) -> CommandOutput {
+        let serverId: String
+        let origin: String
+        do {
+            (serverId, origin) = try parseActivationRequest(rawInput: rawInput, fromStdin: fromStdin)
+        } catch {
+            return .error("\(error)")
+        }
+
+        var result = ServerActivator.ActivationResult(ok: false, message: "Activation failed")
+        do {
+            try StateLock.withLock(timeout: 15.0, paths: paths) {
+                let store = ServerStore.load(paths: paths, prober: prober)
+                let exists = (store["servers"]?.arrayValue ?? []).contains { $0.objectValue?["id"]?.stringValue == serverId }
+                guard exists else {
+                    throw ServerCoreError.message("Server ID '\(serverId)' not found in servers.json")
+                }
+                let previousActive = store["activeId"]?.stringValue ?? ""
+                result = ServerActivator.activate(
+                    serverId: serverId,
+                    paths: paths,
+                    runner: runner,
+                    prober: prober,
+                    pollIntervalSec: pollIntervalSec
+                )
+                if result.ok {
+                    recordActivationPreference(serverId: serverId, origin: origin, previousActive: previousActive, paths: paths)
+                }
+            }
+        } catch {
+            return .error("\(error)")
+        }
+
+        if result.ok {
+            return .ok(.object([
+                "status": .string("ok"),
+                "activeId": .string(serverId),
+                "origin": .string(origin),
+                "message": .string(result.message),
+            ]))
+        }
+        return .error(result.message)
+    }
+
+    // MARK: - Delete
+
+    public static func deleteServer(
+        rawId: String,
+        paths: VPNGuardPaths = .system,
+        prober: BypassProbing? = nil
+    ) -> CommandOutput {
+        let serverId = rawId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !serverId.isEmpty && serverId.count <= 128 else {
+            return .error("Failed deleting server profile: Invalid or empty server ID")
+        }
+
+        var outcome: CommandOutput? = nil
+        do {
+            try StateLock.withLock(timeout: 15.0, paths: paths) {
+                var store = ServerStore.load(paths: paths, prober: prober)
+                let activeId = store["activeId"]?.stringValue ?? ""
+                if serverId == activeId {
+                    outcome = .error("Cannot delete server \(serverId): server is currently active!")
+                    return
+                }
+                let servers = store["servers"]?.arrayValue ?? []
+                let dependents: [String] = servers.compactMap { item in
+                    guard let obj = item.objectValue, obj["relayServerId"]?.stringValue == serverId else { return nil }
+                    return obj["name"]?.stringValue ?? obj["id"]?.stringValue ?? ""
+                }
+                if !dependents.isEmpty {
+                    outcome = .error("Cannot delete server \(serverId): used as entry relay by \(dependents.joined(separator: ", "))")
+                    return
+                }
+
+                var found = false
+                var remaining: [JSONValue] = []
+                for item in servers {
+                    if item.objectValue?["id"]?.stringValue == serverId {
+                        found = true
+                    } else {
+                        remaining.append(item)
+                    }
+                }
+                if !found {
+                    outcome = .error("Server profile with ID '\(serverId)' not found")
+                    return
+                }
+
+                store["servers"] = .array(remaining)
+                if store["preferredId"]?.stringValue == serverId {
+                    store.removeValue(forKey: "preferredId")
+                }
+                try ServerStore.save(store, paths: paths)
+            }
+        } catch {
+            return .error("Failed deleting server profile: \(error)")
+        }
+
+        if let outcome { return outcome }
+        return .ok(.object([
+            "status": .string("ok"),
+            "deletedId": .string(serverId),
+        ]))
+    }
+
+    // MARK: - Sync PF
+
+    public static func syncPF(
+        paths: VPNGuardPaths = .system,
+        runner: CommandRunner = BoundedProcess(),
+        prober: BypassProbing? = nil
+    ) -> CommandOutput {
+        let resolvedProber = prober ?? BypassProbeClient(paths: paths, runner: runner)
+        var outcome: CommandOutput? = nil
+
+        do {
+            try StateLock.withLock(timeout: 15.0, paths: paths) {
+                let fm = FileManager.default
+                var store: [String: JSONValue]? = fm.fileExists(atPath: paths.serversFilePath)
+                    ? ServerStore.load(paths: paths, prober: resolvedProber)
+                    : nil
+
+                var activeSrv: [String: JSONValue]? = nil
+                var egressId: String? = nil
+                var host = ""
+                var port = 443
+                var prevIPs: [String] = []
+
+                if let st = store {
+                    activeSrv = RelayEndpointResolver.findServerById(store: st, serverId: st["activeId"]?.stringValue)
+                    if let activeSrv {
+                        let egress = RelayEndpointResolver.effectiveEgressServer(store: st, server: activeSrv)
+                        egressId = egress["id"]?.stringValue
+                        host = (egress["host"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        port = egress["port"]?.intValue ?? 443
+                        prevIPs = (egress["resolvedIps"]?.arrayValue ?? [])
+                            .compactMap { $0.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                            .filter { !$0.isEmpty }
+                    }
+                }
+
+                if host.isEmpty && fm.fileExists(atPath: paths.xrayConfPath),
+                   let data = try? Data(contentsOf: URL(fileURLWithPath: paths.xrayConfPath)),
+                   let parsed = try? JSONValue.parse(data: data).objectValue {
+                    let ep = RelayEndpointResolver.extractXrayEndpoint(parsed)
+                    host = ep.address
+                    port = ep.port
+                }
+
+                var ips: [String] = []
+                if !host.isEmpty {
+                    ips = resolvedProber.resolveIPv4DirectViaGID890(hostname: host)
+                }
+                if ips.isEmpty { ips = prevIPs }
+                if ips.isEmpty {
+                    let ep = RelayEndpointResolver.getActiveRelayEndpoint(paths: paths, prober: resolvedProber)
+                    ips = ep.ips
+                    port = ep.port
+                }
+                if ips.isEmpty {
+                    outcome = .error("No active relay endpoint found")
+                    return
+                }
+
+                ips = Array(Set(ips)).sorted()
+
+                let egRes = PFEgress.apply(ips: ips, port: String(port), file: paths.pfEgressFile, load: true, runner: runner)
+                if !egRes.ok {
+                    outcome = .error(egRes.message)
+                    return
+                }
+
+                let ipsChanged = (Set(ips) != Set(prevIPs))
+                if var st = store, let egressId, ipsChanged {
+                    var servers = st["servers"]?.arrayValue ?? []
+                    if let idx = servers.firstIndex(where: { $0.objectValue?["id"]?.stringValue == egressId }),
+                       var egressObj = servers[idx].objectValue {
+                        egressObj["resolvedIps"] = .array(ips.map(JSONValue.string))
+                        servers[idx] = .object(egressObj)
+                        st["servers"] = .array(servers)
+                        store = st
+                        try? ServerStore.save(st, paths: paths)
+                    }
+
+                    // Keep utun99 route_exclude_address in sync with rotated relay IP
+                    let tmpSB = "\(paths.singboxConfPath).tmp_\(getpid())"
+                    defer {
+                        if fm.fileExists(atPath: tmpSB) {
+                            try? fm.removeItem(atPath: tmpSB)
+                        }
+                    }
+                    let (currentRules, _) = SingBoxBuilder.readRules(paths: paths, createIfMissing: false)
+                    if let updatedSB = try? SingBoxBuilder.buildConfig(rules: currentRules, relayIPs: ips, paths: paths),
+                       let data = try? updatedSB.encodeData(pretty: true, sortedKeys: false),
+                       (try? AtomicFile.write(data, to: tmpSB, mode: 0o600)) != nil {
+                        let (valid, _) = SingBoxBuilder.validateConfigFile(configPath: tmpSB, paths: paths, runner: runner)
+                        if valid, rename(tmpSB, paths.singboxConfPath) == 0 {
+                            _ = chmod(paths.singboxConfPath, 0o600)
+                            if DaemonStatusReader.getSingboxProcessStatus(runner: runner).running {
+                                LogRotation.rotateDaemonLogIfNeeded(path: paths.logSingboxPath)
+                                _ = runner.run(Launchctl.binary, ["kickstart", "-k", "system/com.vpnguard.singbox"], timeout: 10.0)
+                            }
+                        }
+                    }
+                }
+
+                var engineRestarted = false
+                if let activeSrv, UpstreamEngineRegistry.engineForServer(.object(activeSrv)) == .amneziaWG {
+                    let (awgChanged, awgErr) = ServerActivator.syncAWGDaemonConfig(
+                        server: activeSrv,
+                        relayIPs: ips,
+                        paths: paths,
+                        runner: runner
+                    )
+                    if !awgErr.isEmpty {
+                        outcome = .error(awgErr)
+                        return
+                    }
+                    if awgChanged && UpstreamEngineRegistry.getEngineProcessStatus(.amneziaWG, paths: paths, runner: runner).running {
+                        LogRotation.rotateDaemonLogIfNeeded(
+                            path: paths.logAwgPath,
+                            ownerUser: "_vpnguard_proxy",
+                            groupName: "vpnguard-proxy"
+                        )
+                        _ = runner.run(
+                            Launchctl.binary,
+                            ["kickstart", "-k", UpstreamEngineRegistry.engineService(.amneziaWG, paths: paths)],
+                            timeout: 10.0
+                        )
+                        engineRestarted = true
+                    }
+                }
+
+                outcome = .ok(.object([
+                    "status": .string("ok"),
+                    "ips": .array(ips.map(JSONValue.string)),
+                    "port": .int(Int64(port)),
+                    "ipsChanged": .bool(ipsChanged),
+                    "engineRestarted": .bool(engineRestarted),
+                    "message": .string(egRes.message),
+                ]))
+            }
+        } catch {
+            return .error("\(error)")
+        }
+
+        return outcome ?? .error("sync-pf failed")
+    }
+
+    // MARK: - Ping
+
+    public static func activeAWGPing(
+        server: [String: JSONValue],
+        paths: VPNGuardPaths = .system,
+        runner: CommandRunner = BoundedProcess(),
+        now: TimeInterval = Date().timeIntervalSince1970
+    ) -> [String: JSONValue]? {
+        let proc = UpstreamEngineRegistry.getEngineProcessStatus(.amneziaWG, paths: paths, runner: runner)
+        guard proc.running else { return nil }
+        let status = UpstreamEngineRegistry.readAwgStatus(paths: paths)
+        guard UpstreamEngineRegistry.awgStatusBelongsTo(status: status, pid: proc.pid) else { return nil }
+        let isUp = (status?["up"]?.boolValue == true)
+        let age = isUp ? UpstreamEngineRegistry.awgHandshakeAgeSec(status: status, now: now) : nil
+        let reachable = (age != nil && (age ?? Int.max) < VPNGuardConstants.awgHandshakeFreshSec)
+        let rtt = status?["handshakeRttMs"]?.intValue
+        let resolved = (server["resolvedIps"]?.arrayValue ?? []).compactMap { $0.stringValue }.filter { !$0.isEmpty }
+        return [
+            "id": .string(server["id"]?.stringValue ?? ""),
+            "name": .string(server["name"]?.stringValue ?? "Unnamed"),
+            "host": .string(server["host"]?.stringValue ?? ""),
+            "ip": resolved.first.map(JSONValue.string) ?? .null,
+            "port": .int(Int64(server["port"]?.intValue ?? 443)),
+            "latencyMs": (reachable && (rtt ?? 0) > 0) ? .int(Int64(rtt ?? 0)) : .null,
+            "reachable": .bool(reachable),
+            "error": reachable ? .null : .string("No recent AmneziaWG handshake"),
+        ]
+    }
+
+    public static func pingServers(
+        servers: [[String: JSONValue]],
+        activeId: String,
+        paths: VPNGuardPaths = .system,
+        runner: CommandRunner = BoundedProcess(),
+        prober: BypassProbing? = nil,
+        now: TimeInterval = Date().timeIntervalSince1970
+    ) -> [JSONValue] {
+        let resolvedProber = prober ?? BypassProbeClient(paths: paths, runner: runner)
+        let storeView: [String: JSONValue] = ["servers": .array(servers.map(JSONValue.object))]
+        var byId: [String: [String: JSONValue]] = [:]
+        var toProbe: [[String: JSONValue]] = []
+
+        for server in servers {
+            let sid = server["id"]?.stringValue ?? ""
+            if UpstreamEngineRegistry.engineForServer(.object(server)) != .amneziaWG {
+                let egress = RelayEndpointResolver.effectiveEgressServer(store: storeView, server: server)
+                if egress["id"]?.stringValue != server["id"]?.stringValue {
+                    var probeServer = server
+                    probeServer["host"] = egress["host"] ?? server["host"] ?? .string("")
+                    probeServer["port"] = egress["port"] ?? server["port"] ?? .int(443)
+                    probeServer["resolvedIps"] = egress["resolvedIps"] ?? .array([])
+                    toProbe.append(probeServer)
+                } else {
+                    toProbe.append(server)
+                }
+                continue
+            }
+            if sid == activeId, let live = activeAWGPing(server: server, paths: paths, runner: runner, now: now) {
+                byId[sid] = live
+                continue
+            }
+            var probeServer = server
+            if let daemonCfg = try? ServerImport.validationDaemonConfig(for: server, paths: paths) {
+                probeServer["awgProbeConfig"] = .object(daemonCfg)
+            } else {
+                probeServer["awgProbeConfig"] = .null
+            }
+            toProbe.append(probeServer)
+        }
+
+        if !toProbe.isEmpty {
+            let results = resolvedProber.pingServersViaGID890(servers: toProbe, timeout: 2.0)
+            for item in results {
+                if let obj = item.toJSONValue().objectValue {
+                    byId[item.id] = obj
+                }
+            }
+        }
+
+        var ordered: [JSONValue] = []
+        for server in servers {
+            let sid = server["id"]?.stringValue ?? ""
+            if var item = byId[sid] {
+                item["engine"] = .string(UpstreamEngineRegistry.engineForServer(.object(server)).rawValue)
+                ordered.append(.object(item))
+            }
+        }
+        return ordered
+    }
+
+    // MARK: - Update (rename / replace / setRelay / custom JSON)
+
+    private static func isRenameRequest(_ obj: [String: JSONValue]) -> Bool {
+        Set(obj.keys) == ["id", "name"]
+            && obj["id"]?.stringValue != nil
+            && obj["name"]?.stringValue != nil
+    }
+
+    private static func isReplaceRequest(_ obj: [String: JSONValue]) -> Bool {
+        let keys = Set(obj.keys)
+        return keys.isSubset(of: ["id", "config", "name"])
+            && obj["id"]?.stringValue != nil
+            && obj["config"]?.stringValue != nil
+    }
+
+    private static func isSetRelayRequest(_ obj: [String: JSONValue]) -> Bool {
+        guard Set(obj.keys) == ["id", "relayServerId"], obj["id"]?.stringValue != nil else { return false }
+        if let relayVal = obj["relayServerId"] {
+            return relayVal == .null || relayVal.stringValue != nil
+        }
+        return false
+    }
+
+    private static func renameServer(
+        _ request: [String: JSONValue],
+        paths: VPNGuardPaths,
+        prober: BypassProbing?
+    ) -> CommandOutput {
+        let serverId = (request["id"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !serverId.isEmpty && serverId.count <= 128 else {
+            return .error("Invalid or empty server ID")
+        }
+        let name: String
+        do {
+            name = try ServerImport.normalizeServerName(request["name"]?.stringValue ?? "")
+        } catch {
+            return .error("\(error)")
+        }
+
+        var notFound = false
+        do {
+            try StateLock.withLock(timeout: 15.0, paths: paths) {
+                var store = ServerStore.load(paths: paths, prober: prober)
+                var servers = store["servers"]?.arrayValue ?? []
+                guard let idx = servers.firstIndex(where: { $0.objectValue?["id"]?.stringValue == serverId }),
+                      var srv = servers[idx].objectValue else {
+                    notFound = true
+                    return
+                }
+                srv["name"] = .string(name)
+                servers[idx] = .object(srv)
+                store["servers"] = .array(servers)
+                try ServerStore.save(store, paths: paths)
+            }
+        } catch {
+            return .error("Failed renaming server: \(error)")
+        }
+        if notFound {
+            return .error("Server profile with ID '\(serverId)' not found")
+        }
+        return .ok(.object([
+            "status": .string("ok"),
+            "serverId": .string(serverId),
+            "name": .string(name),
+        ]))
+    }
+
+    private static func replaceServer(
+        _ request: [String: JSONValue],
+        paths: VPNGuardPaths,
+        runner: CommandRunner,
+        prober: BypassProbing?,
+        pollIntervalSec: TimeInterval
+    ) -> CommandOutput {
+        let serverId = (request["id"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !serverId.isEmpty && serverId.count <= 128 else {
+            return .error("Invalid or empty server ID")
+        }
+        let configText = request["config"]?.stringValue ?? ""
+        let parsed: ServerImport.ParseResult
+        do {
+            parsed = try ServerImport.parseServerText(configText, prober: prober)
+        } catch {
+            return .error("Failed to parse server configuration: \(error)")
+        }
+
+        let (valid, valMsg) = validateServerProfile(parsed.profile, paths: paths, runner: runner)
+        if !valid {
+            return .error(valMsg)
+        }
+
+        var requestedName: String? = nil
+        if let rawName = request["name"], rawName != .null {
+            guard let nameStr = rawName.stringValue else {
+                return .error("Server name must be a string")
+            }
+            do {
+                requestedName = try ServerImport.normalizeServerName(nameStr)
+            } catch {
+                return .error("\(error)")
+            }
+        }
+
+        var activated = false
+        var msg = ""
+        var errOutcome: CommandOutput? = nil
+
+        do {
+            try StateLock.withLock(timeout: 15.0, paths: paths) {
+                var store = ServerStore.load(paths: paths, prober: prober)
+                var servers = store["servers"]?.arrayValue ?? []
+                guard let idx = servers.firstIndex(where: { $0.objectValue?["id"]?.stringValue == serverId }),
+                      let previous = servers[idx].objectValue else {
+                    errOutcome = .error("Server profile with ID '\(serverId)' not found")
+                    return
+                }
+
+                let dependents: [[String: JSONValue]] = servers.compactMap { item in
+                    guard let obj = item.objectValue, obj["relayServerId"]?.stringValue == serverId else { return nil }
+                    return obj
+                }
+                if !dependents.isEmpty && UpstreamEngineRegistry.engineForServer(.object(parsed.profile)) != .xray {
+                    let depNames = dependents.map { $0["name"]?.stringValue ?? $0["id"]?.stringValue ?? "" }.joined(separator: ", ")
+                    errOutcome = .error("Cannot replace server with AmneziaWG: it is used as entry relay by \(depNames)")
+                    return
+                }
+
+                let finalName = requestedName
+                    ?? previous["name"]?.stringValue
+                    ?? parsed.profile["name"]?.stringValue
+                    ?? "Unnamed"
+                var replacement = parsed.profile
+                replacement["id"] = .string(serverId)
+                replacement["name"] = .string(finalName)
+
+                if let prevRelayRaw = previous["relayServerId"]?.stringValue {
+                    let prevRelayId = prevRelayRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !prevRelayId.isEmpty && UpstreamEngineRegistry.engineForServer(.object(replacement)) == .xray,
+                       let relaySrv = RelayEndpointResolver.findServerById(store: store, serverId: prevRelayId),
+                       UpstreamEngineRegistry.engineForServer(.object(relaySrv)) == .xray,
+                       let exitCfg = replacement["xrayConfig"]?.objectValue,
+                       let relayCfg = relaySrv["xrayConfig"]?.objectValue {
+                        let chained = try XrayConfigBuilder.buildChainedConfig(exitConfig: exitCfg, relayConfig: relayCfg)
+                        let (okChain, errChain) = XrayConfigBuilder.validateConfig(chained, paths: paths, runner: runner)
+                        if !okChain {
+                            errOutcome = .error("Chained Xray configuration failed validation: \(errChain)")
+                            return
+                        }
+                        replacement["relayServerId"] = .string(prevRelayId)
+                    }
+                }
+
+                servers[idx] = .object(replacement)
+                store["servers"] = .array(servers)
+                try ServerStore.save(store, paths: paths)
+
+                msg = "Server '\(finalName)' updated"
+                let activeId = store["activeId"]?.stringValue ?? ""
+                let activeSrv = RelayEndpointResolver.findServerById(store: store, serverId: activeId)
+                let needsReactivate = (activeId == serverId) || (activeSrv?["relayServerId"]?.stringValue == serverId)
+                if needsReactivate && !activeId.isEmpty {
+                    let act = ServerActivator.activate(
+                        serverId: activeId,
+                        paths: paths,
+                        runner: runner,
+                        prober: prober,
+                        pollIntervalSec: pollIntervalSec
+                    )
+                    if !act.ok {
+                        var rollbackStore = ServerStore.load(paths: paths, prober: prober)
+                        var rbServers = rollbackStore["servers"]?.arrayValue ?? []
+                        for i in rbServers.indices where rbServers[i].objectValue?["id"]?.stringValue == serverId {
+                            rbServers[i] = .object(previous)
+                        }
+                        rollbackStore["servers"] = .array(rbServers)
+                        try? ServerStore.save(rollbackStore, paths: paths)
+                        errOutcome = .error(act.message)
+                        return
+                    }
+                    msg = act.message
+                    activated = true
+                }
+            }
+        } catch {
+            return .error("Failed saving/activating server profile: \(error)")
+        }
+
+        if let errOutcome { return errOutcome }
+
+        let resolved = (parsed.profile["resolvedIps"]?.arrayValue ?? []).compactMap { $0.stringValue }.filter { !$0.isEmpty }
+        let relayIP = resolved.first ?? (parsed.profile["host"]?.stringValue ?? "")
+        let relayPort = parsed.profile["port"]?.intValue ?? 443
+        return .ok(.object([
+            "status": .string("ok"),
+            "serverId": .string(serverId),
+            "detectedFormat": .string(parsed.detectedFormat),
+            "activated": .bool(activated),
+            "relayIp": .string(relayIP),
+            "relayPort": .int(Int64(relayPort)),
+            "message": .string(msg),
+        ]))
+    }
+
+    private static func setRelay(
+        _ request: [String: JSONValue],
+        paths: VPNGuardPaths,
+        runner: CommandRunner,
+        prober: BypassProbing?,
+        pollIntervalSec: TimeInterval
+    ) -> CommandOutput {
+        let serverId = (request["id"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !serverId.isEmpty && serverId.count <= 128 else {
+            return .error("Invalid or empty server ID")
+        }
+        let rawRelay = request["relayServerId"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let relayId: String? = (rawRelay?.isEmpty == false) ? rawRelay : nil
+        if let relayId, relayId.count > 128 {
+            return .error("Invalid relay server ID")
+        }
+        if relayId == serverId {
+            return .error("Server profile cannot chain through itself")
+        }
+
+        var relayName: String? = nil
+        var activated = false
+        var msg = ""
+        var errOutcome: CommandOutput? = nil
+
+        do {
+            try StateLock.withLock(timeout: 15.0, paths: paths) {
+                var store = ServerStore.load(paths: paths, prober: prober)
+                var servers = store["servers"]?.arrayValue ?? []
+                guard let idx = servers.firstIndex(where: { $0.objectValue?["id"]?.stringValue == serverId }),
+                      var server = servers[idx].objectValue else {
+                    errOutcome = .error("Server profile with ID '\(serverId)' not found")
+                    return
+                }
+                if UpstreamEngineRegistry.engineForServer(.object(server)) != .xray {
+                    errOutcome = .error("Chained relay is only supported for Xray server profiles")
+                    return
+                }
+
+                if let relayId {
+                    let dependents: [String] = servers.compactMap { item in
+                        guard let obj = item.objectValue, obj["relayServerId"]?.stringValue == serverId else { return nil }
+                        return obj["name"]?.stringValue ?? obj["id"]?.stringValue ?? ""
+                    }
+                    if !dependents.isEmpty {
+                        errOutcome = .error("Cannot chain this server: it is already used as entry relay by \(dependents.joined(separator: ", "))")
+                        return
+                    }
+                    guard let relaySrv = RelayEndpointResolver.findServerById(store: store, serverId: relayId) else {
+                        errOutcome = .error("Relay server with ID '\(relayId)' not found")
+                        return
+                    }
+                    if UpstreamEngineRegistry.engineForServer(.object(relaySrv)) != .xray {
+                        errOutcome = .error("Entry relay must be an Xray server profile")
+                        return
+                    }
+                    if let nested = relaySrv["relayServerId"]?.stringValue, !nested.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        errOutcome = .error("Multi-hop relay chains are not supported")
+                        return
+                    }
+                    guard let baseCfg = server["xrayConfig"]?.objectValue,
+                          let relayCfg = relaySrv["xrayConfig"]?.objectValue else {
+                        errOutcome = .error("Both exit and relay profiles must contain valid xrayConfig")
+                        return
+                    }
+                    let chainedCfg: [String: JSONValue]
+                    do {
+                        chainedCfg = try XrayConfigBuilder.buildChainedConfig(exitConfig: baseCfg, relayConfig: relayCfg)
+                    } catch {
+                        errOutcome = .error("Failed building chained Xray configuration: \(error)")
+                        return
+                    }
+                    let (okVal, errVal) = XrayConfigBuilder.validateConfig(chainedCfg, paths: paths, runner: runner)
+                    if !okVal {
+                        errOutcome = .error("Chained Xray configuration failed validation: \(errVal)")
+                        return
+                    }
+                    relayName = relaySrv["name"]?.stringValue
+                }
+
+                let prevRelayId = server["relayServerId"]
+                if let relayId {
+                    server["relayServerId"] = .string(relayId)
+                } else {
+                    server.removeValue(forKey: "relayServerId")
+                }
+                servers[idx] = .object(server)
+                store["servers"] = .array(servers)
+                try ServerStore.save(store, paths: paths)
+
+                let srvName = server["name"]?.stringValue ?? "Unnamed"
+                msg = (relayId != nil)
+                    ? "Relay '\(relayName ?? "")' attached to '\(srvName)'"
+                    : "Relay cleared on '\(srvName)'"
+
+                if store["activeId"]?.stringValue == serverId {
+                    let act = ServerActivator.activate(
+                        serverId: serverId,
+                        paths: paths,
+                        runner: runner,
+                        prober: prober,
+                        pollIntervalSec: pollIntervalSec
+                    )
+                    if !act.ok {
+                        var rollbackStore = ServerStore.load(paths: paths, prober: prober)
+                        var rbServers = rollbackStore["servers"]?.arrayValue ?? []
+                        if let rIdx = rbServers.firstIndex(where: { $0.objectValue?["id"]?.stringValue == serverId }),
+                           var restored = rbServers[rIdx].objectValue {
+                            if let prevRelayId {
+                                restored["relayServerId"] = prevRelayId
+                            } else {
+                                restored.removeValue(forKey: "relayServerId")
+                            }
+                            rbServers[rIdx] = .object(restored)
+                            rollbackStore["servers"] = .array(rbServers)
+                            try? ServerStore.save(rollbackStore, paths: paths)
+                        }
+                        errOutcome = .error(act.message)
+                        return
+                    }
+                    msg = act.message
+                    activated = true
+                }
+            }
+        } catch {
+            return .error("Failed updating server relay: \(error)")
+        }
+
+        if let errOutcome { return errOutcome }
+        return .ok(.object([
+            "status": .string("ok"),
+            "serverId": .string(serverId),
+            "relayServerId": relayId.map(JSONValue.string) ?? .null,
+            "relayServerName": relayName.map(JSONValue.string) ?? .null,
+            "activated": .bool(activated),
+            "message": .string(msg),
+        ]))
+    }
+
+    public static func updateServer(
+        rawJSON: String,
+        paths: VPNGuardPaths = .system,
+        runner: CommandRunner = BoundedProcess(),
+        prober: BypassProbing? = nil,
+        pollIntervalSec: TimeInterval = 0.5
+    ) -> CommandOutput {
+        let parsed: JSONValue
+        do {
+            parsed = try JSONValue.parse(string: rawJSON)
+        } catch {
+            return .error("Failed to parse Xray JSON config: \(error)")
+        }
+        guard let obj = parsed.objectValue else {
+            return .error("Failed to parse Xray JSON config: expected JSON object")
+        }
+
+        if isRenameRequest(obj) {
+            return renameServer(obj, paths: paths, prober: prober)
+        }
+        if isReplaceRequest(obj) {
+            return replaceServer(obj, paths: paths, runner: runner, prober: prober, pollIntervalSec: pollIntervalSec)
+        }
+        if isSetRelayRequest(obj) {
+            return setRelay(obj, paths: paths, runner: runner, prober: prober, pollIntervalSec: pollIntervalSec)
+        }
+
+        let profile: [String: JSONValue]
+        do {
+            profile = try ServerProfileBuilder.parseXrayServerJSON(obj, defaultName: "Custom JSON Server", prober: prober)
+        } catch {
+            return .error("\(error)")
+        }
+
+        guard let xrayCfg = profile["xrayConfig"]?.objectValue else {
+            return .error("Xray syntax validation failed: missing xrayConfig")
+        }
+        let (okVal, errVal) = XrayConfigBuilder.validateConfig(xrayCfg, paths: paths, runner: runner)
+        if !okVal {
+            return .error("Xray syntax validation failed: \(errVal)")
+        }
+
+        var targetId = ""
+        var actResult = ServerActivator.ActivationResult(ok: false, message: "Activation failed")
+        do {
+            try StateLock.withLock(timeout: 15.0, paths: paths) {
+                var store = ServerStore.load(paths: paths, prober: prober)
+                var servers = store["servers"]?.arrayValue ?? []
+                if let idx = servers.firstIndex(where: { item in
+                    guard let s = item.objectValue else { return false }
+                    return s["host"] == profile["host"]
+                        && s["port"] == profile["port"]
+                        && s["name"] == profile["name"]
+                }), var existing = servers[idx].objectValue {
+                    let existingId = existing["id"]?.stringValue ?? ""
+                    for (k, v) in profile where k != "id" {
+                        existing[k] = v
+                    }
+                    servers[idx] = .object(existing)
+                    targetId = existingId
+                } else {
+                    servers.append(.object(profile))
+                    targetId = profile["id"]?.stringValue ?? ""
+                }
+                store["servers"] = .array(servers)
+                try ServerStore.save(store, paths: paths)
+                actResult = ServerActivator.activate(
+                    serverId: targetId,
+                    paths: paths,
+                    runner: runner,
+                    prober: prober,
+                    pollIntervalSec: pollIntervalSec
+                )
+            }
+        } catch {
+            return .error("Failed saving/activating server profile: \(error)")
+        }
+
+        if !actResult.ok {
+            return .error(actResult.message)
+        }
+        let resolved = (profile["resolvedIps"]?.arrayValue ?? []).compactMap { $0.stringValue }.filter { !$0.isEmpty }
+        let relayIP = resolved.first ?? (profile["host"]?.stringValue ?? "")
+        let relayPort = profile["port"]?.intValue ?? 443
+        return .ok(.object([
+            "status": .string("ok"),
+            "serverId": .string(targetId),
+            "relayIp": .string(relayIP),
+            "relayPort": .int(Int64(relayPort)),
+            "message": .string(actResult.message),
+        ]))
+    }
+
+    // MARK: - Root-only internal helpers for install.sh
+
+    /// Implements `vpnguard internal sync-awg` (replaces `install.sh` Python block).
+    public static func internalSyncAWG(
+        paths: VPNGuardPaths = .system,
+        runner: CommandRunner = BoundedProcess(),
+        prober: BypassProbing? = nil
+    ) -> (ok: Bool, status: String) {
+        let store = ServerStore.load(paths: paths, persistIfMigrated: false, prober: prober)
+        let activeId = store["activeId"]?.stringValue ?? ""
+        let server = RelayEndpointResolver.findServerById(store: store, serverId: activeId) ?? [:]
+        let (ips, _) = RelayEndpointResolver.getActiveRelayEndpoint(paths: paths, prober: prober)
+        let (changed, err) = ServerActivator.syncAWGDaemonConfig(
+            server: server,
+            relayIPs: ips,
+            paths: paths,
+            runner: runner
+        )
+        if !err.isEmpty {
+            return (false, err)
+        }
+        return (true, changed ? "updated" : "unchanged")
+    }
+}

@@ -1,0 +1,700 @@
+// Package socks5 implements the loopback SOCKS5 front-end of vpnguard-awg
+// (RFC 1928, no authentication): CONNECT and UDP ASSOCIATE. The UDP relay
+// shares the TCP listener's address (127.0.0.1:18088), which is what the PF
+// rules for GID 889 expect.
+//
+// Destinations are never logged.
+package socks5
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"io"
+	"net"
+	"net/netip"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"vpnguard.local/awg/internal/upstream"
+)
+
+const (
+	version5 = 0x05
+
+	methodNoAuth       = 0x00
+	methodNoAcceptable = 0xff
+
+	cmdConnect      = 0x01
+	cmdBind         = 0x02
+	cmdUDPAssociate = 0x03
+
+	atypIPv4   = 0x01
+	atypDomain = 0x03
+	atypIPv6   = 0x04
+
+	repSucceeded          = 0x00
+	repGeneralFailure     = 0x01
+	repNetworkUnreachable = 0x03
+	repHostUnreachable    = 0x04
+	repConnectionRefused  = 0x05
+	repTTLExpired         = 0x06
+	repCommandUnsupported = 0x07
+	repAddressUnsupported = 0x08
+)
+
+// Defaults for limits and timeouts.
+const (
+	DefaultMaxConns     = 4096
+	DefaultMaxUDPFlows  = 1024
+	DefaultUDPIdle      = 120 * time.Second
+	handshakeTimeout    = 15 * time.Second
+	maxUDPDatagramBytes = 65535
+)
+
+// Server is a SOCKS5 server bound to one TCP listener and one UDP socket on
+// the same loopback address.
+type Server struct {
+	Dialer   *upstream.Dialer
+	Conns    *upstream.Limiter // shared TCP connection budget
+	MaxFlows int
+	UDPIdle  time.Duration
+	// ErrorLog receives rare operational errors (never destinations).
+	ErrorLog func(format string, args ...any)
+
+	tcpLn  net.Listener
+	udp    *net.UDPConn
+	ctx    context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+
+	mu           sync.Mutex
+	assocs       map[*association]struct{}
+	unbound      []*association // FIFO of associations without a bound source
+	sources      map[netip.AddrPort]*association
+	flows        map[flowKey]*udpFlow
+	pending      map[flowKey]struct{}
+	flowCount    atomic.Int64
+	tcpConnCount atomic.Int64
+	closed       bool
+}
+
+type association struct {
+	declared netip.AddrPort // client-declared UDP source (port 0 = unknown)
+	sources  map[netip.AddrPort]struct{}
+}
+
+type flowKey struct {
+	src netip.AddrPort
+	dst string // "host:port" as requested by the client
+}
+
+type udpFlow struct {
+	key      flowKey
+	conn     net.Conn
+	replyHdr []byte
+	lastUsed atomic.Int64
+}
+
+// Serve starts accepting on ln and relaying UDP on udp. Both must be bound to
+// the same loopback address. It returns immediately; call Close to stop.
+func (s *Server) Serve(ln net.Listener, udp *net.UDPConn) {
+	s.tcpLn = ln
+	s.udp = udp
+	s.ctx, s.cancel = context.WithCancel(context.Background())
+	s.assocs = make(map[*association]struct{})
+	s.sources = make(map[netip.AddrPort]*association)
+	s.flows = make(map[flowKey]*udpFlow)
+	s.pending = make(map[flowKey]struct{})
+	if s.MaxFlows <= 0 {
+		s.MaxFlows = DefaultMaxUDPFlows
+	}
+	if s.UDPIdle <= 0 {
+		s.UDPIdle = DefaultUDPIdle
+	}
+	if s.Conns == nil {
+		s.Conns = upstream.NewLimiter(DefaultMaxConns)
+	}
+	s.wg.Add(3)
+	go s.acceptLoop()
+	go s.udpLoop()
+	go s.reapLoop()
+}
+
+// Close stops the listeners and all flows; in-flight TCP relays are closed.
+func (s *Server) Close() error {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return nil
+	}
+	s.closed = true
+	flows := make([]*udpFlow, 0, len(s.flows))
+	for _, f := range s.flows {
+		flows = append(flows, f)
+	}
+	s.mu.Unlock()
+	s.cancel()
+	_ = s.tcpLn.Close()
+	_ = s.udp.Close()
+	for _, f := range flows {
+		_ = f.conn.Close()
+	}
+	s.wg.Wait()
+	return nil
+}
+
+// TCPConns reports live TCP sessions (CONNECT and UDP ASSOCIATE controls).
+func (s *Server) TCPConns() int64 { return s.tcpConnCount.Load() }
+
+// UDPFlows reports live UDP flows.
+func (s *Server) UDPFlows() int64 { return s.flowCount.Load() }
+
+func (s *Server) logf(format string, args ...any) {
+	if s.ErrorLog != nil {
+		s.ErrorLog(format, args...)
+	}
+}
+
+func (s *Server) acceptLoop() {
+	defer s.wg.Done()
+	var tempDelay time.Duration
+	for {
+		c, err := s.tcpLn.Accept()
+		if err != nil {
+			if s.ctx.Err() != nil || errors.Is(err, net.ErrClosed) {
+				return
+			}
+			// Transient (EMFILE, ENOBUFS, ...): back off and keep serving.
+			tempDelay = backoff(tempDelay)
+			if !errors.Is(err, syscall.EMFILE) && !errors.Is(err, syscall.ENFILE) {
+				s.logf("socks5: accept failed: %v", err)
+			}
+			select {
+			case <-time.After(tempDelay):
+			case <-s.ctx.Done():
+				return
+			}
+			continue
+		}
+		tempDelay = 0
+		if !s.Conns.TryAcquire() {
+			_ = c.Close()
+			continue
+		}
+		s.tcpConnCount.Add(1)
+		s.wg.Add(1)
+		go func() {
+			defer s.wg.Done()
+			defer s.Conns.Release()
+			defer s.tcpConnCount.Add(-1)
+			s.handleConn(c)
+		}()
+	}
+}
+
+func backoff(d time.Duration) time.Duration {
+	if d == 0 {
+		return 5 * time.Millisecond
+	}
+	d *= 2
+	if d > time.Second {
+		d = time.Second
+	}
+	return d
+}
+
+func (s *Server) handleConn(c net.Conn) {
+	closeOnCancel := context.AfterFunc(s.ctx, func() { _ = c.Close() })
+	defer closeOnCancel()
+	defer c.Close()
+
+	_ = c.SetDeadline(time.Now().Add(handshakeTimeout))
+	if err := negotiate(c); err != nil {
+		return
+	}
+	cmd, host, port, err := readRequest(c)
+	if err != nil {
+		if errors.Is(err, errUnsupportedAddr) {
+			_ = writeReply(c, repAddressUnsupported, netip.AddrPort{})
+		}
+		return
+	}
+	switch cmd {
+	case cmdConnect:
+		s.handleConnect(c, host, port)
+	case cmdUDPAssociate:
+		s.handleAssociate(c, host, port)
+	default:
+		_ = writeReply(c, repCommandUnsupported, netip.AddrPort{})
+	}
+}
+
+var (
+	errUnsupportedAddr = errors.New("socks5: unsupported address type")
+	errProtocol        = errors.New("socks5: protocol error")
+)
+
+func negotiate(c net.Conn) error {
+	var hdr [2]byte
+	if _, err := io.ReadFull(c, hdr[:]); err != nil {
+		return err
+	}
+	if hdr[0] != version5 || hdr[1] == 0 {
+		return errProtocol
+	}
+	methods := make([]byte, hdr[1])
+	if _, err := io.ReadFull(c, methods); err != nil {
+		return err
+	}
+	for _, m := range methods {
+		if m == methodNoAuth {
+			_, err := c.Write([]byte{version5, methodNoAuth})
+			return err
+		}
+	}
+	_, _ = c.Write([]byte{version5, methodNoAcceptable})
+	return errProtocol
+}
+
+// readRequest returns the command and the destination. host is an IPv4
+// literal or a domain name; an IPv6 destination yields errUnsupportedAddr.
+func readRequest(c net.Conn) (cmd byte, host string, port uint16, err error) {
+	var hdr [4]byte
+	if _, err = io.ReadFull(c, hdr[:]); err != nil {
+		return
+	}
+	if hdr[0] != version5 || hdr[2] != 0 {
+		err = errProtocol
+		return
+	}
+	cmd = hdr[1]
+	host, port, err = readAddr(c, hdr[3])
+	return
+}
+
+func readAddr(r io.Reader, atyp byte) (string, uint16, error) {
+	var host string
+	switch atyp {
+	case atypIPv4:
+		var b [4]byte
+		if _, err := io.ReadFull(r, b[:]); err != nil {
+			return "", 0, err
+		}
+		host = netip.AddrFrom4(b).String()
+	case atypDomain:
+		var l [1]byte
+		if _, err := io.ReadFull(r, l[:]); err != nil {
+			return "", 0, err
+		}
+		if l[0] == 0 {
+			return "", 0, errProtocol
+		}
+		b := make([]byte, l[0])
+		if _, err := io.ReadFull(r, b); err != nil {
+			return "", 0, err
+		}
+		host = string(b)
+	case atypIPv6:
+		var b [16]byte
+		if _, err := io.ReadFull(r, b[:]); err != nil {
+			return "", 0, err
+		}
+		var p [2]byte
+		_, _ = io.ReadFull(r, p[:])
+		return "", 0, errUnsupportedAddr
+	default:
+		return "", 0, errProtocol
+	}
+	var p [2]byte
+	if _, err := io.ReadFull(r, p[:]); err != nil {
+		return "", 0, err
+	}
+	return host, binary.BigEndian.Uint16(p[:]), nil
+}
+
+func writeReply(w io.Writer, rep byte, bound netip.AddrPort) error {
+	b := []byte{version5, rep, 0x00, atypIPv4, 0, 0, 0, 0, 0, 0}
+	if bound.Addr().Is4() {
+		a := bound.Addr().As4()
+		copy(b[4:8], a[:])
+		binary.BigEndian.PutUint16(b[8:10], bound.Port())
+	}
+	_, err := w.Write(b)
+	return err
+}
+
+func replyFor(err error) byte {
+	switch {
+	case errors.Is(err, upstream.ErrAddressType):
+		return repAddressUnsupported
+	case errors.Is(err, upstream.ErrRefused):
+		return repConnectionRefused
+	case errors.Is(err, upstream.ErrHostUnreachable), errors.Is(err, upstream.ErrBadAddress):
+		return repHostUnreachable
+	case errors.Is(err, upstream.ErrTimeout):
+		return repTTLExpired
+	default:
+		return repGeneralFailure
+	}
+}
+
+func (s *Server) handleConnect(c net.Conn, host string, port uint16) {
+	out, err := s.Dialer.DialTCP(s.ctx, host, port)
+	if err != nil {
+		_ = writeReply(c, replyFor(err), netip.AddrPort{})
+		return
+	}
+	var bound netip.AddrPort
+	if la, ok := out.LocalAddr().(*net.TCPAddr); ok {
+		bound = la.AddrPort()
+	}
+	if err := writeReply(c, repSucceeded, bound); err != nil {
+		_ = out.Close()
+		return
+	}
+	_ = c.SetDeadline(time.Time{})
+	stop := context.AfterFunc(s.ctx, func() { _ = out.Close() })
+	defer stop()
+	upstream.Relay(c, out)
+}
+
+func (s *Server) handleAssociate(c net.Conn, host string, port uint16) {
+	a := &association{sources: make(map[netip.AddrPort]struct{})}
+	if ip, err := netip.ParseAddr(host); err == nil && ip.IsLoopback() && port != 0 {
+		a.declared = netip.AddrPortFrom(ip, port)
+	}
+	relay := s.udp.LocalAddr().(*net.UDPAddr).AddrPort()
+
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	s.assocs[a] = struct{}{}
+	if !a.declared.IsValid() {
+		s.unbound = append(s.unbound, a)
+	}
+	s.mu.Unlock()
+	defer s.dropAssociation(a)
+
+	if err := writeReply(c, repSucceeded, relay); err != nil {
+		return
+	}
+	_ = c.SetDeadline(time.Time{})
+	// The association lives as long as the control connection.
+	_, _ = io.Copy(io.Discard, c)
+}
+
+func (s *Server) dropAssociation(a *association) {
+	s.mu.Lock()
+	delete(s.assocs, a)
+	for i, u := range s.unbound {
+		if u == a {
+			s.unbound = append(s.unbound[:i], s.unbound[i+1:]...)
+			break
+		}
+	}
+	var doomed []*udpFlow
+	for src := range a.sources {
+		delete(s.sources, src)
+		for k, f := range s.flows {
+			if k.src == src {
+				delete(s.flows, k)
+				doomed = append(doomed, f)
+			}
+		}
+	}
+	s.mu.Unlock()
+	for _, f := range doomed {
+		_ = f.conn.Close()
+	}
+}
+
+// bindSource attaches a UDP source to an association. It reports false when
+// no association is alive (the datagram is then dropped).
+func (s *Server) bindSourceLocked(src netip.AddrPort) bool {
+	if _, ok := s.sources[src]; ok {
+		return true
+	}
+	if len(s.assocs) == 0 {
+		return false
+	}
+	var owner *association
+	for a := range s.assocs {
+		if a.declared == src {
+			owner = a
+			break
+		}
+	}
+	if owner == nil && len(s.unbound) > 0 {
+		owner = s.unbound[0]
+		s.unbound = s.unbound[1:]
+	}
+	if owner == nil {
+		// Live associations exist but none is free: accept without a
+		// lifecycle owner; the idle reaper closes the flows.
+		s.sources[src] = nil
+		return true
+	}
+	owner.sources[src] = struct{}{}
+	s.sources[src] = owner
+	return true
+}
+
+func (s *Server) udpLoop() {
+	defer s.wg.Done()
+	buf := make([]byte, maxUDPDatagramBytes)
+	for {
+		n, src, err := s.udp.ReadFromUDPAddrPort(buf)
+		if err != nil {
+			if s.ctx.Err() != nil {
+				return
+			}
+			var ne net.Error
+			if errors.As(err, &ne) && ne.Timeout() {
+				continue
+			}
+			if errors.Is(err, net.ErrClosed) {
+				return
+			}
+			continue
+		}
+		src = netip.AddrPortFrom(src.Addr().Unmap(), src.Port())
+		if !src.Addr().IsLoopback() {
+			continue
+		}
+		s.handleDatagram(src, buf[:n])
+	}
+}
+
+// parseDatagram splits a SOCKS5 UDP request header from the payload.
+func parseDatagram(p []byte) (host string, port uint16, hdrLen int, err error) {
+	if len(p) < 4 || p[0] != 0 || p[1] != 0 {
+		return "", 0, 0, errProtocol
+	}
+	if p[2] != 0 {
+		return "", 0, 0, errProtocol // fragmentation is not supported
+	}
+	r := &sliceReader{b: p[4:]}
+	host, port, err = readAddr(r, p[3])
+	if err != nil {
+		return "", 0, 0, err
+	}
+	return host, port, len(p) - len(r.b), nil
+}
+
+type sliceReader struct{ b []byte }
+
+func (r *sliceReader) Read(p []byte) (int, error) {
+	if len(r.b) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(p, r.b)
+	r.b = r.b[n:]
+	return n, nil
+}
+
+func (s *Server) handleDatagram(src netip.AddrPort, p []byte) {
+	host, port, hdrLen, err := parseDatagram(p)
+	if err != nil || port == 0 {
+		return
+	}
+	payload := p[hdrLen:]
+	key := flowKey{src: src, dst: net.JoinHostPort(host, itoa(port))}
+
+	s.mu.Lock()
+	if s.closed || !s.bindSourceLocked(src) {
+		s.mu.Unlock()
+		return
+	}
+	f := s.flows[key]
+	if f == nil {
+		if _, busy := s.pending[key]; busy {
+			// Resolution in progress: UDP is lossy, drop.
+			s.mu.Unlock()
+			return
+		}
+	}
+	s.mu.Unlock()
+
+	if f != nil {
+		f.lastUsed.Store(time.Now().UnixNano())
+		_, _ = f.conn.Write(payload)
+		return
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		if !ip.Unmap().Is4() {
+			return
+		}
+		if f = s.openFlow(key, ip.Unmap(), port); f != nil {
+			_, _ = f.conn.Write(payload)
+		}
+		return
+	}
+	// A domain destination: resolve inside the tunnel without blocking the
+	// shared UDP socket.
+	s.mu.Lock()
+	if s.closed || len(s.flows)+len(s.pending) >= s.MaxFlows {
+		s.mu.Unlock()
+		return
+	}
+	s.pending[key] = struct{}{}
+	s.mu.Unlock()
+	data := append([]byte(nil), payload...)
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		ctx, cancel := context.WithTimeout(s.ctx, upstream.DialTimeout)
+		ip, err := s.Dialer.ResolveIPv4(ctx, host)
+		cancel()
+		s.mu.Lock()
+		delete(s.pending, key)
+		s.mu.Unlock()
+		if err != nil {
+			return
+		}
+		if f := s.openFlow(key, ip, port); f != nil {
+			_, _ = f.conn.Write(data)
+		}
+	}()
+}
+
+func (s *Server) openFlow(key flowKey, ip netip.Addr, port uint16) *udpFlow {
+	dst := netip.AddrPortFrom(ip, port)
+	s.mu.Lock()
+	full := s.closed || len(s.flows) >= s.MaxFlows
+	s.mu.Unlock()
+	if full {
+		return nil
+	}
+	conn, err := s.Dialer.Net.DialUDP(dst)
+	if err != nil {
+		return nil
+	}
+	hdr := make([]byte, 10)
+	a := ip.As4()
+	hdr[3] = atypIPv4
+	copy(hdr[4:8], a[:])
+	binary.BigEndian.PutUint16(hdr[8:10], port)
+	f := &udpFlow{key: key, conn: conn, replyHdr: hdr}
+	f.lastUsed.Store(time.Now().UnixNano())
+
+	s.mu.Lock()
+	if s.closed || len(s.flows) >= s.MaxFlows {
+		s.mu.Unlock()
+		_ = conn.Close()
+		return nil
+	}
+	if existing := s.flows[key]; existing != nil {
+		s.mu.Unlock()
+		_ = conn.Close()
+		return existing
+	}
+	if _, bound := s.sources[key.src]; !bound {
+		// The owning association went away while we were dialing.
+		s.mu.Unlock()
+		_ = conn.Close()
+		return nil
+	}
+	s.flows[key] = f
+	s.flowCount.Add(1)
+	s.mu.Unlock()
+
+	s.wg.Add(1)
+	go s.flowReader(f)
+	return f
+}
+
+func (s *Server) flowReader(f *udpFlow) {
+	defer s.wg.Done()
+	defer s.removeFlow(f)
+	buf := make([]byte, maxUDPDatagramBytes)
+	copy(buf, f.replyHdr)
+	room := buf[len(f.replyHdr):]
+	for {
+		n, err := f.conn.Read(room)
+		if err != nil {
+			return
+		}
+		f.lastUsed.Store(time.Now().UnixNano())
+		if _, err := s.udp.WriteToUDPAddrPort(buf[:len(f.replyHdr)+n], f.key.src); err != nil && s.ctx.Err() != nil {
+			return
+		}
+	}
+}
+
+func (s *Server) removeFlow(f *udpFlow) {
+	_ = f.conn.Close()
+	s.mu.Lock()
+	if cur, ok := s.flows[f.key]; ok && cur == f {
+		delete(s.flows, f.key)
+	}
+	s.mu.Unlock()
+	s.flowCount.Add(-1)
+}
+
+func (s *Server) reapLoop() {
+	defer s.wg.Done()
+	interval := s.UDPIdle / 4
+	if interval > 10*time.Second {
+		interval = 10 * time.Second
+	}
+	if interval < 10*time.Millisecond {
+		interval = 10 * time.Millisecond
+	}
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case now := <-t.C:
+			deadline := now.Add(-s.UDPIdle).UnixNano()
+			var idle []*udpFlow
+			s.mu.Lock()
+			for k, f := range s.flows {
+				if f.lastUsed.Load() < deadline {
+					delete(s.flows, k)
+					idle = append(idle, f)
+				}
+			}
+			// Forget owner-less sources that have no flows left.
+			for src, owner := range s.sources {
+				if owner != nil {
+					continue
+				}
+				has := false
+				for k := range s.flows {
+					if k.src == src {
+						has = true
+						break
+					}
+				}
+				if !has {
+					delete(s.sources, src)
+				}
+			}
+			s.mu.Unlock()
+			for _, f := range idle {
+				_ = f.conn.Close()
+			}
+		}
+	}
+}
+
+func itoa(p uint16) string {
+	var b [5]byte
+	i := len(b)
+	for {
+		i--
+		b[i] = byte('0' + p%10)
+		p /= 10
+		if p == 0 {
+			break
+		}
+	}
+	return string(b[i:])
+}

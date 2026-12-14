@@ -1,0 +1,46 @@
+#!/bin/bash
+# ==============================================================================
+# claude wrapper - Runs Claude Code inside VPNGuard fail-closed sandbox
+# ==============================================================================
+set -euo pipefail
+
+resolve_realpath() {
+    /bin/realpath "$1"
+}
+
+SELF_REAL="$(resolve_realpath "${BASH_SOURCE[0]}")"
+REAL_CLAUDE=""
+
+# Search for the real claude binary (skipping this wrapper via canonical realpath comparison)
+if [[ -x "${HOME}/.local/bin/claude" ]]; then
+    CAND_REAL="$(resolve_realpath "${HOME}/.local/bin/claude")"
+    if [[ "${CAND_REAL}" != "${SELF_REAL}" ]]; then
+        REAL_CLAUDE="${HOME}/.local/bin/claude"
+    fi
+fi
+
+if [[ -z "${REAL_CLAUDE}" ]]; then
+    while IFS= read -r cand; do
+        [[ -z "${cand}" || ! -x "${cand}" ]] && continue
+        CAND_REAL="$(resolve_realpath "${cand}")"
+        if [[ "${CAND_REAL}" != "${SELF_REAL}" ]]; then
+            REAL_CLAUDE="${cand}"
+            break
+        fi
+    done < <(type -ap claude 2>/dev/null || true)
+fi
+
+if [[ -z "${REAL_CLAUDE}" ]]; then
+    echo "[!] Error: Could not find original 'claude' binary in PATH or ~/.local/bin/claude" >&2
+    exit 1
+fi
+
+# If vpnguard CLI is installed
+if command -v vpnguard &>/dev/null; then
+    exec vpnguard run "${REAL_CLAUDE}" "$@"
+elif [[ -x /usr/local/bin/vpnguard ]]; then
+    exec /usr/local/bin/vpnguard run "${REAL_CLAUDE}" "$@"
+else
+    echo "[!] Error: vpnguard CLI is not installed (/usr/local/bin/vpnguard)" >&2
+    exit 1
+fi

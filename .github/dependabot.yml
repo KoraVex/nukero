@@ -1,0 +1,11 @@
+# Keeps SHA-pinned GitHub Actions and the vpnguard-awg Go module current: Dependabot opens a reviewed PR per update.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: gomod
+    directory: /src/awg
+    schedule:
+      interval: weekly

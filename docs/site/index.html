@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VPNGuard — Fail-Closed VPN Kill-Switch for macOS</title>
+  <meta name="description" content="Fail-Closed PF Kill-Switch, sing-box TUN, Xray-core &amp; AmneziaWG 3.1 for macOS Apple Silicon.">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-2: #eef1f5;
+      --border: #d5dce4;
+      --text: #111827;
+      --muted: #4b5563;
+      --accent: #0f766e;
+      --accent-hover: #0d5f59;
+      --accent-text: #ffffff;
+      --code-bg: #111827;
+      --code-text: #e5e7eb;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1116;
+        --surface: #131c24;
+        --surface-2: #1a2631;
+        --border: #263645;
+        --text: #f3f4f6;
+        --muted: #9ca3af;
+        --accent: #14b8a6;
+        --accent-hover: #0d9488;
+        --accent-text: #042f2e;
+        --code-bg: #080d12;
+        --code-text: #d1fae5;
+        --shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 44px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 19px;
+      letter-spacing: -0.02em;
+    }
+    .badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .lang-btn, .ghost-link {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .lang-btn:hover, .ghost-link:hover {
+      background: var(--surface-2);
+    }
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 36px 32px;
+      box-shadow: var(--shadow);
+      margin-bottom: 24px;
+    }
+    h1 {
+      margin: 0 0 12px;
+      font-size: clamp(28px, 4.5vw, 40px);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+    }
+    .lead {
+      margin: 0 0 24px;
+      font-size: 17px;
+      color: var(--muted);
+      max-width: 680px;
+    }
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 13px 22px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: var(--accent-text);
+      font-weight: 700;
+      font-size: 15px;
+      text-decoration: none;
+      transition: background 0.15s ease;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .meta-note {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .install-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .install-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .cmd-row {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+    }
+    pre {
+      margin: 0;
+      flex: 1;
+      overflow-x: auto;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: var(--code-bg);
+      color: var(--code-text);
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .copy-btn {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 0 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .copy-btn:hover { background: var(--surface-2); }
+    .install-note {
+      margin: 10px 0 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 16px;
+      margin: 24px 0;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+    }
+    .card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .manual-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+      margin-top: 24px;
+    }
+    .manual-box h2 {
+      margin: 0 0 10px;
+      font-size: 17px;
+    }
+    .manual-box ol {
+      margin: 0;
+      padding-left: 20px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .manual-box li { margin-bottom: 6px; }
+    footer {
+      margin-top: 40px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    footer a { color: var(--text); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+    @media (max-width: 600px) {
+      .hero { padding: 24px 20px; }
+      .cmd-row { flex-direction: column; }
+      .copy-btn { padding: 10px 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <span>VPNGuard</span>
+        <span class="badge" id="version-badge">macOS 14+ · Apple Silicon</span>
+      </div>
+      <div class="nav-actions">
+        <a class="ghost-link" href="https://github.com/KoraVex/vpnguard">GitHub</a>
+        <button class="lang-btn" id="lang-toggle" type="button">EN</button>
+      </div>
+    </header>
+
+    <section class="hero">
+      <h1 data-ru="Защита от утечек IP/DNS и «моргания» VPN на macOS"
+          data-en="Fail-Closed VPN Kill-Switch &amp; Leak Protection for macOS">
+        Защита от утечек IP/DNS и «моргания» VPN на macOS
+      </h1>
+      <p class="lead"
+         data-ru="Ядро macOS Packet Filter, sing-box TUN, Xray-core и AmneziaWG 3.1 в нативном Swift-приложении. Без утечек при пробуждении и смене Wi-Fi, без встроенного Python и сторонних зависимостей."
+         data-en="macOS Packet Filter, sing-box TUN, Xray-core, and AmneziaWG 3.1 in a native Swift app. Zero leaks on wake or Wi-Fi roaming, no bundled Python, no external dependencies.">
+        Ядро macOS Packet Filter, sing-box TUN, Xray-core и AmneziaWG 3.1 в нативном Swift-приложении. Без утечек при пробуждении и смене Wi-Fi, без встроенного Python и сторонних зависимостей.
+      </p>
+
+      <div class="cta-row">
+        <a class="btn-primary" id="download-btn"
+           href="https://github.com/KoraVex/vpnguard/releases/latest/download/VPNGuard-macos-arm64.zip"
+           data-ru="Скачать VPNGuard для Mac (Apple Silicon)"
+           data-en="Download VPNGuard for Mac (Apple Silicon)">
+          Скачать VPNGuard для Mac (Apple Silicon)
+        </a>
+        <span class="meta-note"
+              data-ru="Бесплатно · Открытый код (MIT) · macOS 14+ arm64"
+              data-en="Free · Open Source (MIT) · macOS 14+ arm64">
+          Бесплатно · Открытый код (MIT) · macOS 14+ arm64
+        </span>
+      </div>
+
+      <div class="install-box">
+        <div class="install-head">
+          <span data-ru="Установка в 1 команду (без sudo)"
+                data-en="One-command install (no sudo)">Установка в 1 команду (без sudo)</span>
+        </div>
+        <div class="cmd-row">
+          <pre id="install-cmd">curl -fsSL https://github.com/KoraVex/vpnguard/releases/latest/download/install-app.sh | bash</pre>
+          <button class="copy-btn" id="copy-btn" type="button"
+                  data-ru="Скопировать" data-en="Copy">Скопировать</button>
+        </div>
+        <p class="install-note"
+           data-ru="Скрипт скачивает последний релиз с GitHub, проверяет контрольную сумму SHA-256 и подпись Ed25519, переносит VPNGuard.app в «Программы» и снимает карантин Gatekeeper."
+           data-en="The script downloads the latest GitHub Release, verifies its SHA-256 checksum and Ed25519 signature, installs VPNGuard.app into /Applications, and clears Gatekeeper quarantine.">
+          Скрипт скачивает последний релиз с GitHub, проверяет контрольную сумму SHA-256 и подпись Ed25519, переносит VPNGuard.app в «Программы» и снимает карантин Gatekeeper.
+        </p>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h2 data-ru="Fail-Closed PF Kill-Switch" data-en="Fail-Closed PF Kill-Switch">Fail-Closed PF Kill-Switch</h2>
+        <p data-ru="Весь трафик мимо utun99 и адреса вашего сервера блокируется ядром macOS. AirDrop, Continuity и Xcode ↔ iPhone продолжают работать."
+           data-en="All traffic outside utun99 and your pinned relay is blocked by the macOS kernel. AirDrop, Continuity, and Xcode ↔ iPhone keep working.">
+          Весь трафик мимо utun99 и адреса вашего сервера блокируется ядром macOS. AirDrop, Continuity и Xcode ↔ iPhone продолжают работать.
+        </p>
+      </div>
+      <div class="card">
+        <h2 data-ru="Xray и AmneziaWG 3.1" data-en="Xray &amp; AmneziaWG 3.1">Xray и AmneziaWG 3.1</h2>
+        <p data-ru="VLESS, Trojan, VMess, Shadowsocks, WireGuard, AmneziaWG, 2-хоповые цепочки и подписки. Один формат ввода: ссылка, файл или QR-код."
+           data-en="VLESS, Trojan, VMess, Shadowsocks, WireGuard, AmneziaWG, 2-hop chains, and subscriptions. Paste a link, drop a file, or scan a QR image.">
+          VLESS, Trojan, VMess, Shadowsocks, WireGuard, AmneziaWG, 2-хоповые цепочки и подписки. Один формат ввода: ссылка, файл или QR-код.
+        </p>
+      </div>
+      <div class="card">
+        <h2 data-ru="Автопереключение в фоне" data-en="Headless Auto-Failover">Автопереключение в фоне</h2>
+        <p data-ru="Служба vpnguard-netwatch сама чинит туннель и переключается на запасной сервер при обрыве или пробуждении — даже когда окно закрыто."
+           data-en="The vpnguard-netwatch daemon repairs the tunnel and fails over to a healthy server on drops or wake — even when the GUI is closed.">
+          Служба vpnguard-netwatch сама чинит туннель и переключается на запасной сервер при обрыве или пробуждении — даже когда окно закрыто.
+        </p>
+      </div>
+      <div class="card">
+        <h2 data-ru="Нативный Swift без Python" data-en="Native Swift, Zero Python">Нативный Swift без Python</h2>
+        <p data-ru="CLI, сетевой страж и GUI собраны в нативные Mach-O бинарники под Apple Silicon. Никакой телеметрии, аналитики или сторонних CDN."
+           data-en="CLI, network watchdog, and GUI are compiled to native Apple Silicon binaries. Zero telemetry, zero analytics, zero third-party CDNs.">
+          CLI, сетевой страж и GUI собраны в нативные Mach-O бинарники под Apple Silicon. Никакой телеметрии, аналитики или сторонних CDN.
+        </p>
+      </div>
+    </section>
+
+    <section class="manual-box">
+      <h2 data-ru="Ручная установка из ZIP-архива" data-en="Manual installation from ZIP">Ручная установка из ZIP-архива</h2>
+      <ol>
+        <li data-ru="Скачайте VPNGuard-macos-arm64.zip, распакуйте и перетащите VPNGuard.app в папку «Программы»."
+            data-en="Download VPNGuard-macos-arm64.zip, extract it, and drag VPNGuard.app into /Applications.">
+          Скачайте VPNGuard-macos-arm64.zip, распакуйте и перетащите VPNGuard.app в папку «Программы».
+        </li>
+        <li data-ru="Так как сборка подписана ad-hoc (без Apple Developer ID), при первом запуске откройте Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть»."
+            data-en="Because the build is ad-hoc signed (no Apple Developer ID), on first launch open System Settings → Privacy &amp; Security → Open Anyway.">
+          Так как сборка подписана ad-hoc (без Apple Developer ID), при первом запуске откройте Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть».
+        </li>
+        <li data-ru="В приложении подтвердите установку системной защиты через Touch ID и добавьте сервер."
+            data-en="Inside the app, confirm system protection setup via Touch ID and add your server.">
+          В приложении подтвердите установку системной защиты через Touch ID и добавьте сервер.
+        </li>
+      </ol>
+    </section>
+
+    <footer>
+      <span>VPNGuard · MIT License</span>
+      <span>
+        <a href="https://github.com/KoraVex/vpnguard/releases">Releases</a> ·
+        <a href="https://github.com/KoraVex/vpnguard/blob/main/CHANGELOG.md">Changelog</a> ·
+        <a href="https://github.com/KoraVex/vpnguard/blob/main/ARCHITECTURE.md">Architecture</a>
+      </span>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var lang = (navigator.language || "ru").toLowerCase().indexOf("ru") === 0 ? "ru" : "en";
+      var toggle = document.getElementById("lang-toggle");
+      var copyBtn = document.getElementById("copy-btn");
+      var cmdEl = document.getElementById("install-cmd");
+      var badge = document.getElementById("version-badge");
+
+      function applyLang(next) {
+        lang = next;
+        document.documentElement.lang = lang;
+        toggle.textContent = lang === "ru" ? "EN" : "RU";
+        var nodes = document.querySelectorAll("[data-ru][data-en]");
+        for (var i = 0; i < nodes.length; i++) {
+          nodes[i].textContent = nodes[i].getAttribute("data-" + lang);
+        }
+      }
+
+      toggle.addEventListener("click", function () {
+        applyLang(lang === "ru" ? "en" : "ru");
+      });
+
+      copyBtn.addEventListener("click", function () {
+        var text = cmdEl.textContent || "";
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            copyBtn.textContent = lang === "ru" ? "Скопировано" : "Copied";
+            setTimeout(function () {
+              copyBtn.textContent = copyBtn.getAttribute("data-" + lang);
+            }, 1800);
+          });
+        }
+      });
+
+      applyLang(lang);
+
+      // Optional: fetch latest tag to display version and pin the installer URL; silent fallback on error/rate-limit.
+      if (window.fetch) {
+        fetch("https://api.github.com/repos/KoraVex/vpnguard/releases/latest", {
+          headers: { Accept: "application/vnd.github+json" }
+        })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (data) {
+            if (!data || !data.tag_name || !/^v[0-9]+\.[0-9]+\.[0-9]+/.test(data.tag_name)) return;
+            badge.textContent = data.tag_name + " · macOS 14+ arm64";
+            cmdEl.textContent =
+              "curl -fsSL https://github.com/KoraVex/vpnguard/releases/download/" +
+              data.tag_name + "/install-app.sh | bash";
+          })
+          .catch(function () {});
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,500 @@
+import XCTest
+@testable import NetWatchCore
+
+/// A system with servers, a virtual clock and a tunnel that answers only through healthy servers.
+private final class FakeFailoverHost: FailoverHost {
+    struct Server {
+        var engine: String
+        var latencyMs: Int?
+        /// Answers a direct reachability check (`server ping`).
+        var reachable: Bool
+        /// Carries traffic once active (the tunnel probe through 18089 succeeds).
+        var carriesTraffic: Bool
+        /// `server activate` succeeds for it.
+        var activates = true
+    }
+
+    var now = Date(timeIntervalSince1970: 1_000_000)
+    var isCLIExecutable = true
+    var isDesiredStateOn = true
+    var hasPauseState = false
+    var isCaptivePauseActive = false
+    var isFailoverEnabled = true
+    var hasPrimaryNetwork = true
+    var running: Set<String> = ["com.vpnguard.xray", "com.vpnguard.awg", "com.vpnguard.singbox"]
+
+    var servers: [String: Server]
+    var order: [String]
+    var active: String
+    var preferred: String
+    var syncPFChangesIPs = false
+    /// Runs after `server ping` (simulates someone else switching meanwhile).
+    var onPing: (() -> Void)?
+    /// Seconds one probe takes (a failing probe waits for its timeout).
+    var probeDuration: TimeInterval = 1
+
+    private(set) var actions: [String] = []
+    private(set) var probes = 0
+    private(set) var published: [[String: Any]] = []
+    private(set) var logs: [String] = []
+
+    init(servers: [(String, Server)], active: String) {
+        self.servers = Dictionary(uniqueKeysWithValues: servers)
+        self.order = servers.map(\.0)
+        self.active = active
+        self.preferred = active
+    }
+
+    var activeServerMetadata: Data? {
+        try? JSONSerialization.data(withJSONObject: [
+            "activeServerId": active,
+            "preferredServerId": preferred,
+            "serverCount": servers.count,
+            "engine": servers[active]?.engine ?? "xray",
+        ])
+    }
+
+    func isDaemonRunning(_ label: String) -> Bool { running.contains(label) }
+    func kickstart(_ label: String) {
+        actions.append("kickstart \(label)")
+        running.insert(label)
+    }
+    func runCLI(_ args: [String], timeout: TimeInterval) { actions.append("cli \(args.joined(separator: " "))") }
+    func log(_ message: String) { logs.append(message) }
+    func sleep(_ seconds: TimeInterval) { now = now.addingTimeInterval(seconds) }
+
+    func probeTunnel() -> TunnelProbeResult {
+        probes += 1
+        let ok = servers[active]?.carriesTraffic == true && running.isSuperset(of: activeDaemons)
+        now = now.addingTimeInterval(ok ? 0.2 : probeDuration)
+        return TunnelProbeResult(ok: ok, latencyMs: ok ? 120 : nil)
+    }
+
+    private var activeDaemons: Set<String> {
+        [servers[active]?.engine == "awg" ? "com.vpnguard.awg" : "com.vpnguard.xray", "com.vpnguard.singbox"]
+    }
+
+    func runCLICapturing(_ args: [String], stdin: Data?, timeout: TimeInterval) -> CLIResult {
+        switch args {
+        case ["server", "sync-pf"]:
+            actions.append("sync-pf")
+            if syncPFChangesIPs, var server = servers[active] {
+                server.carriesTraffic = true
+                servers[active] = server
+            }
+            let body = ["status": "ok", "ipsChanged": syncPFChangesIPs, "engineRestarted": false] as [String: Any]
+            return CLIResult(status: 0, stdout: try! JSONSerialization.data(withJSONObject: body))
+        case ["server", "ping", "--json"]:
+            actions.append("ping")
+            let list = order.map { id -> [String: Any] in
+                let s = servers[id]!
+                return ["id": id, "reachable": s.reachable, "latencyMs": s.latencyMs as Any, "engine": s.engine]
+            }
+            onPing?()
+            return CLIResult(status: 0, stdout: try! JSONSerialization.data(withJSONObject: list))
+        case ["server", "activate", "--stdin"]:
+            let request = try! JSONSerialization.jsonObject(with: stdin!) as! [String: String]
+            let id = request["id"]!, origin = request["origin"]!
+            actions.append("activate \(id) \(origin)")
+            now = now.addingTimeInterval(5)
+            guard servers[id]?.activates == true else { return CLIResult(status: 1, stdout: Data()) }
+            active = id
+            if origin == "user" { preferred = id }
+            return CLIResult(status: 0, stdout: Data("{}".utf8))
+        default:
+            XCTFail("unexpected CLI call \(args)")
+            return CLIResult(status: 1, stdout: Data())
+        }
+    }
+
+    func publishFailoverState(_ data: Data) {
+        published.append(try! JSONSerialization.jsonObject(with: data) as! [String: Any])
+    }
+
+    var switches: [String] { actions.filter { $0.hasPrefix("activate") } }
+}
+
+private func awgAndXray(awgCarries: Bool = false, xrayCarries: Bool = true) -> FakeFailoverHost {
+    FakeFailoverHost(servers: [
+        ("awg-de", .init(engine: "awg", latencyMs: nil, reachable: false, carriesTraffic: awgCarries)),
+        ("xray-de", .init(engine: "xray", latencyMs: 90, reachable: true, carriesTraffic: xrayCarries)),
+    ], active: "awg-de")
+}
+
+/// Runs ticks the way the daemon's timer does, until `until` returns true or `limit` passes.
+@discardableResult
+private func runTicks(_ failover: NetWatchFailover, _ host: FakeFailoverHost, for seconds: TimeInterval,
+                      until: (() -> Bool)? = nil) -> Int {
+    let end = host.now.addingTimeInterval(seconds)
+    var ticks = 0
+    while host.now < end {
+        let delay = failover.tick()
+        ticks += 1
+        if until?() == true { break }
+        host.sleep(delay)
+    }
+    return ticks
+}
+
+final class FailoverMonitorTests: XCTestCase {
+    private let t0 = Date(timeIntervalSince1970: 2_000_000)
+    private let context = FailoverContext(enabled: true, protectionWanted: true, hasNetwork: true,
+                                          activeServerId: "a", preferredServerId: "a", serverCount: 2, engine: "awg")
+
+    private func fail(_ monitor: inout FailoverMonitor, at offset: TimeInterval, context: FailoverContext? = nil) -> FailoverDecision {
+        monitor.record(probeOk: false, latencyMs: nil, startedAt: t0.addingTimeInterval(offset),
+                       now: t0.addingTimeInterval(offset + 1), context: context ?? self.context)
+    }
+
+    func testOutageNeedsBothEnoughFailuresAndTheWindow() {
+        var monitor = FailoverMonitor()
+        XCTAssertEqual(fail(&monitor, at: 0), .none)
+        XCTAssertEqual(fail(&monitor, at: 2), .none)
+        XCTAssertEqual(fail(&monitor, at: 4), .none, "three failures within 5 s are not an outage yet")
+        XCTAssertEqual(monitor.phase, .degraded)
+        XCTAssertEqual(fail(&monitor, at: 14), .repairThenFailover)
+    }
+
+    func testOneSuccessResetsTheOutage() {
+        var monitor = FailoverMonitor()
+        _ = fail(&monitor, at: 0)
+        _ = fail(&monitor, at: 5)
+        _ = monitor.record(probeOk: true, latencyMs: 80, startedAt: t0.addingTimeInterval(10),
+                           now: t0.addingTimeInterval(10.2), context: context)
+        XCTAssertEqual(monitor.phase, .healthy)
+        XCTAssertEqual(monitor.consecutiveFailures, 0)
+        XCTAssertEqual(fail(&monitor, at: 20), .none)
+    }
+
+    func testNetworkChangeRestartsTheOutageClock() {
+        var monitor = FailoverMonitor()
+        _ = fail(&monitor, at: 0)
+        _ = fail(&monitor, at: 5)
+        monitor.networkChanged()
+        XCTAssertEqual(fail(&monitor, at: 10), .none)
+        XCTAssertEqual(fail(&monitor, at: 15), .none)
+        XCTAssertEqual(fail(&monitor, at: 20), .none, "only 10 s of failures on the new network")
+        XCTAssertEqual(fail(&monitor, at: 25), .repairThenFailover)
+    }
+
+    func testNoNetworkNeverFailsOver() {
+        var monitor = FailoverMonitor()
+        var offline = context
+        offline.hasNetwork = false
+        for i in 0..<10 {
+            XCTAssertEqual(fail(&monitor, at: TimeInterval(i * 5), context: offline), .none)
+        }
+        XCTAssertEqual(monitor.phase, .idle)
+    }
+
+    func testDisabledOrPausedSuspends() {
+        for change in [{ (c: inout FailoverContext) in c.enabled = false },
+                       { (c: inout FailoverContext) in c.protectionWanted = false }] {
+            var monitor = FailoverMonitor()
+            var ctx = context
+            change(&ctx)
+            for i in 0..<10 {
+                XCTAssertEqual(fail(&monitor, at: TimeInterval(i * 5), context: ctx), .none)
+            }
+            XCTAssertEqual(monitor.phase, .idle)
+            XCTAssertEqual(monitor.consecutiveFailures, 0)
+        }
+    }
+
+    func testCooldownEscalatesAndHoldsTheLastStep() {
+        var monitor = FailoverMonitor()
+        var expected: [TimeInterval] = []
+        var now = t0
+        for _ in 0..<4 {
+            monitor.failoverFinished(to: nil, from: "a", now: now)
+            expected.append(monitor.cooldownUntil!.timeIntervalSince(now))
+            now = monitor.cooldownUntil!.addingTimeInterval(1)
+        }
+        XCTAssertEqual(expected, [60, 120, 300, 300])
+        XCTAssertEqual(monitor.phase, .cooldown)
+    }
+
+    func testFailuresDuringCooldownDoNotRetrigger() {
+        var monitor = FailoverMonitor()
+        monitor.failoverFinished(to: nil, from: "a", now: t0)
+        for offset in stride(from: 1.0, to: 59.0, by: 5.0) {
+            XCTAssertEqual(fail(&monitor, at: offset), .none)
+        }
+        XCTAssertEqual(monitor.phase, .cooldown)
+        XCTAssertEqual(fail(&monitor, at: 61), .repairThenFailover, "after the cooldown the outage is still on")
+    }
+
+    func testCandidatesPreferTheOtherEngineThenLatency() {
+        let entries = [
+            ServerPingEntry(id: "awg-nl", reachable: true, latencyMs: 20, engine: "awg"),
+            ServerPingEntry(id: "xray-us", reachable: true, latencyMs: 180, engine: "xray"),
+            ServerPingEntry(id: "xray-de", reachable: true, latencyMs: 60, engine: "xray"),
+            ServerPingEntry(id: "xray-dead", reachable: false, latencyMs: nil, engine: "xray"),
+            ServerPingEntry(id: "awg-de", reachable: true, latencyMs: 10, engine: "awg"),
+        ]
+        let ids = FailoverMonitor.candidates(entries, activeId: "awg-de", failedEngine: "awg").map(\.id)
+        XCTAssertEqual(ids, ["xray-de", "xray-us", "awg-nl"])
+        let excluding = FailoverMonitor.candidates(entries, activeId: "awg-de", failedEngine: "awg", excluding: ["xray-de"])
+        XCTAssertEqual(excluding.map(\.id), ["xray-us", "awg-nl"])
+    }
+
+    func testFailbackWaitsDwellAndConfirmations() {
+        var monitor = FailoverMonitor()
+        var onFallback = context
+        onFallback.activeServerId = "b"
+        onFallback.preferredServerId = "a"
+        monitor.failoverFinished(to: "b", from: "a", now: t0)
+        func ok(_ offset: TimeInterval) -> FailoverDecision {
+            monitor.record(probeOk: true, latencyMs: 90, startedAt: t0.addingTimeInterval(offset),
+                           now: t0.addingTimeInterval(offset), context: onFallback)
+        }
+        XCTAssertEqual(ok(1), .none)
+        XCTAssertEqual(ok(170), .none, "dwell on the fallback first")
+        XCTAssertEqual(ok(182), .checkFailback(preferredId: "a"))
+        XCTAssertFalse(monitor.failbackProbe(reachable: true, now: t0.addingTimeInterval(183)))
+        XCTAssertEqual(ok(200), .none, "the confirming check waits")
+        XCTAssertEqual(ok(244), .checkFailback(preferredId: "a"))
+        XCTAssertTrue(monitor.failbackProbe(reachable: true, now: t0.addingTimeInterval(245)))
+    }
+
+    func testFailedFailbackDoublesTheWaitAndFlappingKeepsIt() {
+        var monitor = FailoverMonitor()
+        monitor.failbackFinished(success: false, from: "b", to: "a", now: t0)
+        XCTAssertEqual(monitor.nextFailbackAt, t0.addingTimeInterval(240))
+        monitor.failbackFinished(success: false, from: "b", to: "a", now: t0)
+        XCTAssertEqual(monitor.nextFailbackAt, t0.addingTimeInterval(480))
+        // A failback that dies within the stability window grows the wait too.
+        monitor.failbackFinished(success: true, from: "b", to: "a", now: t0)
+        monitor.failoverFinished(to: "b", from: "a", now: t0.addingTimeInterval(60))
+        XCTAssertEqual(monitor.failbackBackoff, 960)
+    }
+
+    func testStableFailbackResetsTheBackoff() {
+        var monitor = FailoverMonitor()
+        monitor.failbackFinished(success: false, from: "b", to: "a", now: t0)
+        monitor.failbackFinished(success: true, from: "b", to: "a", now: t0)
+        XCTAssertEqual(monitor.failbackBackoff, 240)
+        _ = monitor.record(probeOk: true, latencyMs: 50, startedAt: t0.addingTimeInterval(601),
+                           now: t0.addingTimeInterval(601), context: context)
+        XCTAssertEqual(monitor.failbackBackoff, 120)
+    }
+}
+
+final class NetWatchFailoverTests: XCTestCase {
+    func testDeadAmneziaWGFailsOverToXray() {
+        let host = awgAndXray()
+        host.probeDuration = 5
+        let failover = NetWatchFailover(host: host)
+        let start = host.now
+        runTicks(failover, host, for: 120, until: { host.active == "xray-de" })
+        XCTAssertEqual(host.switches, ["activate xray-de failover"])
+        XCTAssertEqual(host.preferred, "awg-de", "an automatic switch never moves the preferred server")
+        XCTAssertLessThan(host.now.timeIntervalSince(start), 40, "switch lands before AWG's own 33–60 s recovery")
+        XCTAssertEqual(failover.monitor.lastSwitch?.reason, .failover)
+        XCTAssertEqual(host.published.last?["phase"] as? String, "healthy")
+        let last = host.published.last?["lastSwitch"] as? [String: Any]
+        XCTAssertEqual(last?["toServerId"] as? String, "xray-de")
+        XCTAssertTrue(host.actions.contains("sync-pf"), "repair runs before switching")
+    }
+
+    func testRepairThatFixesTheTunnelAvoidsASwitch() {
+        let host = awgAndXray()
+        host.syncPFChangesIPs = true
+        let failover = NetWatchFailover(host: host)
+        runTicks(failover, host, for: 90)
+        XCTAssertEqual(host.switches, [])
+        XCTAssertFalse(host.actions.contains("ping"))
+        XCTAssertEqual(failover.monitor.phase, .healthy)
+    }
+
+    func testDeadEngineDaemonIsRestartedFirst() {
+        let host = awgAndXray(awgCarries: true)
+        host.running.remove("com.vpnguard.awg")
+        let failover = NetWatchFailover(host: host)
+        runTicks(failover, host, for: 90)
+        XCTAssertTrue(host.actions.contains("kickstart com.vpnguard.awg"))
+        XCTAssertEqual(host.switches, [])
+    }
+
+    func testTriesTheNextCandidateThenCoolsDown() {
+        let host = FakeFailoverHost(servers: [
+            ("awg-de", .init(engine: "awg", latencyMs: nil, reachable: false, carriesTraffic: false)),
+            ("xray-de", .init(engine: "xray", latencyMs: 60, reachable: true, carriesTraffic: false)),
+            ("xray-us", .init(engine: "xray", latencyMs: 150, reachable: true, carriesTraffic: false, activates: false)),
+        ], active: "awg-de")
+        let failover = NetWatchFailover(host: host)
+        runTicks(failover, host, for: 60, until: { failover.monitor.phase == .cooldown })
+        XCTAssertEqual(host.switches, ["activate xray-de failover", "activate xray-us failover"])
+        XCTAssertEqual(failover.monitor.phase, .cooldown)
+        XCTAssertEqual(host.published.last?["phase"] as? String, "cooldown")
+    }
+
+    func testSingleServerOnlyRepairs() {
+        let host = FakeFailoverHost(servers: [
+            ("only", .init(engine: "xray", latencyMs: 50, reachable: true, carriesTraffic: false)),
+        ], active: "only")
+        let failover = NetWatchFailover(host: host)
+        runTicks(failover, host, for: 60)
+        XCTAssertTrue(host.actions.contains("sync-pf"))
+        XCTAssertFalse(host.actions.contains("ping"))
+        XCTAssertEqual(host.switches, [])
+    }
+
+    func testReturnsToThePreferredServerOnceItAnswers() {
+        let host = awgAndXray()
+        let failover = NetWatchFailover(host: host)
+        runTicks(failover, host, for: 120, until: { host.active == "xray-de" })
+        // The mobile network lets UDP through again.
+        host.servers["awg-de"]?.reachable = true
+        host.servers["awg-de"]?.carriesTraffic = true
+        runTicks(failover, host, for: 600, until: { host.active == "awg-de" })
+        XCTAssertEqual(host.switches, ["activate xray-de failover", "activate awg-de failback"])
+        XCTAssertEqual(failover.monitor.lastSwitch?.reason, .failback)
+        XCTAssertEqual(host.actions.filter { $0 == "ping" }.count, 3, "one failover ping, two confirmations")
+    }
+
+    func testFailbackThatDoesNotCarryTrafficReturns() {
+        let host = awgAndXray()
+        let failover = NetWatchFailover(host: host)
+        runTicks(failover, host, for: 120, until: { host.active == "xray-de" })
+        host.servers["awg-de"]?.reachable = true  // handshakes, but traffic still dies
+        runTicks(failover, host, for: 600, until: { host.switches.count == 3 })
+        XCTAssertEqual(host.switches, ["activate xray-de failover", "activate awg-de failback", "activate xray-de failover"])
+        XCTAssertEqual(host.active, "xray-de")
+        XCTAssertEqual(failover.monitor.failbackBackoff, 240)
+    }
+
+    func testSomeoneElseSwitchingWinsOverTheCycle() {
+        let host = awgAndXray()
+        host.onPing = { host.active = "xray-de"; host.preferred = "xray-de" }
+        let failover = NetWatchFailover(host: host)
+        runTicks(failover, host, for: 40, until: { host.actions.contains("ping") })
+        XCTAssertEqual(host.switches, [])
+        XCTAssertTrue(host.logs.contains { $0.contains("standing down") })
+    }
+
+    func testDisabledNeverProbesOrSwitches() {
+        let host = awgAndXray()
+        host.isFailoverEnabled = false
+        let failover = NetWatchFailover(host: host)
+        XCTAssertEqual(failover.tick(), FailoverPolicy().idleCheckInterval)
+        runTicks(failover, host, for: 300)
+        XCTAssertEqual(host.probes, 0)
+        XCTAssertEqual(host.switches, [])
+        XCTAssertEqual(host.published.last?["phase"] as? String, "idle")
+    }
+
+    func testTurningOffLogsOnceNotEveryTick() {
+        let host = awgAndXray(awgCarries: true)
+        let failover = NetWatchFailover(host: host)
+        _ = failover.tick()
+        host.isFailoverEnabled = false
+        runTicks(failover, host, for: 300)
+        XCTAssertEqual(host.logs.filter { $0.contains("idle") }.count, 1)
+    }
+
+    func testEveryStateTransitionIsLoggedOnce() {
+        let host = awgAndXray(awgCarries: true)
+        host.isFailoverEnabled = false
+        let failover = NetWatchFailover(host: host)
+        runTicks(failover, host, for: 120)
+        host.isFailoverEnabled = true
+        runTicks(failover, host, for: 120)
+        host.isCaptivePauseActive = true
+        runTicks(failover, host, for: 120)
+        host.isCaptivePauseActive = false
+        runTicks(failover, host, for: 120)
+        XCTAssertEqual(host.logs, [
+            "Failover: idle (disabled)",
+            "Failover: monitoring the tunnel",
+            "Failover: idle (protection off or paused)",
+            "Failover: monitoring the tunnel",
+        ])
+    }
+
+    func testPausedProtectionNeverSwitches() {
+        let host = awgAndXray()
+        host.isCaptivePauseActive = true
+        let failover = NetWatchFailover(host: host)
+        runTicks(failover, host, for: 300)
+        XCTAssertEqual(host.probes, 0)
+        XCTAssertEqual(host.switches, [])
+    }
+
+    func testPublishedStateUsesTheKeysTheCLIReads() {
+        let host = awgAndXray(awgCarries: true)
+        let failover = NetWatchFailover(host: host)
+        _ = failover.tick()
+        let state = host.published.last!
+        XCTAssertEqual(Set(state.keys), [
+            "phase", "updatedAt", "lastProbeOk", "lastProbeAt", "latencyMs", "consecutiveFailures",
+            "cooldownUntil", "nextFailbackAt", "activeServerId", "preferredServerId", "lastSwitch",
+        ])
+        XCTAssertEqual(state["phase"] as? String, "healthy")
+        XCTAssertEqual(state["lastProbeOk"] as? Bool, true)
+        XCTAssertTrue(state["updatedAt"] is Int)
+    }
+
+    func testHealthyTunnelProbesAtTheRelaxedCadence() {
+        let host = awgAndXray(awgCarries: true)
+        let failover = NetWatchFailover(host: host)
+        let delay = failover.tick()
+        XCTAssertEqual(delay, FailoverPolicy().healthyProbeInterval - 0.2, accuracy: 0.01)
+        XCTAssertEqual(failover.networkChanged(), FailoverPolicy().networkEventProbeDelay)
+    }
+
+    func testAdaptiveProbeIntervalBacksOffAfterSteadyHealthyAndResetsOnFailureOrNetworkChange() {
+        let policy = FailoverPolicy()
+        var monitor = FailoverMonitor(policy: policy)
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+
+        let normalCtx = FailoverContext(
+            enabled: true, protectionWanted: true, hasNetwork: true,
+            activeServerId: "srv-1", preferredServerId: "srv-1", serverCount: 2, engine: "xray",
+            isLowPowerMode: false
+        )
+        let lowPowerCtx = FailoverContext(
+            enabled: true, protectionWanted: true, hasNetwork: true,
+            activeServerId: "srv-1", preferredServerId: "srv-1", serverCount: 2, engine: "xray",
+            isLowPowerMode: true
+        )
+
+        // Initial healthy probe -> 20 s
+        _ = monitor.record(probeOk: true, latencyMs: 40, startedAt: t0, now: t0, context: normalCtx)
+        XCTAssertEqual(monitor.probeInterval(), 20)
+
+        // Still under 5 min steady healthy -> 20 s
+        let t200 = t0.addingTimeInterval(200)
+        _ = monitor.record(probeOk: true, latencyMs: 42, startedAt: t200, now: t200, context: normalCtx)
+        XCTAssertEqual(monitor.probeInterval(), 20)
+
+        // Reaches 5 min steady healthy -> 45 s
+        let t300 = t0.addingTimeInterval(300)
+        _ = monitor.record(probeOk: true, latencyMs: 41, startedAt: t300, now: t300, context: normalCtx)
+        XCTAssertEqual(monitor.probeInterval(), 45)
+
+        // In Low Power Mode -> 60 s
+        let t360 = t0.addingTimeInterval(360)
+        _ = monitor.record(probeOk: true, latencyMs: 41, startedAt: t360, now: t360, context: lowPowerCtx)
+        XCTAssertEqual(monitor.probeInterval(), 60)
+
+        // First failure -> instant drop to 5 s (degraded) and healthySince cleared
+        let t420 = t0.addingTimeInterval(420)
+        _ = monitor.record(probeOk: false, latencyMs: nil, startedAt: t420, now: t420, context: normalCtx)
+        XCTAssertEqual(monitor.probeInterval(), 5)
+        XCTAssertNil(monitor.healthySince)
+
+        // Recover -> back to 20 s until another 5 min passes
+        let t425 = t0.addingTimeInterval(425)
+        _ = monitor.record(probeOk: true, latencyMs: 50, startedAt: t425, now: t425, context: normalCtx)
+        XCTAssertEqual(monitor.probeInterval(), 20)
+
+        // Reach 5 min again, then networkChanged() resets healthySince -> 20 s
+        let t730 = t425.addingTimeInterval(305)
+        _ = monitor.record(probeOk: true, latencyMs: 45, startedAt: t730, now: t730, context: normalCtx)
+        XCTAssertEqual(monitor.probeInterval(), 45)
+        monitor.networkChanged()
+        XCTAssertNil(monitor.healthySince)
+        XCTAssertEqual(monitor.probeInterval(), 20)
+    }
+}
