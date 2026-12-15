@@ -11,8 +11,8 @@ Google Apps Script из [Code.gs](Code.gs): принимает отзывы, в�
    - «Запуск от имени» — **Я**;
    - «У кого есть доступ» — **Все**.
    Нажать «Развернуть» и разрешить доступ к таблице и отправке почты.
-5. Скопировать URL веб-приложения вида `https://script.google.com/macros/s/<ID>/exec` и вставить его в `FeedbackEndpoint.configuredURLString` в `app/VPNGuardApp/Sources/VPNGuardApp/Services/FeedbackService.swift`. Это не секрет: адрес и так виден в собранном приложении, от злоупотреблений защищают лимиты приёмника.
-6. Проверка: открыть URL в браузере — ответ `{"ok":true,...,"message":"VPNGuard feedback receiver"}`.
+5. Скопировать URL веб-приложения вида `https://script.google.com/macros/s/<ID>/exec` и вставить его в `FeedbackEndpoint.configuredURLString` в `app/VPNGuardApp/Sources/VPNGuardApp/Utilities/FeedbackModels.swift`. Это не секрет: адрес и так виден в собранном приложении, от злоупотреблений защищают лимиты приёмника.
+6. Проверка: открыть URL в браузере — ответ `{"ok":true,...,"message":"VPNGuard feedback receiver"}`. Ошибка «Script function not found: doGet» значит, что развёрнута версия без этого кода: вставить код, сохранить и выпустить новую версию того же развёртывания (ниже).
 
 ## Обновление кода приёмника
 
