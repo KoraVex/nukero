@@ -18,6 +18,8 @@ struct ServerConfigInputField: View {
     @State private var showingQRPickerSheet: Bool = false
     @State private var isDropTargeted: Bool = false
     @State private var fileError: String? = nil
+    /// The field held a `happ://add/…` link that was replaced by the link it wraps.
+    @State private var unwrappedHappLink: Bool = false
 
     private static let allowedContentTypes: [UTType] = {
         var types: [UTType] = [.plainText, .json, .png, .jpeg, .heic]
@@ -119,6 +121,26 @@ struct ServerConfigInputField: View {
                 Text(fileError)
                     .font(VGTokens.Typography.caption)
                     .foregroundStyle(VGTokens.Colors.statusWarning)
+            }
+
+            if unwrappedHappLink {
+                Label(L("Ссылка для Happ распознана: в поле подставлена исходная ссылка."), systemImage: "arrow.triangle.2.circlepath")
+                    .font(VGTokens.Typography.caption)
+                    .foregroundStyle(VGTokens.Colors.textSecondary)
+            }
+        }
+        .onChange(of: text) { _, newValue in
+            if case .add(let inner)? = HappLink.parse(newValue) {
+                text = inner
+                unwrappedHappLink = true
+            } else if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                unwrappedHappLink = false
+            }
+        }
+        .onAppear {
+            if case .add(let inner)? = HappLink.parse(text) {
+                text = inner
+                unwrappedHappLink = true
             }
         }
         .fileImporter(
@@ -282,6 +304,8 @@ struct ServerConfigInputField: View {
 /// Local preview under the field: VLESS details, the AmneziaWG endpoint, or a short note.
 struct ServerImportPreview: View {
     let text: String
+    /// Opens the routing-profile import for a pasted `happ://routing/…` link; nil hides the button.
+    var onImportHappRouting: ((String) -> Void)? = nil
 
     var body: some View {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -334,7 +358,9 @@ struct ServerImportPreview: View {
                 detail: L("Список серверов и лимит трафика загрузятся изолированно по HTTPS. URL подписки хранится только в защищённом конфиге.")
             )
         case .unknown:
-            if trimmed.isEmpty {
+            if let happ = HappLink.parse(trimmed) {
+                happPreview(happ, raw: trimmed)
+            } else if trimmed.isEmpty {
                 Text(L("Поддерживаются VLESS, Trojan, VMess, Shadowsocks, ключи vpn:// и конфигурации WireGuard и AmneziaWG."))
                     .font(VGTokens.Typography.caption)
                     .foregroundStyle(VGTokens.Colors.textSecondary)
@@ -346,6 +372,47 @@ struct ServerImportPreview: View {
                     detail: L("Ожидается ссылка vless://, trojan://, vmess://, ss://, ключ vpn://, конфигурация с [Interface] или JSON Xray.")
                 )
             }
+        }
+    }
+
+    @ViewBuilder
+    private func happPreview(_ link: HappLink, raw: String) -> some View {
+        switch link {
+        case .routing:
+            VStack(alignment: .leading, spacing: 8) {
+                noteCard(
+                    icon: "arrow.triangle.branch",
+                    tint: VGTokens.Colors.accentPrimary,
+                    title: L("Профиль маршрутизации Happ"),
+                    detail: L("Это правила маршрутизации, а не сервер. Их можно перенести в профиль правил VPNGuard: «Сайты и домены» → «Профиль правил» → «Импортировать профиль Happ…».")
+                )
+                if let onImportHappRouting {
+                    SakugaButton(L("Импортировать как профиль правил…"), systemImage: "square.and.arrow.down", variant: .secondary, impact: .medium, compact: true) {
+                        onImportHappRouting(raw)
+                    }
+                }
+            }
+        case .routingOff:
+            noteCard(
+                icon: "info.circle.fill",
+                tint: VGTokens.Colors.textSecondary,
+                title: L("Команда Happ «выключить маршрутизацию»"),
+                detail: L("В VPNGuard она ничего не делает: профиль правил выбирается во вкладке «Сайты и домены».")
+            )
+        case .encrypted:
+            noteCard(
+                icon: "lock.fill",
+                tint: VGTokens.Colors.statusWarning,
+                title: L("Зашифрованная ссылка Happ"),
+                detail: L("Провайдер зашифровал её так, что открыть её может только Happ. Попросите у провайдера обычную ссылку на подписку (https://…) или ссылки на серверы.")
+            )
+        case .add, .unsupported:
+            noteCard(
+                icon: "questionmark.circle.fill",
+                tint: VGTokens.Colors.statusWarning,
+                title: L("Ссылка Happ не распознана"),
+                detail: L("Поддерживаются happ://add/… со ссылкой на сервер или подписку и happ://routing/… с профилем маршрутизации.")
+            )
         }
     }
 

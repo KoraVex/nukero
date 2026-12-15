@@ -899,6 +899,8 @@ private struct AddServerSheet: View {
     @State private var isImporting: Bool = false
     @State private var serverJsonText: String = ""
     @State private var showingRawJsonConfirmation: Bool = false
+    /// A pasted `happ://routing/…` link opens the routing-profile import over this sheet.
+    @State private var happRoutingInput: String? = nil
 
     /// Empty means «use the name the format carries» (or the backend's default for a bare .conf).
     private var trimmedName: String {
@@ -941,7 +943,7 @@ private struct AddServerSheet: View {
                 if mode == .profile {
                     VStack(alignment: .leading, spacing: 14) {
                         ServerConfigInputField(text: $profileInput, onFileLoaded: suggestName(fromFile:))
-                        ServerImportPreview(text: profileInput)
+                        ServerImportPreview(text: profileInput, onImportHappRouting: { happRoutingInput = $0 })
                         ServerNameField(name: $profileName, placeholder: L("Название (необязательно)"))
                         if ServerImportFormat.detect(profileInput) == .subscription {
                             Toggle(L("Передавать HWID устройства (для панелей с лимитом устройств)"), isOn: $sendHwid)
@@ -1011,6 +1013,11 @@ private struct AddServerSheet: View {
         }
         .frame(width: 560)
         .background(SakugaTheme.background)
+        .sheet(isPresented: Binding(get: { happRoutingInput != nil }, set: { if !$0 { happRoutingInput = nil } })) {
+            HappRoutingImportSheet(vm: vm, initialInput: happRoutingInput ?? "") {
+                profileInput = ""
+            }
+        }
         .confirmationDialog(
             L("Применить новую конфигурацию сервера?"),
             isPresented: $showingRawJsonConfirmation,
@@ -1152,7 +1159,7 @@ private struct ReplaceServerConfigSheet: View {
 
 // MARK: - Server Name
 /// Name input shared by «Добавить сервер» and «Переименовать»; mirrors the backend's rules.
-private struct ServerNameField: View {
+struct ServerNameField: View {
     @Binding var name: String
     var placeholder: String
 

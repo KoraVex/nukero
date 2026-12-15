@@ -13536,6 +13536,630 @@
           }
         }
       }
+    },
+    "Это не профиль маршрутизации Happ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is not a Happ routing profile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不是 Happ 路由配置文件"
+          }
+        }
+      }
+    },
+    "Профиль маршрутизации слишком большой": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The routing profile is too large"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "路由配置文件过大"
+          }
+        }
+      }
+    },
+    "В профиле нет правил, которые можно перенести": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The profile has no rules that can be imported"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该配置文件中没有可导入的规则"
+          }
+        }
+      }
+    },
+    "Профиль из Happ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile from Happ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自 Happ 的配置文件"
+          }
+        }
+      }
+    },
+    "Ссылка для Happ распознана: в поле подставлена исходная ссылка.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Happ link recognized: the original link was put in the field."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已识别 Happ 链接：已在输入框中填入原始链接。"
+          }
+        }
+      }
+    },
+    "Профиль маршрутизации Happ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Happ routing profile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Happ 路由配置文件"
+          }
+        }
+      }
+    },
+    "Это правила маршрутизации, а не сервер. Их можно перенести в профиль правил VPNGuard: «Сайты и домены» → «Профиль правил» → «Импортировать профиль Happ…».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These are routing rules, not a server. You can move them into a VPNGuard rule profile: «Sites and domains» → «Rule profile» → «Import Happ profile…»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是路由规则，而不是服务器。可以将其导入 VPNGuard 规则配置文件：“网站和域名” → “规则配置文件” → “导入 Happ 配置文件…”。"
+          }
+        }
+      }
+    },
+    "Импортировать как профиль правил…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import as a rule profile…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作为规则配置文件导入…"
+          }
+        }
+      }
+    },
+    "Команда Happ «выключить маршрутизацию»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Happ “turn off routing” command"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Happ“关闭路由”命令"
+          }
+        }
+      }
+    },
+    "В VPNGuard она ничего не делает: профиль правил выбирается во вкладке «Сайты и домены».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It does nothing in VPNGuard: the rule profile is chosen in the «Sites and domains» tab."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它在 VPNGuard 中不起作用：规则配置文件在“网站和域名”标签页中选择。"
+          }
+        }
+      }
+    },
+    "Зашифрованная ссылка Happ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted Happ link"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加密的 Happ 链接"
+          }
+        }
+      }
+    },
+    "Провайдер зашифровал её так, что открыть её может только Happ. Попросите у провайдера обычную ссылку на подписку (https://…) или ссылки на серверы.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The provider encrypted it so that only Happ can open it. Ask the provider for a plain subscription link (https://…) or server links."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提供商对其进行了加密，只有 Happ 能打开。请向提供商索取普通订阅链接（https://…）或服务器链接。"
+          }
+        }
+      }
+    },
+    "Ссылка Happ не распознана": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Happ link not recognized"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法识别 Happ 链接"
+          }
+        }
+      }
+    },
+    "Поддерживаются happ://add/… со ссылкой на сервер или подписку и happ://routing/… с профилем маршрутизации.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supported: happ://add/… with a server or subscription link, and happ://routing/… with a routing profile."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支持：带有服务器或订阅链接的 happ://add/…，以及带有路由配置文件的 happ://routing/…。"
+          }
+        }
+      }
+    },
+    "Профиль маршрутизации из Happ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routing profile from Happ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自 Happ 的路由配置文件"
+          }
+        }
+      }
+    },
+    "Вставьте ссылку happ://routing/… или JSON профиля. Правила переносятся в профиль VPNGuard; то, чего в VPNGuard нет, показано ниже и не применяется.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste a happ://routing/… link or the profile JSON. Rules are moved into a VPNGuard profile; anything VPNGuard has no equivalent for is shown below and is not applied."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粘贴 happ://routing/… 链接或配置文件 JSON。规则会导入 VPNGuard 配置文件；VPNGuard 中没有对应项的内容会在下方列出且不会应用。"
+          }
+        }
+      }
+    },
+    "Ссылка или JSON профиля маршрутизации": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routing profile link or JSON"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "路由配置文件链接或 JSON"
+          }
+        }
+      }
+    },
+    "Название профиля": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile name"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置文件名称"
+          }
+        }
+      }
+    },
+    "Будет перенесено": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Will be imported"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将被导入"
+          }
+        }
+      }
+    },
+    "Правил для доменов: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domain rules: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "域名规则：%@"
+          }
+        }
+      }
+    },
+    "Правил для IP-адресов: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IP address rules: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IP 地址规则：%@"
+          }
+        }
+      }
+    },
+    "Пресеты: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presets: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预设：%@"
+          }
+        }
+      }
+    },
+    "Приложения, QUIC и UDP остаются как в текущих правилах.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps, QUIC and UDP stay as in the current rules."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用、QUIC 和 UDP 保持当前规则中的设置。"
+          }
+        }
+      }
+    },
+    "Отличается от Happ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Differs from Happ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与 Happ 的差异"
+          }
+        }
+      }
+    },
+    "Точные совпадения (full:) перенесены вместе с поддоменами: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exact matches (full:) were imported together with subdomains: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "精确匹配（full:）已连同子域名一起导入：%@"
+          }
+        }
+      }
+    },
+    "Уже работает без правила": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already works without a rule"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无需规则即已生效"
+          }
+        }
+      }
+    },
+    "Локальные сети, multicast и broadcast в VPNGuard всегда идут мимо туннеля.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local networks, multicast and broadcast always bypass the tunnel in VPNGuard."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 VPNGuard 中，本地网络、组播和广播始终绕过隧道。"
+          }
+        }
+      }
+    },
+    "Не перенесено (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not imported (%@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未导入（%@）"
+          }
+        }
+      }
+    },
+    "Нет аналога в VPNGuard: geosite/geoip, кроме российских и рекламных списков, regexp:, keyword:, IPv6 и direct шире /8. Такой трафик пойдёт по общим правилам — через туннель.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No equivalent in VPNGuard: geosite/geoip other than the Russian and ad lists, regexp:, keyword:, IPv6, and direct wider than /8. Such traffic follows the general rules — through the tunnel."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPNGuard 中没有对应项：除俄罗斯和广告列表以外的 geosite/geoip、regexp:、keyword:、IPv6，以及范围大于 /8 的直连。此类流量按通用规则处理——经由隧道。"
+          }
+        }
+      }
+    },
+    "Сохранить профиль": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save profile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存配置文件"
+          }
+        }
+      }
+    },
+    "Сохранить и выбрать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save and select"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存并选择"
+          }
+        }
+      }
+    },
+    "Режим «всё напрямую, кроме списка» (GlobalProxy: false) не переносится: в VPNGuard трафик без правила всегда идёт через туннель.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The “everything direct except the list” mode (GlobalProxy: false) is not imported: in VPNGuard traffic without a rule always goes through the tunnel."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“除列表外全部直连”模式（GlobalProxy: false）不会导入：在 VPNGuard 中，没有规则的流量始终经由隧道。"
+          }
+        }
+      }
+    },
+    "DNS через туннель «%@» не перенесён: поддерживается только DNS-over-HTTPS с IPv4-адресом. Остаётся текущий.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tunnel DNS “%@” was not imported: only DNS-over-HTTPS with an IPv4 address is supported. The current one stays."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隧道 DNS“%@”未导入：仅支持带 IPv4 地址的 DNS-over-HTTPS。保留当前设置。"
+          }
+        }
+      }
+    },
+    "Прямой DNS «%@» не перенесён: поддерживается только DNS-over-HTTPS с IPv4-адресом. Остаётся текущий.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct DNS “%@” was not imported: only DNS-over-HTTPS with an IPv4 address is supported. The current one stays."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直连 DNS“%@”未导入：仅支持带 IPv4 地址的 DNS-over-HTTPS。保留当前设置。"
+          }
+        }
+      }
+    },
+    "Записи DnsHosts (%@) не переносятся.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DnsHosts entries (%@) are not imported."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DnsHosts 条目（%@）不会导入。"
+          }
+        }
+      }
+    },
+    "FakeDNS не используется в VPNGuard.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FakeDNS is not used in VPNGuard."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPNGuard 不使用 FakeDNS。"
+          }
+        }
+      }
+    },
+    "Список %@ обрезан до %@ записей.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The %@ list was cut to %@ entries."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 列表已截断为 %@ 条。"
+          }
+        }
+      }
+    },
+    " и ещё %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " and %@ more"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " 等另外 %@ 项"
+          }
+        }
+      }
+    },
+    "Импортировать профиль Happ…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import Happ profile…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入 Happ 配置文件…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

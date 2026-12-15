@@ -71,7 +71,8 @@ public enum DeepLinkParser {
         }
 
         guard let rawPayload = extracted else { return nil }
-        let cleaned = stripBidi(rawPayload).trimmingCharacters(in: .whitespacesAndNewlines)
+        // `vpnguard://import/happ://add/<link>` from a provider page made for Happ: use the inner link.
+        let cleaned = HappLink.unwrapAdd(stripBidi(rawPayload).trimmingCharacters(in: .whitespacesAndNewlines))
         guard !cleaned.isEmpty, cleaned.utf8.count <= maxBytes else { return nil }
 
         let fmt = ServerImportFormat.detect(cleaned)
