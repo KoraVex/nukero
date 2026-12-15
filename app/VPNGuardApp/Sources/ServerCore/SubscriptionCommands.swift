@@ -309,9 +309,11 @@ public enum SubscriptionCommands {
                     }
                 }
 
-                // Index existing servers belonging to this subscription by stable fingerprint
+                // Index existing servers belonging to this subscription by stable fingerprint,
+                // including ones orphaned from it earlier, so a server that comes back is re-adopted
+                // (same id, flag cleared) instead of being duplicated next to its orphan.
                 var existingByFingerprint: [String: [[String: JSONValue]]] = [:]
-                for s in allServers where s["subscriptionId"]?.stringValue == subId {
+                for s in allServers where belongsToSubscription(s, subId) {
                     let fp = SubscriptionParser.serverFingerprint(s)
                     existingByFingerprint[fp, default: []].append(s)
                 }
@@ -338,7 +340,19 @@ public enum SubscriptionCommands {
                         if let relayId = existing["relayServerId"] {
                             fresh["relayServerId"] = relayId
                         }
+                        // Re-apply the user's anti-DPI choice on top of the provider's new config.
+                        // If the transport changed so the choice no longer fits, the provider's
+                        // config wins and the stale override is dropped.
+                        if let override = existing[AntiDPI.overrideKey],
+                           let valid = try? AntiDPI.validatedOverride(override, for: fresh),
+                           var cfg = fresh["xrayConfig"]?.objectValue,
+                           (try? AntiDPI.apply(valid, to: &cfg)) != nil {
+                            fresh["xrayConfig"] = .object(cfg)
+                            fresh[AntiDPI.overrideKey] = .object(valid)
+                        }
                         fresh["subscriptionId"] = .string(subId)
+                        fresh.removeValue(forKey: "orphaned")
+                        fresh.removeValue(forKey: orphanedFromKey)
 
                         if existingId == activeId && connectionParamsDiffer(existing, fresh) {
                             activeServerChanged = true
@@ -358,7 +372,7 @@ public enum SubscriptionCommands {
                 var removedCount = 0
 
                 for var s in allServers {
-                    guard s["subscriptionId"]?.stringValue == subId else {
+                    guard belongsToSubscription(s, subId) else {
                         finalServers.append(s)
                         continue
                     }
@@ -367,15 +381,18 @@ public enum SubscriptionCommands {
                         // Replaced below by updatedSubServers
                         continue
                     }
+                    let wasOrphan = s["subscriptionId"]?.stringValue != subId
                     if sid == activeId || referencedRelayIds.contains(sid) {
-                        // Detach instead of deleting to avoid breaking active tunnel or relay chain
+                        // Detach instead of deleting to avoid breaking the active tunnel or a relay
+                        // chain; the orphan keeps a link back so it can be re-adopted or cleaned up.
                         s.removeValue(forKey: "subscriptionId")
-                        if background && sid == activeId {
-                            s["orphaned"] = .bool(true)
-                        }
+                        s["orphaned"] = .bool(true)
+                        s[orphanedFromKey] = .string(subId)
                         finalServers.append(s)
-                        detachedCount += 1
+                        if !wasOrphan { detachedCount += 1 }
                     } else {
+                        // Gone from the subscription and no longer protecting a session: drop it,
+                        // including orphans kept only while they were active.
                         removedCount += 1
                     }
                 }
@@ -483,13 +500,17 @@ public enum SubscriptionCommands {
                 var detachedCount = 0
 
                 for var s in allServers {
-                    guard s["subscriptionId"]?.stringValue == subId else {
+                    guard belongsToSubscription(s, subId) else {
                         keptServers.append(s)
                         continue
                     }
                     let sid = s["id"]?.stringValue ?? ""
                     if sid == activeId || referencedRelayIds.contains(sid) {
+                        // The subscription itself is gone: the kept server becomes an ordinary
+                        // standalone profile, so there is nothing left for it to be "missing" from.
                         s.removeValue(forKey: "subscriptionId")
+                        s.removeValue(forKey: "orphaned")
+                        s.removeValue(forKey: orphanedFromKey)
                         keptServers.append(s)
                         detachedCount += 1
                     } else {
@@ -514,6 +535,15 @@ public enum SubscriptionCommands {
     }
 
     // MARK: - Helpers
+
+    /// Server-store key linking an orphaned server to the subscription it disappeared from.
+    public static let orphanedFromKey = "orphanedFromSubscriptionId"
+
+    /// True for servers owned by `subId` or orphaned from it (and not since claimed elsewhere).
+    static func belongsToSubscription(_ s: [String: JSONValue], _ subId: String) -> Bool {
+        if s["subscriptionId"]?.stringValue == subId { return true }
+        return s["subscriptionId"] == nil && s[orphanedFromKey]?.stringValue == subId
+    }
 
     private static func encodeUserInfo(_ ui: SubscriptionUserInfo) -> JSONValue {
         var obj: [String: JSONValue] = [:]

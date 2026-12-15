@@ -16,10 +16,8 @@ public protocol BypassProbing: Sendable {
         servers: [[String: JSONValue]],
         timeout: TimeInterval
     ) -> [ProbeServerResult]
-    func fetchSubscriptionViaUnprivilegedWorker(
-        url: String,
-        timeout: TimeInterval
-    ) -> Result<SubscriptionFetchResult, Error>
+    /// The single fetch entry point. Conformers MUST forward `extraHeaders` (e.g. opt-in `X-HWID`)
+    /// to the request; the header-less overload below is a convenience that always routes here.
     func fetchSubscriptionViaUnprivilegedWorker(
         url: String,
         extraHeaders: [(String, String)],
@@ -43,22 +41,21 @@ extension BypassProbing {
         []
     }
 
+    /// Header-less convenience; never a separate code path, so headers can't be dropped by dispatch.
     public func fetchSubscriptionViaUnprivilegedWorker(
         url: String,
         timeout: TimeInterval = SubscriptionFetcher.defaultTimeoutSec
     ) -> Result<SubscriptionFetchResult, Error> {
-        SubscriptionFetcher.fetch(urlString: url, timeout: timeout)
+        fetchSubscriptionViaUnprivilegedWorker(url: url, extraHeaders: [], timeout: timeout)
     }
 
+    /// Default for in-process conformers (tests, fallback): fetches directly, headers included.
     public func fetchSubscriptionViaUnprivilegedWorker(
         url: String,
         extraHeaders: [(String, String)],
         timeout: TimeInterval = SubscriptionFetcher.defaultTimeoutSec
     ) -> Result<SubscriptionFetchResult, Error> {
-        if extraHeaders.isEmpty {
-            return fetchSubscriptionViaUnprivilegedWorker(url: url, timeout: timeout)
-        }
-        return fetchSubscriptionViaUnprivilegedWorker(url: url, timeout: timeout)
+        SubscriptionFetcher.fetch(urlString: url, extraHeaders: extraHeaders, timeout: timeout)
     }
 }
 
@@ -231,13 +228,6 @@ public struct BypassProbeClient: BypassProbing, Sendable {
 
     /// Fetches a subscription URL inside the unprivileged `nobody` worker (`--no-bypass`, NO GID 890),
     /// so traffic routes through `utun99` when VPN is ON and root never performs untrusted HTTP.
-    public func fetchSubscriptionViaUnprivilegedWorker(
-        url: String,
-        timeout: TimeInterval = SubscriptionFetcher.defaultTimeoutSec
-    ) -> Result<SubscriptionFetchResult, Error> {
-        fetchSubscriptionViaUnprivilegedWorker(url: url, extraHeaders: [], timeout: timeout)
-    }
-
     public func fetchSubscriptionViaUnprivilegedWorker(
         url: String,
         extraHeaders: [(String, String)],

@@ -392,6 +392,38 @@ public final class ServerFailoverController {
         }
     }
 
+    public func setServerAntiDPI(
+        id: String,
+        tlsFragment: AntiDPIChange<TLSFragmentSettings>,
+        udpNoise: AntiDPIChange<UDPNoiseSettings>
+    ) async -> Bool {
+        guard !isUpdatingServer else { return false }
+        isUpdatingServer = true
+        defer { isUpdatingServer = false }
+
+        let opEpoch = onAdvanceEpoch()
+        do {
+            let response = try await service.setServerAntiDPI(id: id, tlsFragment: tlsFragment, udpNoise: udpNoise)
+            guard opEpoch == onCurrentEpoch() else { return false }
+            onToast(
+                response.activated == true
+                    ? L("Защита от DPI изменена и применена")
+                    : L("Защита от DPI изменена"),
+                false
+            )
+            await loadServers()
+            if response.activated == true {
+                await onRefreshStatus(false, opEpoch)
+            }
+            return true
+        } catch {
+            guard opEpoch == onCurrentEpoch() else { return false }
+            onToast(L("Ошибка настройки защиты от DPI: %@", "\(error.localizedDescription)"), true)
+            await loadServers()
+            return false
+        }
+    }
+
     /// Renames a profile. No reconnect happens; the status is refreshed so the active
     /// server's new name shows everywhere at once.
     public func renameServer(id: String, name: String) async -> Bool {

@@ -674,6 +674,48 @@ public final class VPNGuardService {
         return response
     }
 
+    /// Sets or clears TLS Fragment / UDP Noise on profile `id` (`server update --stdin` `antiDpi`).
+    /// The backend validates against the server's transport and Xray, and reconnects a live server.
+    public func setServerAntiDPI(
+        id: String,
+        tlsFragment: AntiDPIChange<TLSFragmentSettings>,
+        udpNoise: AntiDPIChange<UDPNoiseSettings>
+    ) async throws -> SetAntiDPIResponse {
+        let trimmedId = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedId.isEmpty else {
+            throw VPNGuardError.invalidConfig(L("Некорректный ID сервера"))
+        }
+        var override: [String: Any] = [:]
+        switch tlsFragment {
+        case .unchanged: break
+        case .off: override["tlsFragment"] = NSNull()
+        case .set(let f): override["tlsFragment"] = ["packets": f.packets, "length": f.length, "interval": f.interval]
+        }
+        switch udpNoise {
+        case .unchanged: break
+        case .off: override["udpNoise"] = NSNull()
+        case .set(let n): override["udpNoise"] = ["rand": n.rand, "delay": n.delay]
+        }
+        guard !override.isEmpty else {
+            throw VPNGuardError.invalidConfig(L("Нет изменений"))
+        }
+        let payload = try JSONSerialization.data(withJSONObject: ["id": trimmedId, "antiDpi": override])
+        let result = await executor.execute(arguments: ["server", "update", "--stdin"], stdinData: payload, timeout: 60.0)
+        guard result.isSuccess else {
+            let errorDetails = result.stderr.isEmpty ? result.stdout : result.stderr
+            if Self.isOutdatedBackendError(errorDetails) || Self.isLegacyXrayParseError(errorDetails) {
+                throw VPNGuardError.backendOutdated
+            }
+            throw VPNGuardError.commandFailed(Self.sanitizeCLIError(errorDetails, fallback: L("Не удалось изменить защиту от DPI")))
+        }
+        guard let outData = result.stdout.data(using: .utf8),
+              let response = try? jsonDecoder.decode(SetAntiDPIResponse.self, from: outData),
+              response.serverId != nil else {
+            throw VPNGuardError.backendOutdated
+        }
+        return response
+    }
+
     static let invalidNameMessage =
         L("Название — от 1 до %@ символов, без переносов строк", "\(ServerProfile.nameMaxScalars)")
 

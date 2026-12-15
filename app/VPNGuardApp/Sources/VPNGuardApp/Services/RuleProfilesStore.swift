@@ -13,6 +13,21 @@ public struct RuleProfile: Codable, Identifiable, Equatable, Sendable {
         self.rules = rules
         self.isBuiltIn = isBuiltIn
     }
+
+    /// Rules after switching to this profile. Built-in profiles are routing *modes*: they set
+    /// presets only and keep the user's apps, domains, IP rules and DNS. Custom profiles are full
+    /// snapshots saved by the user and replace everything.
+    public func applied(to current: UserRules) -> UserRules {
+        guard isBuiltIn else { return rules }
+        var result = current
+        result.presets = rules.presets
+        return result
+    }
+
+    /// True when `current` already matches what this profile would produce.
+    public func matches(_ current: UserRules) -> Bool {
+        applied(to: current) == current
+    }
 }
 
 /// Manages built-in and user-saved rule profiles in `~/Library/Application Support/VPNGuard/rule-profiles/`.
@@ -81,19 +96,38 @@ public final class RuleProfilesStore {
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    public func saveCustom(_ profile: RuleProfile) throws {
+    /// Largest profile file accepted on import (a profile is a few KB; this bounds a hostile file).
+    public static let maxImportBytes = 1 << 20
+
+    /// File-name-safe id: profile ids come from backups and imported files, so anything but
+    /// `[A-Za-z0-9_-]` (path separators, dots, control characters) is never used as a path.
+    static func isSafeId(_ id: String) -> Bool {
+        !id.isEmpty && id.count <= 64
+            && id.unicodeScalars.allSatisfy { CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-").contains($0) }
+    }
+
+    /// Saves a custom profile and returns it as stored (unsafe ids are replaced, never used as paths).
+    @discardableResult
+    public func saveCustom(_ profile: RuleProfile) throws -> RuleProfile {
         try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        let safeId = profile.id.replacingOccurrences(of: "/", with: "-")
-        let fileURL = directoryURL.appendingPathComponent("\(safeId).json")
+        let trimmedName = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let stored = RuleProfile(
+            id: Self.isSafeId(profile.id) && !profile.id.hasPrefix("builtin-") ? profile.id : UUID().uuidString,
+            name: trimmedName.isEmpty ? L("Без названия") : String(trimmedName.prefix(64)),
+            rules: profile.rules,
+            isBuiltIn: false
+        )
+        let fileURL = directoryURL.appendingPathComponent("\(stored.id).json")
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(profile)
+        let data = try encoder.encode(stored)
         try data.write(to: fileURL, options: .atomic)
+        return stored
     }
 
     public func deleteCustom(id: String) throws {
-        let safeId = id.replacingOccurrences(of: "/", with: "-")
-        let fileURL = directoryURL.appendingPathComponent("\(safeId).json")
+        guard Self.isSafeId(id) else { return }
+        let fileURL = directoryURL.appendingPathComponent("\(id).json")
         if FileManager.default.fileExists(atPath: fileURL.path) {
             try FileManager.default.removeItem(at: fileURL)
         }
@@ -106,14 +140,16 @@ public final class RuleProfilesStore {
     }
 
     public func importProfileJSON(_ data: Data) throws -> RuleProfile {
+        guard data.count <= Self.maxImportBytes else {
+            throw VPNGuardError.invalidConfig(L("Файл профиля слишком большой"))
+        }
         let decoded = try JSONDecoder().decode(RuleProfile.self, from: data)
         let imported = RuleProfile(
             id: UUID().uuidString,
-            name: decoded.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Imported Profile" : decoded.name,
+            name: decoded.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? L("Импортированный профиль") : decoded.name,
             rules: decoded.rules,
             isBuiltIn: false
         )
-        try saveCustom(imported)
-        return imported
+        return try saveCustom(imported)
     }
 }

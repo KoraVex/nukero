@@ -15,6 +15,7 @@ public struct MainContainerView: View {
     @State private var languageChoice: AppLanguage = L10n.preference
     @State private var showingLanguageRestart: Bool = false
     @State private var pendingDeepLink: DeepLinkPayload? = nil
+    @State private var showingHotkeySettings: Bool = false
     @State private var deepLinkSendHwid: Bool = false
 
     public init(vm: VPNGuardViewModel) {
@@ -232,6 +233,27 @@ public struct MainContainerView: View {
                 )
                 .help(L("Отключить анимационные эффекты и манга-надписи"))
 
+                Button {
+                    showingHotkeySettings = true
+                } label: {
+                    HStack(spacing: VGPrimitives.Space.s6) {
+                        Image(systemName: "keyboard")
+                            .font(VGTokens.Typography.caption)
+                            .accessibilityHidden(true)
+                        Text(GlobalHotkeyManager.shared.isEnabled
+                            ? L("Хоткей: %@", GlobalHotkeyManager.shared.shortcut.display)
+                            : L("Хоткей: выключен"))
+                            .font(VGTokens.Typography.caption)
+                        Spacer()
+                    }
+                    .foregroundStyle(VGTokens.Colors.textSecondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .sheet(isPresented: $showingHotkeySettings) {
+                    HotkeySettingsSheet(vm: vm)
+                }
+
                 Menu {
                     ForEach(AppLanguage.allCases) { language in
                         Button {
@@ -364,13 +386,28 @@ public struct MainContainerView: View {
     }
 
     private func consumePendingDeepLink() {
-        guard pendingDeepLink == nil, let url = AppDelegate.pendingDeepLinkURL else { return }
-        AppDelegate.pendingDeepLinkURL = nil
-        if let parsed = DeepLinkParser.parse(url) {
+        let busy = pendingDeepLink != nil || showingUpdateSheet || showingOnboarding || Self.isAnyModalOnScreen()
+        switch AppDelegate.deepLinkInbox.take(isBusy: busy) {
+        case .none:
+            return
+        case .present(let url):
+            guard let parsed = DeepLinkParser.parse(url) else {
+                vm.showToast(L("Ссылка VPNGuard не распознана"), isError: true)
+                return
+            }
             deepLinkSendHwid = false
             pendingDeepLink = parsed
             selectedSection = .server
+        case .discardedBusy:
+            vm.showToast(L("Ссылка проигнорирована: сначала закройте открытое окно и откройте ссылку снова"), isError: true)
+        case .discardedStale:
+            vm.showToast(L("Ссылка устарела и проигнорирована: откройте её снова"), isError: true)
         }
+    }
+
+    /// Any sheet (including ones owned by child views) or app-modal panel currently shown.
+    private static func isAnyModalOnScreen() -> Bool {
+        NSApp.modalWindow != nil || NSApp.windows.contains { $0.isVisible && $0.attachedSheet != nil }
     }
 
     @ViewBuilder

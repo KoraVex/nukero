@@ -17,6 +17,7 @@ private final class MockSubscriptionProber: BypassProbing, @unchecked Sendable {
 
     func fetchSubscriptionViaUnprivilegedWorker(
         url: String,
+        extraHeaders: [(String, String)],
         timeout: TimeInterval
     ) -> Result<SubscriptionFetchResult, Error> {
         fetchResult

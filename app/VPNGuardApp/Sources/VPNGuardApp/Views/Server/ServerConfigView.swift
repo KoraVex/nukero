@@ -18,6 +18,7 @@ public struct ServerConfigView: View {
     @State private var exportedServer: VPNGuardService.ExportedServer? = nil
     @State private var isExportingServer: Bool = false
     @State private var showingBackupSheet: Bool = false
+    @State private var serverForAntiDPI: ServerProfile? = nil
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -182,6 +183,9 @@ public struct ServerConfigView: View {
         }
         .sheet(isPresented: $showingBackupSheet) {
             BackupSheet(vm: vm)
+        }
+        .sheet(item: $serverForAntiDPI) { server in
+            AntiDPISheet(vm: vm, server: server)
         }
         .confirmationDialog(
             L("Удалить профиль сервера?"),
@@ -578,7 +582,7 @@ public struct ServerConfigView: View {
 
                     if server.orphaned {
                         VGStatusBadge(L("Нет в подписке"), tone: .warning)
-                            .help(L("Сервер пропал из подписки при фоновом обновлении, но оставлен активным, чтобы не разрывать сессию."))
+                            .help(L("Сервер пропал из подписки, но оставлен, потому что он активен или служит входным релеем. Если он вернётся в подписку, отметка снимется; если перестанет использоваться, следующее обновление его удалит."))
                     }
 
                     if server.isUnencryptedProxy {
@@ -588,6 +592,13 @@ public struct ServerConfigView: View {
                                     ? L("Трафик до HTTP-прокси не шифруется и не поддерживает UDP. Безопасно как exit-узел за VLESS/Trojan (2-hop).")
                                     : L("Трафик до SOCKS5-прокси не шифруется. Безопасно как exit-узел за VLESS/Trojan (2-hop).")
                             )
+                    }
+
+                    if let anti = server.antiDpi, anti.tlsFragment != nil || anti.udpNoise != nil {
+                        VGStatusBadge("DPI", tone: .accent)
+                            .help(anti.tlsFragment != nil
+                                ? L("Включена фрагментация TLS ClientHello")
+                                : L("Включены UDP-шумовые пакеты"))
                     }
 
                     if server.vlessEncryption {
@@ -679,6 +690,15 @@ public struct ServerConfigView: View {
                 Label(L("Экспортировать / QR…"), systemImage: "qrcode")
             }
             .disabled(isExportingServer)
+
+            if let anti = server.antiDpi, anti.applicability != .none {
+                Button {
+                    serverForAntiDPI = server
+                } label: {
+                    Label(L("Защита от DPI…"), systemImage: "shield.lefthalf.filled")
+                }
+                .disabled(vm.isUpdatingServer || vm.activatingServerId != nil)
+            }
 
             let candidates = vm.relayCandidates(for: server)
             if !server.isAmneziaWG && (!candidates.isEmpty || server.relayServerId != nil) {

@@ -2,8 +2,9 @@ import AppKit
 import Darwin
 
 public final class AppDelegate: NSObject, NSApplicationDelegate {
-    /// Holds a deep link delivered before SwiftUI views mount (cold launch).
-    public static var pendingDeepLinkURL: URL?
+    /// Deep link waiting for the Control Center to present it (cold launch or window not yet shown).
+    /// Main-thread only (AppKit delivers `open urls` and SwiftUI consumes on the main actor).
+    @MainActor public static var deepLinkInbox = DeepLinkInbox()
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         // Ignore SIGPIPE so writing stdin to an early-exiting child process never terminates the app
@@ -14,7 +15,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func application(_ application: NSApplication, open urls: [URL]) {
         guard let first = urls.first else { return }
-        Self.pendingDeepLinkURL = first
+        MainActor.assumeIsolated { Self.deepLinkInbox.receive(first) }
         NotificationCenter.default.post(name: .vpnguardDeepLinkReceived, object: first)
         NotificationCenter.default.post(name: .vpnguardOpenControlCenter, object: nil)
     }

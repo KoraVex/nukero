@@ -1,3 +1,4 @@
+import Darwin
 import BypassProbeCore
 import CoreRuntime
 import CryptoKit
@@ -15,20 +16,46 @@ public enum SubscriptionHWID {
     public static let domainPrefix = "vpnguard-hwid-v1|"
 
     public static func loadOrCreateDeviceId(paths: VPNGuardPaths = .system) throws -> Data {
-        let fm = FileManager.default
-        if fm.fileExists(atPath: paths.deviceIdPath),
-           let data = try? Data(contentsOf: URL(fileURLWithPath: paths.deviceIdPath)),
-           data.count == 32 {
-            return data
+        if let existing = readDeviceId(paths.deviceIdPath) {
+            return existing
         }
+        let fresh = try randomDeviceId()
+        // Write-once: if a concurrent root-CLI won the race, adopt its key instead of
+        // overwriting it, so every caller derives the same HWID for an origin.
+        let created = try AtomicFile.createExclusive(fresh, at: paths.deviceIdPath, mode: 0o600)
+        if created {
+            return fresh
+        }
+        if let winner = readDeviceId(paths.deviceIdPath) {
+            return winner
+        }
+        // A file exists but is not a valid 32-byte key (truncated/corrupt): replace it once.
+        try AtomicFile.write(fresh, to: paths.deviceIdPath, mode: 0o600)
+        return fresh
+    }
+
+    private static func randomDeviceId() throws -> Data {
         var bytes = [UInt8](repeating: 0, count: 32)
         let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
         guard status == errSecSuccess else {
             throw ServerCoreError.message("Failed to generate random device_id (\(status))")
         }
-        let data = Data(bytes)
-        try AtomicFile.write(data, to: paths.deviceIdPath, mode: 0o600)
-        return data
+        return Data(bytes)
+    }
+
+    /// Reads the key without following symlinks; anything but a 32-byte regular file is ignored.
+    private static func readDeviceId(_ path: String) -> Data? {
+        let fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var st = stat()
+        guard fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG, st.st_size == 32 else {
+            return nil
+        }
+        var buf = [UInt8](repeating: 0, count: 33)
+        let n = read(fd, &buf, buf.count)
+        guard n == 32 else { return nil }
+        return Data(buf.prefix(32))
     }
 
     public static func deriveHWID(deviceId: Data, url: URL) -> String {

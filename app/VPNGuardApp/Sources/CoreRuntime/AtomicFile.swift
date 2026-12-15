@@ -65,6 +65,25 @@ public enum AtomicFile {
         _ = chmod(path, mode)
     }
 
+    /// Publishes `data` at `path` only if nothing exists there yet (write-once, race-free).
+    /// Writes a fully synced temp file, then `link(2)`s it into place: `link` fails with `EEXIST`
+    /// atomically, so concurrent creators can never overwrite each other's value.
+    /// Returns `true` when this call created the file, `false` when another writer already had.
+    @discardableResult
+    public static func createExclusive(_ data: Data, at path: String, mode: mode_t = 0o600, groupName: String? = nil) throws -> Bool {
+        let tmp = "\(path).excl_\(getpid())_\(UInt32.random(in: 0...UInt32.max))"
+        try write(data, to: tmp, mode: mode, groupName: groupName)
+        defer { unlink(tmp) }
+        if link(tmp, path) == 0 {
+            return true
+        }
+        let code = errno
+        if code == EEXIST {
+            return false
+        }
+        throw WriteError.failed("cannot create \(path): errno \(code)")
+    }
+
     public static func writeText(_ content: String, to path: String, mode: mode_t = 0o644, groupName: String? = nil) throws {
         try write(Data(content.utf8), to: path, mode: mode, groupName: groupName)
     }

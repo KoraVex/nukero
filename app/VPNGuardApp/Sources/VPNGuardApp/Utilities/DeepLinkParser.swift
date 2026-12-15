@@ -25,7 +25,7 @@ public enum DeepLinkPayload: Equatable, Identifiable, Sendable {
 /// Security invariants:
 /// - Rejects any payload larger than 16 KiB.
 /// - Strips Unicode bidi override/isolate controls (`U+202A–U+202E`, `U+2066–U+2069`, `U+200E`, `U+200F`, `U+061C`).
-/// - Displays host in ASCII Punycode (`URLComponents.host` / IDNA) so homographs are visible.
+/// - Displays host in ASCII Punycode (`IDNA.asciiHostname`) so homographs are visible.
 /// - NEVER accepts `on`, `off`, `activate`, or any other control verb.
 public enum DeepLinkParser {
     public static let maxBytes = 16 * 1024
@@ -79,7 +79,7 @@ public enum DeepLinkParser {
         case .subscription:
             guard let target = URL(string: cleaned),
                   target.scheme?.lowercased() == "https",
-                  let host = punycodeHost(from: target), !host.isEmpty else {
+                  let host = displayHost(fromURIString: cleaned), !host.isEmpty else {
                 return nil
             }
             return .subscription(url: cleaned, displayHost: host)
@@ -91,36 +91,90 @@ public enum DeepLinkParser {
         }
     }
 
-    private static func punycodeHost(from url: URL) -> String? {
-        // `URLComponents(url:resolvingAgainstBaseURL:)` encodes IDN hosts to ASCII Punycode via `encodedHost` on macOS 13+.
-        if let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) {
-            if let encoded = comps.percentEncodedHost, !encoded.isEmpty {
-                return stripBidi(encoded)
-            }
-            if let host = comps.host, !host.isEmpty {
-                return stripBidi(host)
-            }
+    /// ASCII (Punycode) form of a URL's host for the confirmation sheet, so an IDN homograph such as
+    /// `аpple.com` (Cyrillic `а`) is shown as `xn--pple-43d.com`, never as look-alike Unicode.
+    /// Works on the raw string: `URLComponents.percentEncodedHost` would show `%D0%B0pple.com`.
+    static func displayHost(fromURIString uri: String) -> String? {
+        guard let schemeEnd = uri.range(of: "://") else { return nil }
+        let rest = uri[schemeEnd.upperBound...]
+        let authorityEnd = rest.firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) ?? rest.endIndex
+        let authority = rest[rest.startIndex..<authorityEnd]
+        let hostPort = authority.lastIndex(of: "@").map { authority[authority.index(after: $0)...] } ?? authority
+        var host: Substring
+        if hostPort.hasPrefix("[") {
+            guard let close = hostPort.firstIndex(of: "]") else { return nil }
+            return stripBidi(String(hostPort[hostPort.startIndex...close])).lowercased()
+        } else if let colon = hostPort.firstIndex(of: ":") {
+            host = hostPort[hostPort.startIndex..<colon]
+        } else {
+            host = hostPort
         }
-        return url.host.map(stripBidi)
+        let decoded = String(host).removingPercentEncoding ?? String(host)
+        let cleaned = stripBidi(decoded).trimmingCharacters(in: .whitespaces)
+        guard !cleaned.isEmpty, let ascii = try? IDNA.asciiHostname(cleaned) else { return nil }
+        // Reject anything that is still not a plain hostname after encoding.
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._")
+        guard ascii.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
+        return ascii.lowercased()
     }
 
     private static func extractDisplayHost(from payload: String, format: ServerImportFormat) -> String {
         switch format {
         case .vless, .trojan, .socks, .httpProxy, .hysteria2:
-            if let url = URL(string: payload), let h = punycodeHost(from: url), !h.isEmpty {
+            if let h = displayHost(fromURIString: payload), !h.isEmpty {
                 return h
             }
         case .amneziaWGConf:
             if let ep = AmneziaWGConfPreview.parse(payload) {
-                return stripBidi(ep.host)
+                return asciiDisplay(ep.host)
             }
         case .xrayJSON:
             if case .success(let prev) = VlessPreviewParser.parseJson(jsonString: payload) {
-                return stripBidi(prev.host)
+                return asciiDisplay(prev.host)
             }
         default:
             break
         }
         return format.title
+    }
+
+    /// Bare host (no scheme) to its ASCII display form; falls back to the bidi-stripped input.
+    private static func asciiDisplay(_ host: String) -> String {
+        let bracketed = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
+        return displayHost(fromURIString: "x://\(bracketed)") ?? stripBidi(host)
+    }
+}
+
+/// Single-slot inbox for deep links delivered by `AppDelegate`.
+///
+/// Policy: a link is shown only if it can be shown *now*. A link that arrives while any sheet or
+/// modal is on screen, or that waited longer than `maxAge` (e.g. delivered at cold launch but the
+/// window opened much later), is discarded instead of popping up later out of context, where the
+/// user could confirm an import they no longer associate with a click.
+public struct DeepLinkInbox: Sendable {
+    public static let maxAge: TimeInterval = 30
+
+    public enum Outcome: Equatable, Sendable {
+        case none
+        case present(URL)
+        case discardedBusy
+        case discardedStale
+    }
+
+    private var pending: (url: URL, receivedAt: Date)?
+
+    public init() {}
+
+    public mutating func receive(_ url: URL, at date: Date = Date()) {
+        pending = (url, date)
+    }
+
+    /// Always empties the inbox: a link is either presented now or dropped, never deferred.
+    public mutating func take(now: Date = Date(), isBusy: Bool) -> Outcome {
+        guard let item = pending else { return .none }
+        pending = nil
+        if now.timeIntervalSince(item.receivedAt) > Self.maxAge { return .discardedStale }
+        if isBusy { return .discardedBusy }
+        return .present(item.url)
     }
 }
