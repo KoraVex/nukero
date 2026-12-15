@@ -365,6 +365,14 @@ public enum ShareLinkParser {
             break
         }
 
+        let fragmentParam = getParam("fragment", "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !fragmentParam.isEmpty {
+            let fragMask = try XrayConfigBuilder.parseFragmentQueryParam(fragmentParam)
+            streamSettings["finalmask"] = .object([
+                "tcp": .array([fragMask]),
+            ])
+        }
+
         let info = StreamInfo(
             transport: transport,
             security: security,

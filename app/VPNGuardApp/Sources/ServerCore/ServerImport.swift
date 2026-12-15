@@ -12,6 +12,7 @@ public enum ServerImport {
     public static let formatShadowsocks = "shadowsocks"
     public static let formatSocks = "socks"
     public static let formatHTTP = "http"
+    public static let formatHysteria2 = "hysteria2"
     public static let formatXrayJSON = "xray-json"
     public static let formatAWGConf = "awg-conf"
     public static let formatAmneziaKey = "amnezia-key"
@@ -38,6 +39,7 @@ public enum ServerImport {
         if lowered.hasPrefix("ss://") { return formatShadowsocks }
         if lowered.hasPrefix("socks5://") || lowered.hasPrefix("socks://") { return formatSocks }
         if lowered.hasPrefix("http://") { return formatHTTP }
+        if lowered.hasPrefix("hysteria2://") || lowered.hasPrefix("hy2://") { return formatHysteria2 }
         if lowered.hasPrefix(AmneziaKeyDecoder.prefix) { return formatAmneziaKey }
         if stripped.hasPrefix("{") { return formatXrayJSON }
         if AWGConfig.looksLikeAWGConf(stripped) { return formatAWGConf }
@@ -89,6 +91,8 @@ public enum ServerImport {
             profile = try ShadowsocksURIParser.parse(stripped, prober: prober)
         case formatSocks, formatHTTP:
             profile = try SocksURIParser.parse(stripped, prober: prober)
+        case formatHysteria2:
+            profile = try Hysteria2URIParser.parse(stripped, prober: prober)
         case formatXrayJSON:
             let parsed: JSONValue
             do {

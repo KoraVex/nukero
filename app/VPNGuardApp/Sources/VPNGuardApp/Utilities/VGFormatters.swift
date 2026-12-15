@@ -16,6 +16,7 @@ public enum VGFormatters {
         case "shadowsocks": return "Shadowsocks"
         case "socks", "socks5": return "SOCKS5"
         case "http": return "HTTP"
+        case "hysteria", "hysteria2", "hy2": return "Hysteria 2"
         case "wireguard": return "WireGuard"
         case "amneziawg": return "AmneziaWG"
         case "httpupgrade": return "HTTPUpgrade"

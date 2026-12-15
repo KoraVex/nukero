@@ -301,9 +301,11 @@ public enum LifecycleController {
         }
 
         if !relayIPs.isEmpty {
+            let portRange = RelayEndpointResolver.getActiveRelayPortRange(paths: paths)
             let egressRes = PFEgress.apply(
                 ips: relayIPs,
                 port: String(relayPort),
+                udpPortRange: portRange,
                 file: paths.pfEgressFile,
                 load: false,
                 runner: runner

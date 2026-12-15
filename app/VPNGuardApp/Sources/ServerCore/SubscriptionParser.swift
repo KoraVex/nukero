@@ -53,6 +53,8 @@ public enum SubscriptionParser {
         "ss://",
         "socks://",
         "socks5://",
+        "hysteria2://",
+        "hy2://",
         "vpn://",
     ]
 
@@ -154,7 +156,7 @@ public enum SubscriptionParser {
         guard let parsed = try? JSONValue.parse(string: raw) else {
             throw ServerCoreError.message("Subscription returned invalid JSON")
         }
-        let supportedProtos: Set<String> = ["vless", "vmess", "trojan", "shadowsocks", "socks", "http"]
+        let supportedProtos: Set<String> = ["vless", "vmess", "trojan", "shadowsocks", "socks", "http", "hysteria"]
         var configs: [[String: JSONValue]] = []
 
         if let arr = parsed.arrayValue {
@@ -353,6 +355,9 @@ public enum SubscriptionParser {
                     return "\(u):\(p)"
                 }
             }
+        }
+        if let hyAuth = first["streamSettings"]?["hysteriaSettings"]?["auth"]?.stringValue, !hyAuth.isEmpty {
+            return hyAuth
         }
         return ""
     }

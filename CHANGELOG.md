@@ -3,6 +3,12 @@
 Все значимые изменения в **VPNGuard** для macOS (`arm64`, macOS 14+).
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), нумерация — [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] — 2026-12-15
+
+### Anti-DPI и Hysteria 2 (ADR 0008)
+- **TLS Fragment и UDP Noise через `streamSettings.finalmask`**: поддержка параметра `fragment=packets,length,interval` в ссылках и `finalmask.tcp`/`finalmask.udp` на proxy-outbound без использования устаревшего `freedom`-outbound и без ослабления fail-closed инвариантов.
+- **Hysteria 2 (`hysteria2://`, `hy2://`) нативно в Xray 26.11.9**: поддержка Salamander (`finalmask.udp`) и port hopping (`mport=start-end` → `udphop` `intervalremote`) с валидируемым UDP-диапазоном портов в PF `vpnguard/egress` (ширина ≤ 10 000 портов, IP всегда запиннены).
+
 ## [1.3.0-alpha] — 2026-12-15
 
 ### Маршрутизация 2.0

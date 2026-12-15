@@ -94,7 +94,7 @@ public enum ServerProfileBuilder {
             throw ServerCoreError.message("Multi-outbound routing balancers are not supported; please import a single-server profile")
         }
 
-        let supportedProtos: Set<String> = ["vless", "vmess", "trojan", "shadowsocks", "socks", "http"]
+        let supportedProtos: Set<String> = ["vless", "vmess", "trojan", "shadowsocks", "socks", "http", "hysteria"]
         var proxyOutbounds: [[String: JSONValue]] = []
         for item in outbounds {
             guard let out = item.objectValue else { continue }
@@ -156,6 +156,11 @@ public enum ServerProfileBuilder {
             first["port"] = .int(Int64(port))
             servers[0] = .object(first)
             settings["servers"] = .array(servers)
+            proxyOutbound["settings"] = .object(settings)
+        } else if let rawAddr = settings["address"] {
+            host = stringifiedAddress(rawAddr).trimmingCharacters(in: .whitespacesAndNewlines)
+            port = try parseValidPort(settings["port"] ?? .int(443))
+            settings["port"] = .int(Int64(port))
             proxyOutbound["settings"] = .object(settings)
         }
 

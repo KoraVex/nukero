@@ -304,7 +304,7 @@ struct ServerImportPreview: View {
                     detail: L("Нужен полный клиентский .conf: [Interface] и [Peer] с адресом сервера.")
                 )
             }
-        case .trojan, .vmess, .shadowsocks:
+        case .trojan, .vmess, .shadowsocks, .hysteria2:
             noteCard(
                 icon: "link",
                 tint: VGTokens.Colors.accentPrimary,

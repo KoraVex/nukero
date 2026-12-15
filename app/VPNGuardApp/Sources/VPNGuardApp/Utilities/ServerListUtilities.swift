@@ -108,7 +108,7 @@ public enum ClipboardImportClassifier {
         let lowered = trimmed.lowercased()
         let directServerPrefixes = [
             "vless://", "trojan://", "vmess://", "ss://",
-            "socks://", "socks5://", "vpn://",
+            "socks://", "socks5://", "hysteria2://", "hy2://", "vpn://",
         ]
         if directServerPrefixes.contains(where: { lowered.hasPrefix($0) }) {
             return .server(trimmed)
