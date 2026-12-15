@@ -3,6 +3,8 @@ import SwiftUI
 public struct DashboardView: View {
     @Bindable var vm: VPNGuardViewModel
     private let releaseUpdater = GitHubReleaseUpdater.shared
+    /// Observed so turning warnings off in the menu bar hides the banner at once.
+    @AppStorage(SubscriptionAlertNotifier.enabledKey) private var warnAboutSubscriptionExpiry: Bool = true
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -44,7 +46,7 @@ public struct DashboardView: View {
                         }
                     }
 
-                    if let alert = vm.activeSubscriptionAlert {
+                    if warnAboutSubscriptionExpiry, let alert = vm.activeSubscriptionAlert {
                         VGErrorBanner(
                             message: L("Подписка «%@»: %@", alert.subscription.name, SubscriptionAlertText.message(for: alert.state).joined(separator: " · ")),
                             retryTitle: L("К подпискам"),
