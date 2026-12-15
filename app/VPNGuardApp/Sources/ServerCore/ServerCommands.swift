@@ -78,6 +78,7 @@ public enum ServerCommands {
             entry["relayServerName"] = relayNameVal
             entry["subscriptionId"] = subIdVal
             entry["vlessEncryption"] = .bool(ServerImport.hasVlessEncryption(s))
+            entry["orphaned"] = .bool(s["orphaned"]?.boolValue ?? false)
             result.append(.object(entry))
         }
         return result
@@ -1043,6 +1044,76 @@ public enum ServerCommands {
             "relayPort": .int(Int64(relayPort)),
             "message": .string(actResult.message),
         ]))
+    }
+
+    // MARK: - Export (root-only, intentionally NOT in sudoers)
+
+    /// Implements `vpnguard server export --stdin` (`{"id": "..."}`).
+    /// Returns `{status, id, name, format, payload}` where format is `uri`, `awg-conf`, or `xray-json`.
+    public static func exportServer(
+        rawInput: String,
+        paths: VPNGuardPaths = .system
+    ) -> CommandOutput {
+        guard let req = try? JSONValue.parse(string: rawInput),
+              let targetId = req["id"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !targetId.isEmpty else {
+            return .error("Expected JSON object with 'id' field")
+        }
+        let store = ServerStore.load(paths: paths, persistIfMigrated: false)
+        guard let server = RelayEndpointResolver.findServerById(store: store, serverId: targetId) else {
+            return .error("Server '\(targetId)' not found")
+        }
+        let name = server["name"]?.stringValue ?? "VPNGuard"
+
+        if let rawUri = server["rawUri"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !rawUri.isEmpty {
+            return .ok(.object([
+                "status": .string("ok"),
+                "id": .string(targetId),
+                "name": .string(name),
+                "format": .string("uri"),
+                "payload": .string(rawUri),
+            ]))
+        }
+
+        if let awgCfg = server["awgConfig"]?.objectValue {
+            do {
+                let conf = try AWGConfig.renderConf(awgCfg)
+                return .ok(.object([
+                    "status": .string("ok"),
+                    "id": .string(targetId),
+                    "name": .string(name),
+                    "format": .string("awg-conf"),
+                    "payload": .string(conf),
+                ]))
+            } catch {
+                return .error("\(error)")
+            }
+        }
+
+        if let xrayCfg = server["xrayConfig"]?.objectValue,
+           let outbounds = xrayCfg["outbounds"]?.arrayValue {
+            let skipProtos: Set<String> = ["freedom", "direct", "blackhole"]
+            if let proxyOut = outbounds.compactMap(\.objectValue).first(where: {
+                !skipProtos.contains(($0["protocol"]?.stringValue ?? "").lowercased())
+            }) {
+                let exportObj: JSONValue = .object([
+                    "remarks": .string(name),
+                    "outbounds": .array([.object(proxyOut)]),
+                ])
+                if let data = try? exportObj.encodeData(pretty: true, sortedKeys: true) {
+                    return .ok(.object([
+                        "status": .string("ok"),
+                        "id": .string(targetId),
+                        "name": .string(name),
+                        "format": .string("xray-json"),
+                        "payload": .string(String(decoding: data, as: UTF8.self)),
+                    ]))
+                }
+            }
+        }
+
+        return .error("Server '\(name)' has no exportable configuration")
     }
 
     // MARK: - Root-only internal helpers for install.sh

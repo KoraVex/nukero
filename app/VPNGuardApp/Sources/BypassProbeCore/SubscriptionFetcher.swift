@@ -171,6 +171,15 @@ public enum SubscriptionFetcher {
         return Data((lines.joined(separator: "\n") + "\n").utf8)
     }
 
+    public static func normalizedOrigin(of url: URL) -> String {
+        let scheme = (url.scheme ?? "https").lowercased()
+        let host = (url.host ?? "").lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        if let port = url.port, !((scheme == "https" && port == 443) || (scheme == "http" && port == 80)) {
+            return "\(scheme)://\(host):\(port)"
+        }
+        return "\(scheme)://\(host)"
+    }
+
     public static func fetch(
         urlString: String,
         userAgent: String = "VPNGuard/\(VPNGuardVersion.current)",
@@ -183,6 +192,7 @@ public enum SubscriptionFetcher {
     ) -> Result<SubscriptionFetchResult, Error> {
         let resolve = resolver ?? Self.resolveAllIPs
         var currentURLString = urlString
+        var currentHeaders = extraHeaders
         let start = Date()
 
         for hop in 0...maxRedirects {
@@ -244,7 +254,7 @@ public enum SubscriptionFetcher {
             let curlConfig = buildCurlConfig(
                 url: url.absoluteString,
                 userAgent: userAgent,
-                headers: extraHeaders
+                headers: currentHeaders
             )
 
             let out = runner.run("/usr/bin/curl", args, stdin: curlConfig, timeout: remaining + 2.0)
@@ -284,6 +294,9 @@ public enum SubscriptionFetcher {
                         code: parsed.statusCode,
                         userInfo: [NSLocalizedDescriptionKey: "Too many or invalid redirects from \(host) (HTTP \(parsed.statusCode))"]
                     ))
+                }
+                if normalizedOrigin(of: nextURL) != normalizedOrigin(of: url) {
+                    currentHeaders = currentHeaders.filter { $0.0.lowercased() != "x-hwid" }
                 }
                 currentURLString = nextURL.absoluteString
                 continue

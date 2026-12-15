@@ -3,6 +3,17 @@
 Все значимые изменения в **VPNGuard** для macOS (`arm64`, macOS 14+).
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), нумерация — [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] — 2026-12-15
+
+### Подписки 2.0 и Deep Links
+- **Deep links (`vpnguard://import/…`, `vpnguard://add/…`)**: поддержка холодного и тёплого запуска с явным окном подтверждения, ограничением 16 КБ, удалением bidi-символов и отображением хоста в Punycode; команды управления (`on`/`off`/`activate`) строго запрещены.
+- **Метаданные и Xray JSON-подписки**: разбор `announce` (включая `base64:`), `profile-web-page-url`, `support-url` (только `https://`), а также подписок в формате Xray JSON (массив конфигов или `{"outbounds": […]}` до 200 узлов).
+- **Opt-in HWID от origin подписки**: `/var/db/vpnguard/device_id` (`0600`) доступен только root-CLI; `X-HWID` вычисляется от нормализованного origin URL и снимается при cross-origin редиректе.
+- **Фоновое обновление в `vpnguard-netwatch`**: планировщик `SubscriptionRefreshMonitor` (опрос раз в 30 мин, backoff 1 ч при ошибке) без разрыва активной сессии (`needsReconnect` и `orphaned`).
+
+### Экспорт и QR
+- **Экспорт конфигураций (`uri`, `.conf`, `xray-json`) и QR-коды**: защищённый экспорт через пароль администратора (без добавления в `sudoers`), копирование с `.currentHostOnly` + `ConcealedType`/`TransientType` и автоочисткой через 60 с, адаптивный QR (`M` ≤ 1200 Б, `L` ≤ 2200 Б).
+
 ## [1.1.0] — 2026-12-15
 
 ### Протоколы и безопасность

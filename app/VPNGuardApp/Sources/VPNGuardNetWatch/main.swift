@@ -39,6 +39,9 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost {
     private var failoverTimer: DispatchSourceTimer?
     private lazy var pauseWatcher = NetWatchPauseWatcher(host: self)
     private var pauseTimer: DispatchSourceTimer?
+    private var subscriptionMonitor = SubscriptionRefreshMonitor()
+    private var subscriptionTimer: DispatchSourceTimer?
+    private var lastWakeAt: Date? = nil
     private var runDirWatchFD: Int32 = -1
     private var runDirWatcher: DispatchSourceFileSystemObject?
     private var probeURLIndex = 0
@@ -58,6 +61,7 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost {
             guard let self else { return }
             self.scheduleFailoverTick(after: self.firstFailoverTickDelay)
             self.ensurePauseTimerIfActiveOnQueue()
+            self.startSubscriptionRefreshTimerOnQueue()
         }
         log("vpnguard-netwatch started (SCDynamicStore + IORegisterForSystemPower + direct core + failover + pause watcher)")
         CFRunLoopRun()
@@ -163,6 +167,7 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost {
         case kIOMsgSystemHasPoweredOn:
             syncQueue.async { [weak self] in
                 guard let self else { return }
+                self.lastWakeAt = Date()
                 if self.hasPauseState {
                     self.tickPauseWatcherOnQueue(wokeFromPowerEvent: true)
                 }
@@ -444,6 +449,68 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost {
             try FailoverSettings.publishState(data, statePath: failoverStatePath)
         } catch {
             log("Failover: cannot publish state file (\(error))")
+        }
+    }
+
+    // MARK: - Background Subscription Refresh (ADR 0005 v2)
+
+    private func startSubscriptionRefreshTimerOnQueue() {
+        subscriptionTimer?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: syncQueue)
+        timer.schedule(
+            deadline: .now() + 120,
+            repeating: SubscriptionRefreshMonitor.pollIntervalSec,
+            leeway: .seconds(60)
+        )
+        timer.setEventHandler { [weak self] in
+            self?.runSubscriptionRefreshTickOnQueue()
+        }
+        timer.resume()
+        subscriptionTimer = timer
+    }
+
+    private func runSubscriptionRefreshTickOnQueue() {
+        let now = Date().timeIntervalSince1970
+        let inWakeGrace = lastWakeAt.map { Date().timeIntervalSince($0) < 30.0 } ?? false
+        let desiredOn = isDesiredStateOn
+        let captive = isCaptivePauseActive
+        let hasNetwork = dynamicStore.flatMap {
+            SCDynamicStoreCopyValue($0, "State:/Network/Global/IPv4" as CFString)
+        } != nil
+
+        let store = ServerStore.load(persistIfMigrated: false)
+        let subs = (store["subscriptions"]?.arrayValue ?? []).compactMap(\.objectValue)
+        let candidates = subs.compactMap { sub -> SubscriptionRefreshCandidate? in
+            guard let id = sub["id"]?.stringValue, !id.isEmpty else { return nil }
+            return SubscriptionRefreshCandidate(
+                id: id,
+                updatedAt: Int64(sub["updatedAt"]?.intValue ?? 0),
+                updateIntervalHours: sub["updateIntervalHours"]?.intValue ?? SubscriptionParser.defaultUpdateIntervalHours
+            )
+        }
+        let dueIds = subscriptionMonitor.dueSubscriptionIds(
+            candidates: candidates,
+            now: now,
+            captivePauseActive: captive,
+            inWakeGrace: inWakeGrace,
+            desiredOn: desiredOn,
+            hasNetwork: hasNetwork
+        )
+        guard !dueIds.isEmpty else { return }
+
+        for subId in dueIds {
+            let input = #"{"id":"\#(subId)"}"#
+            let out = SubscriptionCommands.refreshSubscription(rawInput: input, background: true)
+            subscriptionMonitor.recordResult(id: subId, succeeded: !out.isError, now: Date().timeIntervalSince1970)
+            if out.isError {
+                let msg = out.payload["message"]?.stringValue ?? "error"
+                log("Subscription background refresh failed for \(subId): \(sanitized(msg))")
+            } else {
+                let added = out.payload["addedCount"]?.intValue ?? 0
+                let updated = out.payload["updatedCount"]?.intValue ?? 0
+                let needsReconnect = out.payload["needsReconnect"]?.boolValue ?? false
+                log("Subscription background refresh ok for \(subId): +\(added)/~\(updated) needsReconnect=\(needsReconnect)")
+            }
         }
     }
 

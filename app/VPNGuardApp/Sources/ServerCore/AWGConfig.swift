@@ -533,6 +533,68 @@ public enum AWGConfig {
         ]
     }
 
+    /// Renders a clean WireGuard/AmneziaWG `.conf` from stored `awgConfig` without any PostUp/PreUp hooks.
+    public static func renderConf(_ awgConfig: [String: JSONValue]) throws -> String {
+        guard let iface = awgConfig["interface"]?.objectValue,
+              let peer = awgConfig["peer"]?.objectValue,
+              let privateKey = iface["privateKey"]?.stringValue, !privateKey.isEmpty,
+              let publicKey = peer["publicKey"]?.stringValue, !publicKey.isEmpty,
+              let endpoint = peer["endpoint"]?.stringValue, !endpoint.isEmpty else {
+            throw ServerCoreError.message("awgConfig is incomplete and cannot be exported")
+        }
+
+        var lines: [String] = ["[Interface]"]
+        lines.append("PrivateKey = \(privateKey)")
+        let addresses = (iface["addresses"]?.arrayValue ?? []).compactMap(\.stringValue)
+        if !addresses.isEmpty {
+            lines.append("Address = \(addresses.joined(separator: ", "))")
+        }
+        let dns = (iface["dns"]?.arrayValue ?? []).compactMap(\.stringValue)
+        if !dns.isEmpty {
+            lines.append("DNS = \(dns.joined(separator: ", "))")
+        }
+        if let mtu = iface["mtu"]?.intValue, mtu > 0 {
+            lines.append("MTU = \(mtu)")
+        }
+        if let obf = awgConfig["obfuscation"]?.objectValue {
+            let obfKeys = [
+                ("jc", "Jc"), ("jmin", "Jmin"), ("jmax", "Jmax"),
+                ("s1", "S1"), ("s2", "S2"), ("s3", "S3"), ("s4", "S4"),
+                ("h1", "H1"), ("h2", "H2"), ("h3", "H3"), ("h4", "H4"),
+                ("i1", "I1"), ("i2", "I2"), ("i3", "I3"), ("i4", "I4"), ("i5", "I5"),
+            ]
+            for (jsonKey, iniKey) in obfKeys {
+                guard let val = obf[jsonKey] else { continue }
+                switch val {
+                case .int(let i):
+                    lines.append("\(iniKey) = \(i)")
+                case .string(let s) where !s.isEmpty:
+                    lines.append("\(iniKey) = \(s)")
+                default:
+                    break
+                }
+            }
+        }
+
+        lines.append("")
+        lines.append("[Peer]")
+        lines.append("PublicKey = \(publicKey)")
+        if let psk = peer["presharedKey"]?.stringValue, !psk.isEmpty {
+            lines.append("PresharedKey = \(psk)")
+        }
+        let allowed = (peer["allowedIPs"]?.arrayValue ?? []).compactMap(\.stringValue)
+        if !allowed.isEmpty {
+            lines.append("AllowedIPs = \(allowed.joined(separator: ", "))")
+        } else {
+            lines.append("AllowedIPs = 0.0.0.0/0")
+        }
+        lines.append("Endpoint = \(endpoint)")
+        if let ka = peer["persistentKeepalive"]?.stringValue, !ka.isEmpty, ka != "0" {
+            lines.append("PersistentKeepalive = \(ka)")
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
     public static func endpoint(of awgConfig: [String: JSONValue]) throws -> (host: String, port: Int) {
         guard let peer = awgConfig["peer"]?.objectValue else {
             throw ServerCoreError.message("awgConfig has no peer section")

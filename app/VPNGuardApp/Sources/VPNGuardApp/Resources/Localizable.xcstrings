@@ -11248,6 +11248,390 @@
           }
         }
       }
+    },
+    "Экспорт отменён": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export cancelled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消导出"
+          }
+        }
+      }
+    },
+    "Не удалось экспортировать сервер": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to export server"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出服务器失败"
+          }
+        }
+      }
+    },
+    "Некорректный ответ экспорта": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid export response"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无效的导出响应"
+          }
+        }
+      }
+    },
+    "Ссылка (URI)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link (URI)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接 (URI)"
+          }
+        }
+      }
+    },
+    "Экспорт сервера: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Server: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出服务器：%@"
+          }
+        }
+      }
+    },
+    "Конфигурация слишком велика для QR-кода (%@ байт). Скопируйте её в буфер обмена или сохраните в файл.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuration is too large for a QR code (%@ bytes). Copy it to the clipboard or save it to a file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置过大，无法生成二维码（%@ 字节）。请复制到剪贴板或保存到文件。"
+          }
+        }
+      }
+    },
+    "Конфигурация содержит секретные ключи. При копировании буфер обмена очистится автоматически через 60 секунд и не синхронизируется через Universal Clipboard.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuration contains secret keys. Copied text is automatically cleared after 60 seconds and excluded from Universal Clipboard."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置包含私密密钥。复制后 60 秒将自动清除剪贴板，且不会通过通用剪贴板同步。"
+          }
+        }
+      }
+    },
+    "Скопировано (очистка через 60 с)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied (clears in 60s)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制（60 秒后清除）"
+          }
+        }
+      }
+    },
+    "Сохранено в файл": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved to file"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存到文件"
+          }
+        }
+      }
+    },
+    "Сохранить в файл…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save to file…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存到文件…"
+          }
+        }
+      }
+    },
+    "Импорт по ссылке": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from Link"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从链接导入"
+          }
+        }
+      }
+    },
+    "Добавить подписку с хоста «%@»?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add subscription from host \"%@\"?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加来自主机“%@”的订阅？"
+          }
+        }
+      }
+    },
+    "Передавать HWID устройства (для панелей с лимитом устройств)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send device HWID (for panels with device limits)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送设备 HWID（适用于限制设备数量的面板）"
+          }
+        }
+      }
+    },
+    "Добавить профиль (%@) с хоста «%@»?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add %@ profile from host \"%@\"?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加来自主机“%@”的 %@ 配置？"
+          }
+        }
+      }
+    },
+    "Параметры активного сервера обновились в подписке": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active server settings updated in subscription"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅中的活动服务器配置已更新"
+          }
+        }
+      }
+    },
+    "Текущая сессия не прервана. Переподключитесь, чтобы применить новые параметры.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your live session was not interrupted. Reconnect to apply the new settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前会话未中断。请重新连接以应用新配置。"
+          }
+        }
+      }
+    },
+    "Переподключить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新连接"
+          }
+        }
+      }
+    },
+    "Конфиг обновлён": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Config updated"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置已更新"
+          }
+        }
+      }
+    },
+    "Личный кабинет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账户页面"
+          }
+        }
+      }
+    },
+    "Поддержка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Support"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技术支持"
+          }
+        }
+      }
+    },
+    "Нет в подписке": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orphaned"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已不在订阅中"
+          }
+        }
+      }
+    },
+    "Сервер пропал из подписки при фоновом обновлении, но оставлен активным, чтобы не разрывать сессию.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This server was removed from the subscription during background refresh but kept active to avoid dropping your session."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此服务器在后台刷新时已从订阅中移除，但仍保持活动状态以免中断连接。"
+          }
+        }
+      }
+    },
+    "Экспортировать / QR…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export / QR…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出 / 二维码…"
+          }
+        }
+      }
+    },
+    "Копировать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

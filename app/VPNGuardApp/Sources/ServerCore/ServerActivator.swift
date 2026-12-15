@@ -183,6 +183,7 @@ public enum ServerActivator {
                 try AtomicFile.write(updatedSBData, to: paths.singboxConfPath, mode: 0o600)
                 store["activeId"] = .string(serverId)
                 try ServerStore.save(store, paths: paths, storePath: storePath)
+                try? FileManager.default.removeItem(atPath: paths.needsReconnectPath)
                 return ActivationResult(ok: true, message: "Server '\(serverName)' activated (VPN is currently off)")
             } catch {
                 return ActivationResult(ok: false, message: "Failed saving offline server configuration: \(error)")
@@ -320,6 +321,7 @@ public enum ServerActivator {
                 backupPath: paths.dnsBackupPath
             )
             dns.flushCache()
+            try? FileManager.default.removeItem(atPath: paths.needsReconnectPath)
             return ActivationResult(ok: true, message: "Server '\(serverName)' successfully activated")
         } catch {
             rollback()

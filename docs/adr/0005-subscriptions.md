@@ -39,8 +39,12 @@ URL подписки — секретный токен доступа, а его
    - Точные команды без wildcards: `server sub-list --json`, `server sub-import --stdin`, `server sub-refresh --stdin`, `server sub-delete --stdin`.
    - Сетевая загрузка в `sub-import` и `sub-refresh` выполняется **вне** `StateLock`, чтобы 15-секундный таймаут не блокировал `on`/`off`; `StateLock` берётся только на чтение/запись `servers.json` и активацию.
 
-5. **Владелец автообновления (`updateIntervalHours`):**
-   - В `v1.0.0`: ручная кнопка «Обновить» + автоматическое обновление устаревших подписок при запуске приложения (если `now - updatedAt >= updateIntervalHours * 3600`). Фоновое обновление в `vpnguard-netwatch` (по образцу ADR 0001) переносится на следующий шаг после обкатки ручного пути.
+5. **Владелец автообновления (`updateIntervalHours`) и Подписки 2.0 (`v1.2.0`):**
+   - Фоновое обновление перенесено в `vpnguard-netwatch` (`NetWatchCore/SubscriptionRefreshMonitor.swift`, опрос каждые 30 мин, backoff 1 ч при ошибке, пропуск при captive-паузе, в окне после пробуждения и при `desired_state == off` без сети).
+   - Фоновое обновление никогда не рвёт живую сессию: при изменении активного сервера выставляется `needsReconnect: true` (`/var/run/vpnguard/needs_reconnect`), а при исчезновении активного сервера он помечается `orphaned: true` и остаётся активным. Ручное «Обновить» сохраняет немедленную реактивацию.
+   - Метаданные: `announce` (включая `base64:`, ≤ 500 символов, без control/bidi), `profile-web-page-url` и `support-url` (строго `https://`).
+   - Opt-in HWID (`sendHwid`, по умолчанию `false`): ключ `/var/db/vpnguard/device_id` (`0600 root:wheel`, 32 байта) читается только root-CLI; `X-HWID = UUID(HMAC-SHA256(device_id, "vpnguard-hwid-v1|" + origin))` передаётся воркеру `nobody` через `curl --config -` и снимается при cross-origin редиректе.
+   - Поддержка подписок в формате Xray JSON (массив конфигов или `{"outbounds": [...]}` до 200 серверов); sing-box JSON и Clash YAML по-прежнему отклоняются с понятной ошибкой.
 
 ## Последствия
 

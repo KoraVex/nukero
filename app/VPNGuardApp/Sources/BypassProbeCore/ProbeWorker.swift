@@ -596,7 +596,21 @@ public enum ProbeWorker {
             let url = (obj["url"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let userAgent = obj["userAgent"]?.stringValue ?? "VPNGuard/\(VPNGuardVersion.current)"
             let timeout = obj["timeout"]?.doubleValue ?? SubscriptionFetcher.defaultTimeoutSec
-            switch SubscriptionFetcher.fetch(urlString: url, userAgent: userAgent, timeout: timeout, runner: runner) {
+            var extraHeaders: [(String, String)] = []
+            if let hObj = obj["headers"]?.objectValue {
+                for (k, v) in hObj.sorted(by: { $0.key < $1.key }) {
+                    if let s = v.stringValue {
+                        extraHeaders.append((k, s))
+                    }
+                }
+            }
+            switch SubscriptionFetcher.fetch(
+                urlString: url,
+                userAgent: userAgent,
+                extraHeaders: extraHeaders,
+                timeout: timeout,
+                runner: runner
+            ) {
             case .success(let res):
                 var headerObj: [String: JSONValue] = [:]
                 for (k, v) in res.headers {

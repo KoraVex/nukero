@@ -26,6 +26,10 @@ public enum SecretRedactor {
         pattern: #"(Bearer\s+)[A-Za-z0-9._\-]+"#,
         options: [.caseInsensitive]
     )
+    private static let hwidHeaderRegex = try? NSRegularExpression(
+        pattern: #"(x-hwid\s*[:=]\s*)[A-Za-z0-9._\-]+"#,
+        options: [.caseInsensitive]
+    )
     private static let queryParamRegex = try? NSRegularExpression(
         pattern: #"([?&](?:pbk|publicKey|sid|shortId|password|psk|secret|token|auth|sub)=)[^&\s#]+"#,
         options: [.caseInsensitive]
@@ -77,6 +81,7 @@ public enum SecretRedactor {
         out = replace(out, regex: iniKeyRegex, template: "$1[REDACTED]")
         out = replace(out, regex: uapiKeyRegex, template: "$1[REDACTED]")
         out = replace(out, regex: bearerRegex, template: "$1[REDACTED_SECRET]")
+        out = replace(out, regex: hwidHeaderRegex, template: "$1[REDACTED_HWID]")
         out = replace(out, regex: subscriptionURLRegex, template: "$1[REDACTED_SUB]")
         out = replace(out, regex: queryParamRegex, template: "$1[REDACTED]")
         out = replace(out, regex: queryEncryptionRegex, template: "$1[REDACTED]")

@@ -14,6 +14,8 @@ public struct MainContainerView: View {
     @State private var didEvaluateOnboarding: Bool = false
     @State private var languageChoice: AppLanguage = L10n.preference
     @State private var showingLanguageRestart: Bool = false
+    @State private var pendingDeepLink: DeepLinkPayload? = nil
+    @State private var deepLinkSendHwid: Bool = false
 
     public init(vm: VPNGuardViewModel) {
         self.vm = vm
@@ -58,6 +60,7 @@ public struct MainContainerView: View {
             }
             .onAppear {
                 vm.setControlCenterVisible(true)
+                consumePendingDeepLink()
                 GitHubReleaseUpdater.shared.checkBundledBackendSync()
                 // With a local repository the backend prompt depends on the repository's hash.
                 if vm.hasLocalUpdateScript && vm.updateCheckResult == nil {
@@ -83,6 +86,12 @@ public struct MainContainerView: View {
             .onDisappear {
                 vm.setControlCenterVisible(false)
                 TrafficMonitorService.shared.stopMonitoring()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .vpnguardDeepLinkReceived)) { _ in
+                consumePendingDeepLink()
+            }
+            .sheet(item: $pendingDeepLink) { payload in
+                deepLinkConfirmationSheet(payload)
             }
             .sheet(isPresented: $showingUpdateSheet) {
                 AppUpdateSheetView(vm: vm)
@@ -352,5 +361,69 @@ public struct MainContainerView: View {
         }
         .animation(VGTokens.Motion.snappy(reduceMotion: reduceMotion), value: vm.toastMessage)
         .animation(VGTokens.Motion.snappy(reduceMotion: reduceMotion), value: vm.hasUnappliedChanges)
+    }
+
+    private func consumePendingDeepLink() {
+        guard pendingDeepLink == nil, let url = AppDelegate.pendingDeepLinkURL else { return }
+        AppDelegate.pendingDeepLinkURL = nil
+        if let parsed = DeepLinkParser.parse(url) {
+            deepLinkSendHwid = false
+            pendingDeepLink = parsed
+            selectedSection = .server
+        }
+    }
+
+    @ViewBuilder
+    private func deepLinkConfirmationSheet(_ payload: DeepLinkPayload) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Image(systemName: "link.badge.plus")
+                    .font(VGTokens.Typography.iconMedium)
+                    .foregroundStyle(VGTokens.Colors.accentPrimary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("Импорт по ссылке"))
+                        .font(VGTokens.Typography.sheetTitle)
+                    Text(payload.displayHost)
+                        .font(VGTokens.Typography.monoCaption)
+                        .foregroundStyle(VGTokens.Colors.textSecondary)
+                }
+            }
+
+            switch payload {
+            case .subscription(let url, let host):
+                Text(L("Добавить подписку с хоста «%@»?", host))
+                    .font(VGTokens.Typography.body)
+                Toggle(L("Передавать HWID устройства (для панелей с лимитом устройств)"), isOn: $deepLinkSendHwid)
+                    .toggleStyle(.checkbox)
+                    .font(VGTokens.Typography.caption)
+                HStack {
+                    SakugaButton(L("Отмена"), variant: .secondary, impact: .light, compact: true) {
+                        pendingDeepLink = nil
+                    }
+                    Spacer()
+                    SakugaButton(L("Добавить подписку"), variant: .primary, impact: .high, compact: true) {
+                        let sendHwid = deepLinkSendHwid
+                        pendingDeepLink = nil
+                        Task { _ = await vm.importSubscription(url: url, sendHwid: sendHwid) }
+                    }
+                }
+            case .server(let text, let format, let host):
+                Text(L("Добавить профиль (%@) с хоста «%@»?", format.title, host))
+                    .font(VGTokens.Typography.body)
+                HStack {
+                    SakugaButton(L("Отмена"), variant: .secondary, impact: .light, compact: true) {
+                        pendingDeepLink = nil
+                    }
+                    Spacer()
+                    SakugaButton(L("Добавить"), variant: .primary, impact: .high, compact: true) {
+                        pendingDeepLink = nil
+                        Task { _ = await vm.importServer(text: text, activateImmediately: false) }
+                    }
+                }
+            }
+        }
+        .padding(VGTokens.Spacing.sheetPadding)
+        .frame(width: 440)
+        .background(SakugaTheme.background)
     }
 }

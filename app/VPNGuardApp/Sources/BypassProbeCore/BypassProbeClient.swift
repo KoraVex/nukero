@@ -20,6 +20,11 @@ public protocol BypassProbing: Sendable {
         url: String,
         timeout: TimeInterval
     ) -> Result<SubscriptionFetchResult, Error>
+    func fetchSubscriptionViaUnprivilegedWorker(
+        url: String,
+        extraHeaders: [(String, String)],
+        timeout: TimeInterval
+    ) -> Result<SubscriptionFetchResult, Error>
 }
 
 extension BypassProbing {
@@ -43,6 +48,17 @@ extension BypassProbing {
         timeout: TimeInterval = SubscriptionFetcher.defaultTimeoutSec
     ) -> Result<SubscriptionFetchResult, Error> {
         SubscriptionFetcher.fetch(urlString: url, timeout: timeout)
+    }
+
+    public func fetchSubscriptionViaUnprivilegedWorker(
+        url: String,
+        extraHeaders: [(String, String)],
+        timeout: TimeInterval = SubscriptionFetcher.defaultTimeoutSec
+    ) -> Result<SubscriptionFetchResult, Error> {
+        if extraHeaders.isEmpty {
+            return fetchSubscriptionViaUnprivilegedWorker(url: url, timeout: timeout)
+        }
+        return fetchSubscriptionViaUnprivilegedWorker(url: url, timeout: timeout)
     }
 }
 
@@ -219,12 +235,28 @@ public struct BypassProbeClient: BypassProbing, Sendable {
         url: String,
         timeout: TimeInterval = SubscriptionFetcher.defaultTimeoutSec
     ) -> Result<SubscriptionFetchResult, Error> {
-        let req: JSONValue = .object([
+        fetchSubscriptionViaUnprivilegedWorker(url: url, extraHeaders: [], timeout: timeout)
+    }
+
+    public func fetchSubscriptionViaUnprivilegedWorker(
+        url: String,
+        extraHeaders: [(String, String)],
+        timeout: TimeInterval = SubscriptionFetcher.defaultTimeoutSec
+    ) -> Result<SubscriptionFetchResult, Error> {
+        var reqObj: [String: JSONValue] = [
             "op": .string("fetchSubscription"),
             "url": .string(url),
             "userAgent": .string("VPNGuard/\(VPNGuardVersion.current)"),
             "timeout": .double(timeout),
-        ])
+        ]
+        if !extraHeaders.isEmpty {
+            var hObj: [String: JSONValue] = [:]
+            for (k, v) in extraHeaders {
+                hObj[k] = .string(v)
+            }
+            reqObj["headers"] = .object(hObj)
+        }
+        let req: JSONValue = .object(reqObj)
         guard let resp = invokeWorker(request: req, timeout: timeout + 4.0, noBypass: true) else {
             let host = URL(string: url)?.host ?? "subscription"
             return .failure(NSError(

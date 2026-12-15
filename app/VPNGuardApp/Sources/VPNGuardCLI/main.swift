@@ -686,6 +686,24 @@ private func runServer(_ args: [String]) throws -> Int32 {
         let out = SubscriptionCommands.deleteSubscription(rawInput: rawInput)
         return try emitServerOutcome(out, pretty: !out.isError)
 
+    case "export":
+        var useStdin = false
+        for arg in rest {
+            if arg == "--stdin" { useStdin = true }
+            else if arg == "--help" || arg == "-h" {
+                print("Usage: vpnguard server export --stdin")
+                return 0
+            } else {
+                throw CLIError.usage("Usage: vpnguard server export --stdin")
+            }
+        }
+        guard useStdin else {
+            throw CLIError.usage("Usage: vpnguard server export --stdin")
+        }
+        let rawInput = try BoundedStdin.read(maxBytes: 4096)
+        let out = ServerCommands.exportServer(rawInput: rawInput)
+        return try emitServerOutcome(out, pretty: !out.isError)
+
     case "sync-pf":
         for arg in rest {
             if arg == "--help" || arg == "-h" {

@@ -227,9 +227,9 @@ public final class ServerFailoverController {
         }
     }
 
-    public func importSubscription(url: String, name: String? = nil) async -> Bool {
+    public func importSubscription(url: String, name: String? = nil, sendHwid: Bool = false) async -> Bool {
         do {
-            let count = try await service.importSubscription(url: url, name: name)
+            let count = try await service.importSubscription(url: url, name: name, sendHwid: sendHwid)
             onToast(L("Подписка добавлена: %@ серверов", "\(count)"), false)
             await loadServers()
             return true
@@ -239,12 +239,12 @@ public final class ServerFailoverController {
         }
     }
 
-    public func refreshSubscription(id: String, silent: Bool = false) async -> Bool {
+    public func refreshSubscription(id: String, sendHwid: Bool? = nil, silent: Bool = false) async -> Bool {
         guard refreshingSubscriptionId == nil else { return false }
         refreshingSubscriptionId = id
         defer { refreshingSubscriptionId = nil }
         do {
-            let stats = try await service.refreshSubscription(id: id)
+            let stats = try await service.refreshSubscription(id: id, sendHwid: sendHwid)
             await loadServers()
             if !silent {
                 onToast(L("Подписка обновлена (+%@ / ~%@ / -%@)", "\(stats.added)", "\(stats.updated)", "\(stats.removed)"), false)
@@ -255,6 +255,15 @@ public final class ServerFailoverController {
                 onToast(L("Ошибка обновления подписки: %@", "\(error.localizedDescription)"), true)
             }
             return false
+        }
+    }
+
+    public func exportServer(id: String) async -> VPNGuardService.ExportedServer? {
+        do {
+            return try await service.exportServer(id: id)
+        } catch {
+            onToast(error.localizedDescription, true)
+            return nil
         }
     }
 

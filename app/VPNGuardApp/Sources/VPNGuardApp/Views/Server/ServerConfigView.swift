@@ -15,6 +15,8 @@ public struct ServerConfigView: View {
     @State private var showingDeleteSubConfirmation: Bool = false
     @State private var serverToReplace: ServerProfile? = nil
     @State private var serverToRename: ServerProfile? = nil
+    @State private var exportedServer: VPNGuardService.ExportedServer? = nil
+    @State private var isExportingServer: Bool = false
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -33,6 +35,28 @@ public struct ServerConfigView: View {
                 VStack(alignment: .leading, spacing: VGTokens.Spacing.sectionGap) {
                     // Auto-Failover Compact Card
                     autoFailoverSection
+
+                    if vm.status.needsReconnect == true, let active = vm.activeServer {
+                        VGCard(padding: 12, accentBorder: VGTokens.Colors.statusWarning.opacity(0.6)) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
+                                    .font(VGTokens.Typography.iconMedium)
+                                    .foregroundStyle(VGTokens.Colors.statusWarning)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(L("Параметры активного сервера обновились в подписке"))
+                                        .font(VGTokens.Typography.cardTitle)
+                                    Text(L("Текущая сессия не прервана. Переподключитесь, чтобы применить новые параметры."))
+                                        .font(VGTokens.Typography.caption)
+                                        .foregroundStyle(VGTokens.Colors.textSecondary)
+                                }
+                                Spacer()
+                                SakugaButton(L("Переподключить"), systemImage: "bolt.fill", variant: .primary, impact: .medium, compact: true) {
+                                    Task { _ = await vm.activateServer(id: active.id) }
+                                }
+                                .disabled(vm.activatingServerId != nil)
+                            }
+                        }
+                    }
 
                     // Unified Server Profiles List
                     if vm.isLoadingServers && vm.servers.isEmpty {
@@ -151,6 +175,9 @@ public struct ServerConfigView: View {
         }
         .sheet(item: $serverToRename) { server in
             RenameServerSheet(vm: vm, server: server)
+        }
+        .sheet(item: $exportedServer) { exported in
+            ServerExportSheet(exported: exported)
         }
         .confirmationDialog(
             L("Удалить профиль сервера?"),
@@ -336,6 +363,35 @@ public struct ServerConfigView: View {
                     if let ui = sub.userInfo {
                         subscriptionUsageBar(ui)
                     }
+
+                    if let announce = sub.announce, !announce.isEmpty {
+                        Text(announce)
+                            .font(VGTokens.Typography.caption)
+                            .foregroundStyle(VGTokens.Colors.textSecondary)
+                            .padding(.top, 2)
+                    }
+
+                    if sub.webPageUrl != nil || sub.supportUrl != nil || sub.sendHwid {
+                        HStack(spacing: 10) {
+                            if sub.sendHwid {
+                                VGStatusBadge("HWID", tone: .neutral)
+                            }
+                            if let web = sub.webPageUrl, let url = safeHTTPSURL(web) {
+                                Button(L("Личный кабинет")) {
+                                    NSWorkspace.shared.open(url)
+                                }
+                                .buttonStyle(.link)
+                                .font(VGTokens.Typography.caption)
+                            }
+                            if let support = sub.supportUrl, let url = safeHTTPSURL(support) {
+                                Button(L("Поддержка")) {
+                                    NSWorkspace.shared.open(url)
+                                }
+                                .buttonStyle(.link)
+                                .font(VGTokens.Typography.caption)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -511,6 +567,11 @@ public struct ServerConfigView: View {
 
                     Spacer(minLength: VGTokens.Spacing.gridGap)
 
+                    if server.orphaned {
+                        VGStatusBadge(L("Нет в подписке"), tone: .warning)
+                            .help(L("Сервер пропал из подписки при фоновом обновлении, но оставлен активным, чтобы не разрывать сессию."))
+                    }
+
                     if server.isUnencryptedProxy {
                         VGStatusBadge(L("Без шифрования"), tone: .warning)
                             .help(
@@ -594,6 +655,21 @@ public struct ServerConfigView: View {
                 Label(L("Заменить конфигурацию…"), systemImage: "arrow.triangle.2.circlepath.doc.on.clipboard")
             }
             .disabled(vm.isUpdatingServer || vm.activatingServerId != nil)
+
+            Button {
+                guard !isExportingServer else { return }
+                isExportingServer = true
+                Task {
+                    let res = await vm.exportServer(id: server.id)
+                    isExportingServer = false
+                    if let res {
+                        exportedServer = res
+                    }
+                }
+            } label: {
+                Label(L("Экспортировать / QR…"), systemImage: "qrcode")
+            }
+            .disabled(isExportingServer)
 
             let candidates = vm.relayCandidates(for: server)
             if !server.isAmneziaWG && (!candidates.isEmpty || server.relayServerId != nil) {
@@ -679,6 +755,17 @@ public struct ServerConfigView: View {
         return parts.joined(separator: " · ")
     }
 
+    private func safeHTTPSURL(_ raw: String) -> URL? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let url = URL(string: trimmed),
+              url.scheme?.lowercased() == "https",
+              let host = url.host, !host.isEmpty else {
+            return nil
+        }
+        return url
+    }
+
     private func serverCountryCode(for server: ServerProfile) -> String? {
         let text = server.name.lowercased()
         if text.contains("индия") || text.contains("india") { return "IN" }
@@ -714,6 +801,7 @@ private struct AddServerSheet: View {
     @State private var mode: ImportMode = .profile
     @State private var profileInput: String
     @State private var profileName: String = ""
+    @State private var sendHwid: Bool = false
     @State private var isImporting: Bool = false
     @State private var serverJsonText: String = ""
     @State private var showingRawJsonConfirmation: Bool = false
@@ -761,6 +849,11 @@ private struct AddServerSheet: View {
                         ServerConfigInputField(text: $profileInput, onFileLoaded: suggestName(fromFile:))
                         ServerImportPreview(text: profileInput)
                         ServerNameField(name: $profileName, placeholder: L("Название (необязательно)"))
+                        if ServerImportFormat.detect(profileInput) == .subscription {
+                            Toggle(L("Передавать HWID устройства (для панелей с лимитом устройств)"), isOn: $sendHwid)
+                                .toggleStyle(.checkbox)
+                                .font(VGTokens.Typography.caption)
+                        }
                     }
                 } else {
                     jsonContent
@@ -876,10 +969,11 @@ private struct AddServerSheet: View {
         let text = profileInput
         let name = trimmedName.isEmpty ? nil : trimmedName
         let isSub = ServerImportFormat.detect(text) == .subscription
+        let hwidFlag = sendHwid
         Task {
             let success: Bool
             if isSub {
-                success = await vm.importSubscription(url: text, name: name)
+                success = await vm.importSubscription(url: text, name: name, sendHwid: hwidFlag)
             } else {
                 success = await vm.importServer(text: text, name: name, activateImmediately: activateImmediately)
             }
