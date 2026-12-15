@@ -707,7 +707,6 @@ public enum AWGConfig {
             "security": .string("awg"),
             "sni": .string(""),
             "flow": .string(""),
-            "allowInsecure": .bool(false),
             "rawUri": .string(""),
         ]
     }

@@ -31,7 +31,7 @@ final class Phase1ServerTests: XCTestCase {
         let profile = try VlessURIParser.parse(uri, prober: MockPhase1Prober())
         XCTAssertTrue(ServerImport.hasVlessEncryption(profile))
 
-        let pub = ServerImport.publicServerView(profile: profile, activeId: "", insecure: false)
+        let pub = ServerImport.publicServerView(profile: profile, activeId: "")
         XCTAssertEqual(pub["vlessEncryption"]?.boolValue, true)
         let pubJSON = String(decoding: try JSONValue.object(pub).encodeData(), as: UTF8.self)
         XCTAssertFalse(pubJSON.contains(syntheticPQKey))

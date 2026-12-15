@@ -186,7 +186,9 @@ public enum XrayConfigBuilder {
     public static func normalizeDaemonConfig(_ config: inout [String: JSONValue]) -> Bool {
         let socksChanged = normalizeSocksInbound(&config)
         let xmuxChanged = normalizeXhttpXmux(&config)
-        return socksChanged || xmuxChanged
+        // Last line of defence: Xray 26 refuses to start with `allowInsecure: true`.
+        let tlsChanged = ((try? TLSVerification.normalize(config: &config, strict: false))?.changed) ?? false
+        return socksChanged || xmuxChanged || tlsChanged
     }
 
     /// Return a copy of `xrayConfig` normalized for the daemon, stripping duplicate `log.error == logXrayPath`.

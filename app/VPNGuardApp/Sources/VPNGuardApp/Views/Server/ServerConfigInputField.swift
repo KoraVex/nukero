@@ -379,17 +379,19 @@ struct ServerImportPreview: View {
                         if !parsed.sni.isEmpty {
                             VGStatusBadge("SNI: \(parsed.sni)", tone: .neutral)
                         }
-                        if parsed.allowInsecure {
-                            VGStatusBadge("allowInsecure", tone: .warning)
+                        if parsed.pinned {
+                            VGStatusBadge(L("Пин TLS"), tone: .neutral)
+                        } else if parsed.insecureRequested {
+                            VGStatusBadge("insecure", tone: .warning)
                         }
                     }
 
-                    if parsed.allowInsecure {
+                    if parsed.insecureRequested && !parsed.pinned {
                         HStack(spacing: 6) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .foregroundStyle(VGTokens.Colors.statusWarning)
                                 .accessibilityHidden(true)
-                            Text(L("Внимание: allowInsecure=1 отключает проверку TLS-сертификата и делает соединение уязвимым к перехвату (MITM)."))
+                            Text(L("Ссылка просит отключить проверку TLS-сертификата (insecure=1). Xray 26 так больше не умеет: сертификат будет проверяться. Если у сервера самоподписанный сертификат, подключиться не получится — нужна ссылка с пином (pcs=…)."))
                                 .font(VGTokens.Typography.caption)
                                 .foregroundStyle(VGTokens.Colors.statusWarning)
                         }

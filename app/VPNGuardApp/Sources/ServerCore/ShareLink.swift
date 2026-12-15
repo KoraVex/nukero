@@ -21,7 +21,15 @@ public enum ShareLinkParser {
         public let transport: String
         public let security: String
         public let sni: String
-        public let allowInsecure: Bool
+        /// The link asked to skip certificate verification (`allowInsecure`/`insecure`); Xray 26
+        /// cannot, so it is recorded and verification stays on (`TLSVerification`).
+        public let insecureRequested: Bool
+        /// The link carries a certificate pin (`pcs`/`pinSHA256`).
+        public let pinned: Bool
+
+        public var tlsOutcome: TLSVerification.Outcome {
+            TLSVerification.Outcome(insecureRequested: insecureRequested, pinned: pinned)
+        }
     }
 
     /// Tolerant percent-decoder matching Python's `urllib.parse.unquote` / `unquote_plus`:
@@ -278,8 +286,8 @@ public enum ShareLinkParser {
             ? []
             : alpnRaw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
 
-        let allowInsecureRaw = getParam("allowInsecure", getParam("insecure", "0")).lowercased()
-        let allowInsecure = (allowInsecureRaw == "1" || allowInsecureRaw == "true" || allowInsecureRaw == "yes")
+        let tlsVerification: (settings: [String: JSONValue], insecureRequested: Bool) =
+            security == "tls" ? try TLSVerification.linkSettings(getParam: getParam) : ([:], false)
 
         let pbk = getParam("pbk", getParam("publicKey", ""))
         let sid = getParam("sid", getParam("shortId", ""))
@@ -318,11 +326,11 @@ public enum ShareLinkParser {
             ])
         } else if security == "tls" {
             var tlsSettings: [String: JSONValue] = [
-                "allowInsecure": .bool(allowInsecure),
                 "serverName": .string(sni),
                 "fingerprint": .string(fp.isEmpty ? "chrome" : fp),
                 "show": .bool(false),
             ]
+            tlsSettings.merge(tlsVerification.settings) { _, pin in pin }
             if !alpn.isEmpty {
                 tlsSettings["alpn"] = .array(alpn.map(JSONValue.string))
             } else if transport == "xhttp" {
@@ -377,7 +385,8 @@ public enum ShareLinkParser {
             transport: transport,
             security: security,
             sni: sni,
-            allowInsecure: (security == "tls" && allowInsecure)
+            insecureRequested: tlsVerification.insecureRequested,
+            pinned: tlsVerification.settings["pinnedPeerCertSha256"] != nil
         )
         return (streamSettings, info)
     }

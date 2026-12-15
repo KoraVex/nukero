@@ -223,7 +223,6 @@ public enum ServerImport {
     public static func publicServerView(
         profile: [String: JSONValue],
         activeId: String,
-        insecure: Bool,
         relayServerName: String? = nil
     ) -> [String: JSONValue] {
         let rawRelay = profile["relayServerId"]?.stringValue
@@ -241,7 +240,8 @@ public enum ServerImport {
             "security": .string(profile["security"]?.stringValue ?? "none"),
             "sni": .string(profile["sni"]?.stringValue ?? ""),
             "flow": .string(profile["flow"]?.stringValue ?? ""),
-            "allowInsecure": .bool(insecure),
+            TLSVerification.pinnedKey: .bool(TLSVerification.flags(of: profile).pinned),
+            TLSVerification.insecureIgnoredKey: .bool(TLSVerification.flags(of: profile).insecureIgnored),
             "isActive": .bool(id == activeId),
             "relayServerId": relayId,
             "relayServerName": relayNameVal,

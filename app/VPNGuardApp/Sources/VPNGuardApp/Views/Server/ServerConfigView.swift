@@ -606,9 +606,12 @@ public struct ServerConfigView: View {
                             .help(L("Включено постквантовое шифрование VLESS (encryption)"))
                     }
 
-                    if server.allowInsecure {
-                        VGStatusBadge("allowInsecure", tone: .warning)
-                            .help(L("Проверка TLS-сертификата сервера отключена (allowInsecure=true) — уязвимо к MITM"))
+                    if server.tlsPinned {
+                        VGStatusBadge(L("Пин TLS"), tone: .neutral)
+                            .help(L("Сертификат сервера закреплён по SHA-256: подключение возможно только к серверу с этим сертификатом"))
+                    } else if server.tlsInsecureIgnored {
+                        VGStatusBadge("insecure", tone: .warning)
+                            .help(L("Ссылка просила отключить проверку TLS-сертификата. Xray 26 так больше не умеет, поэтому сертификат проверяется. Если у сервера самоподписанный сертификат, подключиться не получится — попросите у провайдера ссылку с пином (pcs=…)."))
                     }
 
                     if let ping = vm.serverLatencies[server.id] {
@@ -778,8 +781,10 @@ public struct ServerConfigView: View {
         if let sni = server.sni, !sni.isEmpty {
             parts.append("SNI: \(sni)")
         }
-        if server.allowInsecure {
-            parts.append(L("TLS без проверки (allowInsecure)"))
+        if server.tlsPinned {
+            parts.append(L("Пин TLS"))
+        } else if server.tlsInsecureIgnored {
+            parts.append(L("insecure игнорируется: сертификат проверяется"))
         }
         return parts.joined(separator: " · ")
     }

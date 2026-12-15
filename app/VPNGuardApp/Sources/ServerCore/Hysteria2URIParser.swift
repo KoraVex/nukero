@@ -32,8 +32,7 @@ public enum Hysteria2URIParser {
 
         let sniParam = link.getParam("sni", "")
         let sni = sniParam.isEmpty ? link.host : sniParam
-        let insecureRaw = link.getParam("insecure", "0").lowercased()
-        let allowInsecure = ["1", "true", "yes"].contains(insecureRaw)
+        let tlsVerification = try TLSVerification.linkSettings(getParam: link.getParam)
         let obfs = link.getParam("obfs", "").lowercased()
         let obfsPassword = link.getParam("obfs-password", "")
         let mport = link.getParam("mport", "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -86,9 +85,7 @@ public enum Hysteria2URIParser {
         var tlsSettings: [String: JSONValue] = [
             "serverName": .string(sni),
         ]
-        if allowInsecure {
-            tlsSettings["allowInsecure"] = .bool(true)
-        }
+        tlsSettings.merge(tlsVerification.settings) { _, pin in pin }
 
         var streamSettings: [String: JSONValue] = [
             "network": .string("hysteria"),
@@ -137,10 +134,16 @@ public enum Hysteria2URIParser {
             "security": .string("tls"),
             "sni": .string(sni),
             "flow": .string(""),
-            "allowInsecure": .bool(allowInsecure),
             "rawUri": .string(trimmed),
             "xrayConfig": xrayConfig,
         ]
+        TLSVerification.applyFlags(
+            TLSVerification.Outcome(
+                insecureRequested: tlsVerification.insecureRequested,
+                pinned: tlsVerification.settings["pinnedPeerCertSha256"] != nil
+            ),
+            to: &profile
+        )
         if !portRangeStr.isEmpty {
             profile["portRange"] = .string(portRangeStr)
         }

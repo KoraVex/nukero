@@ -97,7 +97,8 @@ final class ServerCoreTests: XCTestCase {
         XCTAssertEqual(profile["transport"]?.stringValue, "tcp")
         XCTAssertEqual(profile["sni"]?.stringValue, "example.org")
         XCTAssertEqual(profile["flow"]?.stringValue, "xtls-rprx-vision")
-        XCTAssertEqual(profile["allowInsecure"]?.boolValue, false)
+        XCTAssertNil(profile["allowInsecure"], "Xray 26 removed allowInsecure; the profile records TLS flags instead")
+        XCTAssertEqual(profile["tlsInsecureIgnored"]?.boolValue, false)
 
         // Check inbounds are strictly loopback with UDP enabled on SOCKS
         let inbounds = profile["xrayConfig"]?["inbounds"]?.arrayValue ?? []

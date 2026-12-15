@@ -164,8 +164,9 @@ public enum VlessPreviewParser {
         let security = (params["security"] ?? "none").lowercased()
         let sni = params["sni"] ?? params["servername"] ?? host
         let flow = params["flow"] ?? ""
-        let allowInsecureVal = (params["allowinsecure"] ?? "0").lowercased()
-        let allowInsecure = (security == "tls") && ["1", "true", "yes"].contains(allowInsecureVal)
+        let insecureRequested = (security == "tls")
+            && ["allowinsecure", "insecure"].contains { TLSPinning.isTruthy(params[$0] ?? "") }
+        let pinned = (security == "tls") && ["pcs", "pinnedpeercertsha256"].contains { params[$0] != nil }
         let name = remark.isEmpty ? "\(host):\(port)" : remark
 
         if security == "reality" {
@@ -183,7 +184,8 @@ public enum VlessPreviewParser {
             security: security,
             sni: sni,
             flow: flow,
-            allowInsecure: allowInsecure
+            insecureRequested: insecureRequested,
+            pinned: pinned
         ))
     }
 
@@ -247,18 +249,20 @@ public enum VlessPreviewParser {
         let security = (stream["security"] as? String)?.lowercased() ?? "none"
 
         var sni = host
-        var allowInsecure = false
+        var insecureRequested = false
+        var pinned = false
         if security == "reality", let r = stream["realitySettings"] as? [String: Any] {
             sni = (r["serverName"] as? String) ?? host
         } else if security == "tls", let t = stream["tlsSettings"] as? [String: Any] {
             sni = (t["serverName"] as? String) ?? host
             if let boolVal = t["allowInsecure"] as? Bool {
-                allowInsecure = boolVal
+                insecureRequested = boolVal
             } else if let intVal = t["allowInsecure"] as? Int {
-                allowInsecure = (intVal != 0)
-            } else if let strVal = (t["allowInsecure"] as? String)?.lowercased() {
-                allowInsecure = ["1", "true", "yes"].contains(strVal)
+                insecureRequested = (intVal != 0)
+            } else if let strVal = t["allowInsecure"] as? String {
+                insecureRequested = TLSPinning.isTruthy(strVal)
             }
+            pinned = (t["pinnedPeerCertSha256"] as? String)?.isEmpty == false
         }
 
         return .success(VlessParsedPreview(
@@ -270,7 +274,8 @@ public enum VlessPreviewParser {
             security: security,
             sni: sni,
             flow: flow,
-            allowInsecure: allowInsecure
+            insecureRequested: insecureRequested,
+            pinned: pinned
         ))
     }
 }

@@ -52,6 +52,24 @@ public enum ServerStore {
             }
         }
 
+        // Xray 26.11.9 removed `allowInsecure: true`; a stored profile carrying it would make the
+        // daemon refuse to start. Strip it (verification stays on, the request is kept as the
+        // `tlsInsecureIgnored` flag) and canonicalize pins — once, then persisted.
+        if var migratedServers = resolved["servers"]?.arrayValue {
+            var tlsMigrated = false
+            for i in migratedServers.indices {
+                guard var srv = migratedServers[i].objectValue else { continue }
+                if TLSVerification.migrate(profile: &srv) {
+                    migratedServers[i] = .object(srv)
+                    tlsMigrated = true
+                }
+            }
+            if tlsMigrated {
+                resolved["servers"] = .array(migratedServers)
+                changed = true
+            }
+        }
+
         let activeId = resolved["activeId"]?.stringValue ?? ""
         let serversAfter = resolved["servers"]?.arrayValue ?? []
         if activeId.isEmpty, let firstId = serversAfter.first?.objectValue?["id"]?.stringValue, !firstId.isEmpty {
