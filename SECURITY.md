@@ -2,12 +2,9 @@
 
 ## Supported Versions
 
-Security fixes are provided for the latest minor release on `main`:
+Security fixes are provided for the **latest published release** of Nukero (see [GitHub Releases](https://github.com/KoraVex/nukero/releases/latest)) and for `main`. Older releases are not patched — please update via the in-app updater or `install-app.sh`.
 
-| Version | Supported |
-|---|---|
-| `1.0.x` | Yes |
-| `< 1.0` | No — please upgrade via in-app update or [GitHub Releases](https://github.com/KoraVex/nukero/releases/latest) |
+The project was renamed from VPNGuard to Nukero before its first public release under this name; any pre-rename build (`VPNGuard`, `v1.0.0`) is unsupported and does not update in place.
 
 ## Reporting a Vulnerability
 
