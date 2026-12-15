@@ -5,6 +5,10 @@ public struct ServerConfigView: View {
     @Bindable var vm: VPNGuardViewModel
 
     @State private var showingAddSheet: Bool = false
+    @State private var addSheetInitialInput: String = ""
+    @State private var pendingHttpProxyURL: String? = nil
+    @State private var showingHttpProxyWarning: Bool = false
+    @State private var searchQuery: String = ""
     @State private var serverToDelete: ServerProfile? = nil
     @State private var showingDeleteConfirmation: Bool = false
     @State private var subscriptionToDelete: SubscriptionInfo? = nil
@@ -48,15 +52,42 @@ public struct ServerConfigView: View {
                         }
                     } else {
                         VStack(alignment: .leading, spacing: 14) {
-                            if !vm.subscriptions.isEmpty {
+                            serverToolbar
+
+                            let subNames = Dictionary(uniqueKeysWithValues: vm.subscriptions.map { ($0.id, $0.name) })
+                            let matching = ServerListSorting.filter(vm.servers, query: searchQuery, subscriptionNames: subNames)
+
+                            if matching.isEmpty {
+                                VGCard(padding: VGTokens.Spacing.cardPadding) {
+                                    VGEmptyStateView(
+                                        icon: "magnifyingglass",
+                                        title: L("Ничего не найдено"),
+                                        message: L("По запросу «%@» нет подходящих серверов.", searchQuery),
+                                        actionTitle: L("Сбросить поиск")
+                                    ) {
+                                        searchQuery = ""
+                                    }
+                                }
+                            } else if !vm.subscriptions.isEmpty {
                                 ForEach(vm.subscriptions) { sub in
-                                    subscriptionGroupSection(sub)
+                                    let subServers = ServerListSorting.sort(
+                                        matching.filter { $0.subscriptionId == sub.id },
+                                        mode: vm.sortMode,
+                                        latencies: vm.serverLatencies
+                                    )
+                                    if !subServers.isEmpty || searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                        subscriptionGroupSection(sub, servers: subServers)
+                                    }
                                 }
                                 let subIds = Set(vm.subscriptions.map(\.id))
-                                let standalone = vm.servers.filter { srv in
-                                    guard let sid = srv.subscriptionId else { return true }
-                                    return !subIds.contains(sid)
-                                }
+                                let standalone = ServerListSorting.sort(
+                                    matching.filter { srv in
+                                        guard let sid = srv.subscriptionId else { return true }
+                                        return !subIds.contains(sid)
+                                    },
+                                    mode: vm.sortMode,
+                                    latencies: vm.serverLatencies
+                                )
                                 if !standalone.isEmpty {
                                     VStack(alignment: .leading, spacing: 10) {
                                         VGSectionHeader(L("Отдельные серверы (%@)", "\(standalone.count)")) {
@@ -72,14 +103,19 @@ public struct ServerConfigView: View {
                                     }
                                 }
                             } else {
-                                VGSectionHeader(L("Серверы (%@)", "\(vm.servers.count)")) {
-                                    if let active = vm.servers.first(where: { $0.isActive }) {
+                                let sortedAll = ServerListSorting.sort(
+                                    matching,
+                                    mode: vm.sortMode,
+                                    latencies: vm.serverLatencies
+                                )
+                                VGSectionHeader(L("Серверы (%@)", "\(sortedAll.count)")) {
+                                    if let active = sortedAll.first(where: { $0.isActive }) {
                                         VGStatusBadge(L("Активен: %@", "\(active.name)"), tone: .protected, showDot: true)
                                     }
                                 }
 
                                 LazyVStack(spacing: 10) {
-                                    ForEach(vm.servers) { server in
+                                    ForEach(sortedAll) { server in
                                         serverCard(server: server)
                                     }
                                 }
@@ -90,8 +126,25 @@ public struct ServerConfigView: View {
                 .padding(VGTokens.Spacing.pagePadding)
             }
         }
-        .sheet(isPresented: $showingAddSheet) {
-            AddServerSheet(vm: vm)
+        .sheet(isPresented: $showingAddSheet, onDismiss: { addSheetInitialInput = "" }) {
+            AddServerSheet(vm: vm, initialInput: addSheetInitialInput)
+        }
+        .confirmationDialog(
+            L("Добавить HTTP-прокси без шифрования?"),
+            isPresented: $showingHttpProxyWarning,
+            titleVisibility: .visible
+        ) {
+            Button(L("Добавить HTTP-прокси")) {
+                if let url = pendingHttpProxyURL {
+                    pendingHttpProxyURL = nil
+                    Task { _ = await vm.importServer(text: url, activateImmediately: false) }
+                }
+            }
+            Button(L("Отмена"), role: .cancel) {
+                pendingHttpProxyURL = nil
+            }
+        } message: {
+            Text(L("Трафик до HTTP-прокси не шифруется и не поддерживает UDP. Используйте его как exit-узел за VLESS/Trojan (2-hop)."))
         }
         .sheet(item: $serverToReplace) { server in
             ReplaceServerConfigSheet(vm: vm, server: server)
@@ -144,36 +197,130 @@ public struct ServerConfigView: View {
             .disabled(vm.isLoadingServers)
             .help(L("Обновить список серверов и статус"))
 
+            SakugaButton(L("Из буфера"), systemImage: "doc.on.clipboard", variant: .secondary, impact: .medium, iconOnly: iconOnly) {
+                handleClipboardImport()
+            }
+            .help(L("Импортировать сервер или подписку из буфера обмена"))
+
             SakugaButton(L("Добавить сервер"), systemImage: "plus", variant: .primary, impact: .medium, iconOnly: iconOnly) {
+                addSheetInitialInput = ""
                 showingAddSheet = true
             }
             .help(L("Добавить новый профиль сервера или подписку"))
         }
     }
 
+    private func handleClipboardImport() {
+        let raw = NSPasteboard.general.string(forType: .string) ?? ""
+        switch ClipboardImportClassifier.classify(raw) {
+        case .server(let text):
+            Task { _ = await vm.importServer(text: text, activateImmediately: false) }
+        case .subscription(let url):
+            Task { _ = await vm.importSubscription(url: url) }
+        case .httpProxyWithWarning(let url):
+            pendingHttpProxyURL = url
+            showingHttpProxyWarning = true
+        case .ambiguous(let text):
+            addSheetInitialInput = text
+            showingAddSheet = true
+        }
+    }
+
+    private var serverToolbar: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(VGTokens.Typography.caption)
+                    .foregroundStyle(VGTokens.Colors.textSecondary)
+                TextField(L("Поиск серверов…"), text: $searchQuery)
+                    .textFieldStyle(.plain)
+                    .font(VGTokens.Typography.body)
+                if !searchQuery.isEmpty {
+                    Button {
+                        searchQuery = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(VGTokens.Typography.caption)
+                            .foregroundStyle(VGTokens.Colors.textSecondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: VGTokens.Radius.control, style: .continuous)
+                    .fill(VGTokens.Colors.surfaceLevel2)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: VGTokens.Radius.control, style: .continuous)
+                    .strokeBorder(VGTokens.Colors.borderSubtle, lineWidth: 1)
+            )
+
+            Picker(L("Сортировка"), selection: Binding(
+                get: { vm.sortMode },
+                set: { vm.sortMode = $0 }
+            )) {
+                Text(L("Вручную")).tag(ServerSortMode.manual)
+                Text(L("По пингу")).tag(ServerSortMode.latencyAsc)
+                Text(L("По имени")).tag(ServerSortMode.nameAsc)
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(width: 130)
+
+            if vm.isSelectingFastest {
+                SakugaButton(L("Отмена"), systemImage: "xmark", variant: .secondary, impact: .light, compact: true) {
+                    vm.cancelSelectFastest()
+                }
+            } else {
+                SakugaButton(L("Самый быстрый"), systemImage: "bolt.horizontal.fill", variant: .secondary, impact: .medium, compact: true) {
+                    vm.selectFastestServer()
+                }
+                .disabled(vm.servers.count < 2 || vm.activatingServerId != nil)
+                .help(L("Найти сервер с минимальной задержкой и подключиться к нему"))
+            }
+        }
+    }
+
     // MARK: - Subscription Group Section
-    private func subscriptionGroupSection(_ sub: SubscriptionInfo) -> some View {
-        let subServers = vm.servers.filter { $0.subscriptionId == sub.id }
+    private func subscriptionGroupSection(_ sub: SubscriptionInfo, servers subServers: [ServerProfile]) -> some View {
         let isRefreshing = vm.refreshingSubscriptionId == sub.id
+        let isSearching = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let isCollapsed = !isSearching && vm.collapsedSubscriptionIds.contains(sub.id)
+        let hasActive = subServers.contains(where: \.isActive)
         return VStack(alignment: .leading, spacing: 10) {
             VGCard(padding: 12) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
-                        Image(systemName: "antenna.radiowaves.left.and.right")
-                            .font(VGTokens.Typography.iconMedium)
-                            .foregroundStyle(VGTokens.Colors.accentPrimary)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(sub.name)
-                                    .font(VGTokens.Typography.cardTitle)
-                                    .foregroundStyle(VGTokens.Colors.textPrimary)
-                                VGStatusBadge("\(subServers.count)", tone: .neutral)
+                        Button {
+                            vm.toggleSubscriptionCollapsed(sub.id)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+                                    .font(VGTokens.Typography.captionStrong)
+                                    .foregroundStyle(VGTokens.Colors.textSecondary)
+                                    .frame(width: 12)
+                                Image(systemName: "antenna.radiowaves.left.and.right")
+                                    .font(VGTokens.Typography.iconMedium)
+                                    .foregroundStyle(VGTokens.Colors.accentPrimary)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(sub.name)
+                                            .font(VGTokens.Typography.cardTitle)
+                                            .foregroundStyle(VGTokens.Colors.textPrimary)
+                                        VGStatusBadge("\(subServers.count)", tone: hasActive ? .protected : .neutral, showDot: hasActive)
+                                    }
+                                    Text(sub.urlHost)
+                                        .font(VGTokens.Typography.monoCaption)
+                                        .foregroundStyle(VGTokens.Colors.textSecondary)
+                                }
                             }
-                            Text(sub.urlHost)
-                                .font(VGTokens.Typography.monoCaption)
-                                .foregroundStyle(VGTokens.Colors.textSecondary)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+
                         Spacer()
                         SakugaButton(L("Обновить"), systemImage: "arrow.clockwise", variant: .secondary, impact: .light, compact: true, isLoading: isRefreshing) {
                             Task { _ = await vm.refreshSubscription(id: sub.id) }
@@ -192,9 +339,11 @@ public struct ServerConfigView: View {
                 }
             }
 
-            LazyVStack(spacing: 10) {
-                ForEach(subServers) { server in
-                    serverCard(server: server)
+            if !isCollapsed {
+                LazyVStack(spacing: 10) {
+                    ForEach(subServers) { server in
+                        serverCard(server: server)
+                    }
                 }
             }
         }
@@ -361,6 +510,20 @@ public struct ServerConfigView: View {
                     }
 
                     Spacer(minLength: VGTokens.Spacing.gridGap)
+
+                    if server.isUnencryptedProxy {
+                        VGStatusBadge(L("Без шифрования"), tone: .warning)
+                            .help(
+                                server.protocol.lowercased() == "http"
+                                    ? L("Трафик до HTTP-прокси не шифруется и не поддерживает UDP. Безопасно как exit-узел за VLESS/Trojan (2-hop).")
+                                    : L("Трафик до SOCKS5-прокси не шифруется. Безопасно как exit-узел за VLESS/Trojan (2-hop).")
+                            )
+                    }
+
+                    if server.vlessEncryption {
+                        VGStatusBadge("PQ", tone: .accent)
+                            .help(L("Включено постквантовое шифрование VLESS (encryption)"))
+                    }
 
                     if server.allowInsecure {
                         VGStatusBadge("allowInsecure", tone: .warning)
@@ -530,6 +693,13 @@ public struct ServerConfigView: View {
 private struct AddServerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var vm: VPNGuardViewModel
+    let initialInput: String
+
+    init(vm: VPNGuardViewModel, initialInput: String = "") {
+        self.vm = vm
+        self.initialInput = initialInput
+        self._profileInput = State(initialValue: initialInput)
+    }
 
     enum ImportMode: String, CaseIterable, Identifiable {
         case profile = "Профиль"
@@ -542,7 +712,7 @@ private struct AddServerSheet: View {
     }
 
     @State private var mode: ImportMode = .profile
-    @State private var profileInput: String = ""
+    @State private var profileInput: String
     @State private var profileName: String = ""
     @State private var isImporting: Bool = false
     @State private var serverJsonText: String = ""

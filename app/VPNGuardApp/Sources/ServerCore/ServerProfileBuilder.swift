@@ -94,7 +94,7 @@ public enum ServerProfileBuilder {
             throw ServerCoreError.message("Multi-outbound routing balancers are not supported; please import a single-server profile")
         }
 
-        let supportedProtos: Set<String> = ["vless", "vmess", "trojan", "shadowsocks"]
+        let supportedProtos: Set<String> = ["vless", "vmess", "trojan", "shadowsocks", "socks", "http"]
         var proxyOutbounds: [[String: JSONValue]] = []
         for item in outbounds {
             guard let out = item.objectValue else { continue }
@@ -140,6 +140,10 @@ public enum ServerProfileBuilder {
             if let users = first["users"]?.arrayValue,
                let firstUser = users.first?.objectValue {
                 flow = firstUser["flow"]?.stringValue ?? ""
+                if (proxyOutbound["protocol"]?.stringValue ?? "").lowercased() == "vless",
+                   let enc = firstUser["encryption"]?.stringValue {
+                    _ = try VlessURIParser.validateEncryption(enc)
+                }
             }
             vnext[0] = .object(first)
             settings["vnext"] = .array(vnext)
@@ -185,7 +189,10 @@ public enum ServerProfileBuilder {
         let resolvedProber = prober ?? BypassProbeClient()
         let resolvedIPs = resolvedProber.resolveHostIPv4(host)
 
-        let proto = proxyOutbound["protocol"]?.stringValue ?? "vless"
+        let proto = (proxyOutbound["protocol"]?.stringValue ?? "vless").lowercased()
+        if proto == "socks" || proto == "http" {
+            try SocksURIParser.validateProxyHost(host, resolvedIPs: resolvedIPs)
+        }
         return [
             "id": .string(UUID().uuidString.lowercased()),
             "name": .string(remarks),

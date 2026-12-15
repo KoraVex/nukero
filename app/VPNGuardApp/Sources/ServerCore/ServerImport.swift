@@ -10,6 +10,8 @@ public enum ServerImport {
     public static let formatTrojan = "trojan"
     public static let formatVmess = "vmess"
     public static let formatShadowsocks = "shadowsocks"
+    public static let formatSocks = "socks"
+    public static let formatHTTP = "http"
     public static let formatXrayJSON = "xray-json"
     public static let formatAWGConf = "awg-conf"
     public static let formatAmneziaKey = "amnezia-key"
@@ -34,6 +36,8 @@ public enum ServerImport {
         if lowered.hasPrefix("trojan://") { return formatTrojan }
         if lowered.hasPrefix("vmess://") { return formatVmess }
         if lowered.hasPrefix("ss://") { return formatShadowsocks }
+        if lowered.hasPrefix("socks5://") || lowered.hasPrefix("socks://") { return formatSocks }
+        if lowered.hasPrefix("http://") { return formatHTTP }
         if lowered.hasPrefix(AmneziaKeyDecoder.prefix) { return formatAmneziaKey }
         if stripped.hasPrefix("{") { return formatXrayJSON }
         if AWGConfig.looksLikeAWGConf(stripped) { return formatAWGConf }
@@ -83,6 +87,8 @@ public enum ServerImport {
             profile = try VmessURIParser.parse(stripped, prober: prober)
         case formatShadowsocks:
             profile = try ShadowsocksURIParser.parse(stripped, prober: prober)
+        case formatSocks, formatHTTP:
+            profile = try SocksURIParser.parse(stripped, prober: prober)
         case formatXrayJSON:
             let parsed: JSONValue
             do {
@@ -191,6 +197,25 @@ public enum ServerImport {
         return try AWGConfig.buildDaemonConfig(awgConfig: awgCfg, endpointIP: validationPlaceholderIP, paths: paths)
     }
 
+    public static func hasVlessEncryption(_ profile: [String: JSONValue]) -> Bool {
+        guard (profile["protocol"]?.stringValue ?? "").lowercased() == "vless",
+              let outbounds = profile["xrayConfig"]?["outbounds"]?.arrayValue else {
+            return false
+        }
+        for item in outbounds {
+            guard let out = item.objectValue,
+                  (out["protocol"]?.stringValue ?? "").lowercased() == "vless",
+                  let vnext = out["settings"]?["vnext"]?.arrayValue?.first?.objectValue,
+                  let user = vnext["users"]?.arrayValue?.first?.objectValue,
+                  let enc = user["encryption"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !enc.isEmpty, enc != "none" else {
+                continue
+            }
+            return true
+        }
+        return false
+    }
+
     public static func publicServerView(
         profile: [String: JSONValue],
         activeId: String,
@@ -216,6 +241,7 @@ public enum ServerImport {
             "isActive": .bool(id == activeId),
             "relayServerId": relayId,
             "relayServerName": relayNameVal,
+            "vlessEncryption": .bool(hasVlessEncryption(profile)),
         ]
     }
 }

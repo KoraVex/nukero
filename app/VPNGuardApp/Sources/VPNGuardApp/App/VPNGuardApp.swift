@@ -5,7 +5,9 @@ import AppKit
 public struct VPNGuardApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var vm = VPNGuardViewModel()
+    @AppStorage("showMenuBarTrafficSpeed") private var showMenuBarTrafficSpeed: Bool = false
     @Environment(\.openWindow) private var openWindow
+    private let trafficMonitor = TrafficMonitorService.shared
     
     public init() {}
     
@@ -32,7 +34,22 @@ public struct VPNGuardApp: App {
                     }
                 } else {
                     MenuBarShieldLabel(vm: vm)
+                    if showMenuBarTrafficSpeed && vm.isProtectionActive {
+                        Text("↓\(VGFormatters.formatSpeedCompact(trafficMonitor.downloadSpeed)) ↑\(VGFormatters.formatSpeedCompact(trafficMonitor.uploadSpeed))")
+                            .font(VGTokens.Typography.monoCaption)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                    }
                 }
+            }
+            .onAppear {
+                trafficMonitor.setSpeedOnlyMonitoring(showMenuBarTrafficSpeed && vm.isProtectionActive)
+            }
+            .onChange(of: showMenuBarTrafficSpeed) { _, enabled in
+                trafficMonitor.setSpeedOnlyMonitoring(enabled && vm.isProtectionActive)
+            }
+            .onChange(of: vm.isProtectionActive) { _, active in
+                trafficMonitor.setSpeedOnlyMonitoring(showMenuBarTrafficSpeed && active)
             }
             // The menu bar label is always rendered, so it hosts the reopen hook.
             .onReceive(NotificationCenter.default.publisher(for: .vpnguardOpenControlCenter)) { _ in

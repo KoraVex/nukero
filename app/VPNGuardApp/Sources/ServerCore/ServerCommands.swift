@@ -77,6 +77,7 @@ public enum ServerCommands {
             entry["relayServerId"] = relayIdVal
             entry["relayServerName"] = relayNameVal
             entry["subscriptionId"] = subIdVal
+            entry["vlessEncryption"] = .bool(ServerImport.hasVlessEncryption(s))
             result.append(.object(entry))
         }
         return result

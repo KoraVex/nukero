@@ -50,6 +50,21 @@ extension VPNGuardViewModel {
     public var activeServer: ServerProfile? { serverFailoverController.activeServer }
     public var serverLatencies: [String: ServerPingResult] { serverFailoverController.serverLatencies }
     public var isPingingServers: Bool { serverFailoverController.isPingingServers }
+    public var isSelectingFastest: Bool { serverFailoverController.isSelectingFastest }
+    public var sortMode: ServerSortMode {
+        get { serverFailoverController.sortMode }
+        set { serverFailoverController.sortMode = newValue }
+    }
+    public var collapsedSubscriptionIds: Set<String> { serverFailoverController.collapsedSubscriptionIds }
+    public func toggleSubscriptionCollapsed(_ id: String) {
+        serverFailoverController.toggleSubscriptionCollapsed(id)
+    }
+    public func selectFastestServer() {
+        serverFailoverController.selectFastestServer()
+    }
+    public func cancelSelectFastest() {
+        serverFailoverController.cancelSelectFastest()
+    }
     public var tunnelHealthOk: Bool? { serverFailoverController.tunnelHealthOk }
     public var tunnelLatencyMs: Int? { serverFailoverController.tunnelLatencyMs }
     public var lastHealthCheckAt: Date? { serverFailoverController.lastHealthCheckAt }

@@ -3,7 +3,11 @@ import Foundation
 /// Single redaction engine shared across CLI logs, crash output, and `vpnguard-netwatch`.
 public enum SecretRedactor {
     private static let uriRegex = try? NSRegularExpression(
-        pattern: #"\b(vless|trojan|ss|vmess|vpn)://[^\s"'<>]+"#,
+        pattern: #"\b(vless|trojan|ss|vmess|vpn|socks|socks5)://[^\s"'<>]+"#,
+        options: [.caseInsensitive]
+    )
+    private static let httpCredsURIRegex = try? NSRegularExpression(
+        pattern: #"\b(https?://)[^/\s"'<>@]+@[^\s"'<>]+"#,
         options: [.caseInsensitive]
     )
     private static let uuidRegex = try? NSRegularExpression(
@@ -26,12 +30,20 @@ public enum SecretRedactor {
         pattern: #"([?&](?:pbk|publicKey|sid|shortId|password|psk|secret|token|auth|sub)=)[^&\s#]+"#,
         options: [.caseInsensitive]
     )
+    private static let queryEncryptionRegex = try? NSRegularExpression(
+        pattern: #"([?&]encryption=)(?!none(?:&|#|\s|$))[^&\s#]+"#,
+        options: [.caseInsensitive]
+    )
     private static let subscriptionURLRegex = try? NSRegularExpression(
         pattern: #"(https?://[^/\s"'<>]+/(?:(?:api/[^/\s"'<>]+/)*(?:sub|subscribe|subscription|client/subscribe))(?:/|\?)?)[^\s"'<>]+"#,
         options: [.caseInsensitive]
     )
     private static let jsonFieldRegex = try? NSRegularExpression(
-        pattern: #"("(?:publicKey|shortId|secret|id|password|psk|privateKey|presharedKey|headerProtectionKey|i[1-5]|token|auth|subscriptionUrl)"\s*:\s*")[^"]+(")"#,
+        pattern: #"("(?:publicKey|shortId|secret|id|password|pass|psk|privateKey|presharedKey|headerProtectionKey|i[1-5]|token|auth|subscriptionUrl)"\s*:\s*")[^"]+(")"#,
+        options: [.caseInsensitive]
+    )
+    private static let jsonEncryptionRegex = try? NSRegularExpression(
+        pattern: #"("encryption"\s*:\s*")(?!none")[^"]+(")"#,
         options: [.caseInsensitive]
     )
 
@@ -60,13 +72,16 @@ public enum SecretRedactor {
             }
         }
 
+        out = replace(out, regex: httpCredsURIRegex, template: "$1[REDACTED]")
         out = replace(out, regex: uuidRegex, template: "[REDACTED_UUID]")
         out = replace(out, regex: iniKeyRegex, template: "$1[REDACTED]")
         out = replace(out, regex: uapiKeyRegex, template: "$1[REDACTED]")
         out = replace(out, regex: bearerRegex, template: "$1[REDACTED_SECRET]")
         out = replace(out, regex: subscriptionURLRegex, template: "$1[REDACTED_SUB]")
         out = replace(out, regex: queryParamRegex, template: "$1[REDACTED]")
+        out = replace(out, regex: queryEncryptionRegex, template: "$1[REDACTED]")
         out = replace(out, regex: jsonFieldRegex, template: "$1[REDACTED]$2")
+        out = replace(out, regex: jsonEncryptionRegex, template: "$1[REDACTED]$2")
 
         if !extraSecrets.isEmpty {
             let sorted = extraSecrets.filter { !$0.isEmpty }.sorted { $0.count > $1.count }

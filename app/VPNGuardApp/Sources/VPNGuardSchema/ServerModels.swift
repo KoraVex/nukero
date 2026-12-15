@@ -20,6 +20,8 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
     public let relayServerName: String?
     /// Optional subscription ID this server was imported from; nil for standalone servers.
     public let subscriptionId: String?
+    /// True when a VLESS profile uses non-`"none"` encryption (e.g. ML-KEM-768 PQ).
+    public let vlessEncryption: Bool
 
     /// Longest display name the backend accepts, counted in Unicode scalars like the
     /// backend's code points (a flag emoji is two).
@@ -58,6 +60,7 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
         case relayServerId
         case relayServerName
         case subscriptionId
+        case vlessEncryption
     }
 
     public init(
@@ -75,7 +78,8 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
         engine: String? = nil,
         relayServerId: String? = nil,
         relayServerName: String? = nil,
-        subscriptionId: String? = nil
+        subscriptionId: String? = nil,
+        vlessEncryption: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -93,6 +97,7 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
         self.relayServerId = relayServerId
         self.relayServerName = relayServerName
         self.subscriptionId = subscriptionId
+        self.vlessEncryption = vlessEncryption
     }
 
     public init(from decoder: Decoder) throws {
@@ -113,6 +118,12 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
         self.relayServerId = try container.decodeIfPresent(String.self, forKey: .relayServerId)
         self.relayServerName = try container.decodeIfPresent(String.self, forKey: .relayServerName)
         self.subscriptionId = try container.decodeIfPresent(String.self, forKey: .subscriptionId)
+        self.vlessEncryption = try container.decodeIfPresent(Bool.self, forKey: .vlessEncryption) ?? false
+    }
+
+    public var isUnencryptedProxy: Bool {
+        let proto = self.protocol.lowercased()
+        return proto == "socks" || proto == "http"
     }
 
     public var isAmneziaWG: Bool {
@@ -277,6 +288,8 @@ public enum ServerImportFormat: Equatable, Sendable {
     case trojan
     case vmess
     case shadowsocks
+    case socks
+    case httpProxy
     case amneziaKey
     case amneziaWGConf
     case xrayJSON
@@ -296,6 +309,8 @@ public enum ServerImportFormat: Equatable, Sendable {
         if lowered.hasPrefix("trojan://") { return .trojan }
         if lowered.hasPrefix("vmess://") { return .vmess }
         if lowered.hasPrefix("ss://") { return .shadowsocks }
+        if lowered.hasPrefix("socks://") || lowered.hasPrefix("socks5://") { return .socks }
+        if lowered.hasPrefix("http://") { return .httpProxy }
         if lowered.hasPrefix("vpn://") { return .amneziaKey }
         if lowered.hasPrefix("https://") { return .subscription }
         if trimmed.hasPrefix("{") { return .xrayJSON }

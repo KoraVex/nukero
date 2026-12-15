@@ -13,7 +13,39 @@ public final class ServerFailoverController {
     public var isUpdatingServer: Bool = false
 
     public var serverLatencies: [String: ServerPingResult] = [:]
+    public var lastPingCompletedAt: Date? = nil
     public var isPingingServers: Bool = false
+    public var isSelectingFastest: Bool = false
+    @ObservationIgnored private var selectFastestTask: Task<Void, Never>? = nil
+
+    static let sortModeDefaultsKey = "serverListSortMode"
+    static let collapsedSubsDefaultsKey = "collapsedSubscriptionIds"
+
+    public var sortMode: ServerSortMode = {
+        let raw = UserDefaults.standard.string(forKey: "serverListSortMode") ?? ""
+        return ServerSortMode(rawValue: raw) ?? .manual
+    }() {
+        didSet {
+            UserDefaults.standard.set(sortMode.rawValue, forKey: Self.sortModeDefaultsKey)
+        }
+    }
+
+    public var collapsedSubscriptionIds: Set<String> = {
+        let arr = UserDefaults.standard.stringArray(forKey: "collapsedSubscriptionIds") ?? []
+        return Set(arr)
+    }() {
+        didSet {
+            UserDefaults.standard.set(Array(collapsedSubscriptionIds).sorted(), forKey: Self.collapsedSubsDefaultsKey)
+        }
+    }
+
+    public func toggleSubscriptionCollapsed(_ id: String) {
+        if collapsedSubscriptionIds.contains(id) {
+            collapsedSubscriptionIds.remove(id)
+        } else {
+            collapsedSubscriptionIds.insert(id)
+        }
+    }
     public var tunnelHealthOk: Bool? = nil
     public var tunnelLatencyMs: Int? = nil
     public var lastHealthCheckAt: Date? = nil
@@ -421,6 +453,7 @@ public final class ServerFailoverController {
                 map[item.id] = item
             }
             self.serverLatencies = map
+            self.lastPingCompletedAt = Date()
             if !silent {
                 let reachableCount = results.filter(\.reachable).count
                 onToast(L("Пинг завершён: доступно %@ из %@", "\(reachableCount)", "\(results.count)"), false)
@@ -432,18 +465,47 @@ public final class ServerFailoverController {
         }
     }
 
-    public func sortServersByPing() {
-        servers.sort { a, b in
-            if a.isActive != b.isActive {
-                return a.isActive
+    public func selectFastestServer() {
+        guard !isSelectingFastest, !servers.isEmpty else { return }
+        isSelectingFastest = true
+        let startEpoch = onCurrentEpoch()
+        selectFastestTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                self.isSelectingFastest = false
+                self.selectFastestTask = nil
             }
-            let latA = serverLatencies[a.id]?.latencyMs ?? Int.max
-            let latB = serverLatencies[b.id]?.latencyMs ?? Int.max
-            if latA != latB {
-                return latA < latB
+            let isStale: Bool
+            if let last = self.lastPingCompletedAt {
+                isStale = Date().timeIntervalSince(last) > 60.0 || self.serverLatencies.isEmpty
+            } else {
+                isStale = true
             }
-            return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+            if isStale {
+                await self.pingAllServers(silent: true)
+            }
+            guard !Task.isCancelled, self.onCurrentEpoch() == startEpoch else { return }
+            guard let fastest = ServerListSorting.fastestServer(in: self.servers, latencies: self.serverLatencies) else {
+                self.onToast(L("Нет доступных серверов для переключения"), true)
+                return
+            }
+            if fastest.isActive {
+                let ms = self.serverLatencies[fastest.id]?.latencyMs ?? 0
+                self.onToast(L("Самый быстрый сервер «%@» (%@ мс) уже активен", fastest.name, "\(ms)"), false)
+                return
+            }
+            _ = await self.activateServer(id: fastest.id)
         }
+    }
+
+    public func cancelSelectFastest() {
+        selectFastestTask?.cancel()
+        selectFastestTask = nil
+        isSelectingFastest = false
+    }
+
+    public func sortServersByPing() {
+        servers = ServerListSorting.sort(servers, mode: .latencyAsc, latencies: serverLatencies)
     }
 
     public func resetHealthIndicators() {
