@@ -66,6 +66,12 @@ final class FeedbackTests: XCTestCase {
         XCTAssertEqual(masked, "Сервер «<server>» (<server>) недоступен, <server>")
     }
 
+    func testServerLiteralsAreMaskedRegardlessOfCase() {
+        // Host names are case-insensitive: system errors often print them lowercased.
+        let masked = FeedbackService.mask("dial tcp DE.Example.COM:443 refused", literals: ["de.example.com"])
+        XCTAssertEqual(masked, "dial tcp <server>:443 refused")
+    }
+
     // MARK: Ledger
 
     func testLedgerCountsRecoveryEpisodesAndDuration() {
