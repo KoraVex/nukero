@@ -74,6 +74,9 @@ extension VPNGuardViewModel {
     public var autoFailoverEnabled: Bool { serverFailoverController.autoFailoverEnabled }
     public var isFailoverAvailable: Bool { serverFailoverController.isFailoverAvailable }
     public var isSavingFailoverSetting: Bool { serverFailoverController.isSavingFailoverSetting }
+    public var autoFailbackEnabled: Bool { serverFailoverController.autoFailbackEnabled }
+    public var isFailbackSettingAvailable: Bool { serverFailoverController.isFailbackSettingAvailable }
+    public var preferredServerWhileOnFallback: ServerProfile? { serverFailoverController.preferredServerWhileOnFallback }
     public var backendFailover: FailoverStatus? { serverFailoverController.backendFailover }
     public var failoverCooldownUntil: Date? { serverFailoverController.failoverCooldownUntil }
     public var isRunningFailover: Bool { serverFailoverController.isRunningFailover }
@@ -246,6 +249,14 @@ extension VPNGuardViewModel {
 
     public func sortServersByPing() {
         serverFailoverController.sortServersByPing()
+    }
+
+    public func setAutoFailback(_ enabled: Bool) async {
+        await serverFailoverController.setAutoFailback(enabled)
+    }
+
+    public func returnToPreferredServer() async {
+        await serverFailoverController.returnToPreferredServer()
     }
 
     public func setAutoFailover(_ enabled: Bool) async {

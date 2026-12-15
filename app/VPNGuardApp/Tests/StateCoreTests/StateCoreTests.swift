@@ -5,6 +5,25 @@ import SysNetCore
 import VPNGuardSchema
 import XCTest
 
+/// Answers each exit-IP mirror after a delay, to exercise the parallel walk.
+private struct SlowMirrorRunner: CommandRunner {
+    let delays: [String: TimeInterval]
+
+    func run(_ path: String, _ args: [String], timeout: TimeInterval) -> CommandOutput {
+        let url = args.last ?? ""
+        let host = delays.keys.first(where: { url.contains($0) }) ?? ""
+        Thread.sleep(forTimeInterval: delays[host] ?? 0)
+        switch host {
+        case "ipinfo.io":
+            return CommandOutput(status: 0, stdout: #"{"ip":"198.51.100.1","country":"DE","city":"Frankfurt am Main","org":"AS64500 Example"}"#)
+        case "api.ip.sb":
+            return CommandOutput(status: 0, stdout: #"{"ip":"198.51.100.2","country_code":"DE","city":"","organization":"Example"}"#)
+        default:
+            return CommandOutput(status: 0, stdout: #"{"ip":"198.51.100.3","country_iso":"DE","city":"","asn_org":"Example"}"#)
+        }
+    }
+}
+
 private struct FakeRunner: CommandRunner {
     let table: [String: CommandOutput]
 
@@ -142,6 +161,17 @@ final class StateCoreTests: XCTestCase {
         XCTAssertEqual(res?["ip"], .string("198.51.100.7"))
         XCTAssertEqual(res?["country"], .string("NL"))
         XCTAssertEqual(res?["org"], .string("ExampleNet"))
+    }
+
+    /// Mirrors run in parallel, yet a fast lower-priority answer never beats a slower ipinfo one.
+    func testIPProbesQueryMirrorsInParallelAndKeepPriority() {
+        let runner = SlowMirrorRunner(delays: ["ipinfo.io": 0.6, "api.ip.sb": 0.05, "ifconfig.co": 0.05])
+        let started = Date()
+        let res = IPProbes.querySocks5IP(host: "127.0.0.1", port: 18088, timeout: 4, runner: runner)
+        let elapsed = Date().timeIntervalSince(started)
+        XCTAssertEqual(res?["ip"], .string("198.51.100.1"), "ipinfo has priority")
+        XCTAssertEqual(res?["city"], .string("Frankfurt am Main"))
+        XCTAssertLessThan(elapsed, 1.2, "mirrors ran at once, not one after another")
     }
 
     func testNetworkConflictsDetectsTunnelsIPv6ProxiesAndDNS() {

@@ -28,6 +28,8 @@ public protocol FailoverHost: NetWatchHost {
     func sleep(_ seconds: TimeInterval)
     /// `/var/db/vpnguard/failover.json` says enabled (missing or malformed: enabled).
     var isFailoverEnabled: Bool { get }
+    /// `failover.json` allows automatic failback (missing or malformed: allowed).
+    var isFailbackEnabled: Bool { get }
     /// `State:/Network/Global/IPv4` names a primary interface.
     var hasPrimaryNetwork: Bool { get }
     /// One HTTPS request through the engine's HTTP inbound `127.0.0.1:18089`.
@@ -76,7 +78,7 @@ public final class NetWatchFailover {
 
     /// A wake or an IPv4 change. Returns the delay before the next probe.
     public func networkChanged() -> TimeInterval {
-        monitor.networkChanged()
+        monitor.networkChanged(now: host.now)
         return monitor.policy.networkEventProbeDelay
     }
 
@@ -246,7 +248,8 @@ public final class NetWatchFailover {
             preferredServerId: meta.preferredServerId ?? meta.activeServerId,
             serverCount: meta.serverCount ?? 0,
             engine: meta.engine,
-            isLowPowerMode: host.isLowPowerMode
+            isLowPowerMode: host.isLowPowerMode,
+            failbackEnabled: host.isFailbackEnabled
         )
     }
 

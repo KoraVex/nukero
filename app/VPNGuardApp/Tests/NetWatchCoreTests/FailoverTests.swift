@@ -20,6 +20,7 @@ private final class FakeFailoverHost: FailoverHost {
     var hasPauseState = false
     var isCaptivePauseActive = false
     var isFailoverEnabled = true
+    var isFailbackEnabled = true
     var hasPrimaryNetwork = true
     var running: Set<String> = ["com.vpnguard.xray", "com.vpnguard.awg", "com.vpnguard.singbox"]
 
@@ -170,7 +171,7 @@ final class FailoverMonitorTests: XCTestCase {
         var monitor = FailoverMonitor()
         _ = fail(&monitor, at: 0)
         _ = fail(&monitor, at: 5)
-        monitor.networkChanged()
+        monitor.networkChanged(now: t0)
         XCTAssertEqual(fail(&monitor, at: 10), .none)
         XCTAssertEqual(fail(&monitor, at: 15), .none)
         XCTAssertEqual(fail(&monitor, at: 20), .none, "only 10 s of failures on the new network")
@@ -249,34 +250,88 @@ final class FailoverMonitorTests: XCTestCase {
                            now: t0.addingTimeInterval(offset), context: onFallback)
         }
         XCTAssertEqual(ok(1), .none)
-        XCTAssertEqual(ok(170), .none, "dwell on the fallback first")
-        XCTAssertEqual(ok(182), .checkFailback(preferredId: "a"))
-        XCTAssertFalse(monitor.failbackProbe(reachable: true, now: t0.addingTimeInterval(183)))
-        XCTAssertEqual(ok(200), .none, "the confirming check waits")
-        XCTAssertEqual(ok(244), .checkFailback(preferredId: "a"))
-        XCTAssertTrue(monitor.failbackProbe(reachable: true, now: t0.addingTimeInterval(245)))
+        XCTAssertEqual(ok(890), .none, "dwell on the fallback first")
+        XCTAssertEqual(ok(902), .checkFailback(preferredId: "a"))
+        XCTAssertFalse(monitor.failbackProbe(reachable: true, now: t0.addingTimeInterval(903)))
+        XCTAssertEqual(ok(950), .none, "the confirming check waits")
+        XCTAssertEqual(ok(1024), .checkFailback(preferredId: "a"))
+        XCTAssertFalse(monitor.failbackProbe(reachable: true, now: t0.addingTimeInterval(1025)), "three confirmations")
+        XCTAssertEqual(ok(1146), .checkFailback(preferredId: "a"))
+        XCTAssertTrue(monitor.failbackProbe(reachable: true, now: t0.addingTimeInterval(1147)))
+    }
+
+    /// A fallback that just lost probes is not a stable base for switching back: the dwell restarts.
+    func testFailedProbeOnTheFallbackRestartsTheDwell() {
+        var monitor = FailoverMonitor()
+        var onFallback = context
+        onFallback.activeServerId = "b"
+        onFallback.preferredServerId = "a"
+        monitor.failoverFinished(to: "b", from: "a", now: t0)
+        func record(_ ok: Bool, _ offset: TimeInterval) -> FailoverDecision {
+            monitor.record(probeOk: ok, latencyMs: ok ? 90 : nil, startedAt: t0.addingTimeInterval(offset),
+                           now: t0.addingTimeInterval(offset), context: onFallback)
+        }
+        XCTAssertEqual(record(true, 1), .none)
+        XCTAssertEqual(record(true, 902), .checkFailback(preferredId: "a"))
+        XCTAssertFalse(monitor.failbackProbe(reachable: true, now: t0.addingTimeInterval(903)))
+        XCTAssertEqual(record(false, 1000), .none, "a hiccup on the fallback")
+        XCTAssertEqual(record(true, 1030), .none)
+        XCTAssertEqual(record(true, 1850), .none, "the dwell counts from the hiccup")
+        XCTAssertEqual(record(true, 1901), .checkFailback(preferredId: "a"))
+        XCTAssertFalse(monitor.failbackProbe(reachable: true, now: t0.addingTimeInterval(1902)),
+                       "confirmations taken before the hiccup were dropped")
+    }
+
+    /// Confirmations taken on a network that is gone say nothing about the new one.
+    func testNetworkChangeRestartsTheFailbackDwell() {
+        var monitor = FailoverMonitor()
+        var onFallback = context
+        onFallback.activeServerId = "b"
+        onFallback.preferredServerId = "a"
+        monitor.failoverFinished(to: "b", from: "a", now: t0)
+        XCTAssertEqual(monitor.record(probeOk: true, latencyMs: 90, startedAt: t0, now: t0, context: onFallback), .none)
+        monitor.networkChanged(now: t0.addingTimeInterval(800))
+        let t1000 = t0.addingTimeInterval(1000)
+        XCTAssertEqual(monitor.record(probeOk: true, latencyMs: 90, startedAt: t1000, now: t1000, context: onFallback), .none)
+        let t1701 = t0.addingTimeInterval(1701)
+        XCTAssertEqual(monitor.record(probeOk: true, latencyMs: 90, startedAt: t1701, now: t1701, context: onFallback),
+                       .checkFailback(preferredId: "a"))
+    }
+
+    func testFailbackOffKeepsTheFallback() {
+        var monitor = FailoverMonitor()
+        var onFallback = context
+        onFallback.activeServerId = "b"
+        onFallback.preferredServerId = "a"
+        onFallback.failbackEnabled = false
+        monitor.failoverFinished(to: "b", from: "a", now: t0)
+        for offset in stride(from: 0.0, through: 7200, by: 45) {
+            let at = t0.addingTimeInterval(offset)
+            XCTAssertEqual(monitor.record(probeOk: true, latencyMs: 90, startedAt: at, now: at, context: onFallback), .none)
+        }
+        XCTAssertNil(monitor.nextFailbackAt)
     }
 
     func testFailedFailbackDoublesTheWaitAndFlappingKeepsIt() {
         var monitor = FailoverMonitor()
         monitor.failbackFinished(success: false, from: "b", to: "a", now: t0)
-        XCTAssertEqual(monitor.nextFailbackAt, t0.addingTimeInterval(240))
+        XCTAssertEqual(monitor.nextFailbackAt, t0.addingTimeInterval(600))
         monitor.failbackFinished(success: false, from: "b", to: "a", now: t0)
-        XCTAssertEqual(monitor.nextFailbackAt, t0.addingTimeInterval(480))
+        XCTAssertEqual(monitor.nextFailbackAt, t0.addingTimeInterval(1200))
         // A failback that dies within the stability window grows the wait too.
         monitor.failbackFinished(success: true, from: "b", to: "a", now: t0)
         monitor.failoverFinished(to: "b", from: "a", now: t0.addingTimeInterval(60))
-        XCTAssertEqual(monitor.failbackBackoff, 960)
+        XCTAssertEqual(monitor.failbackBackoff, 2400)
     }
 
     func testStableFailbackResetsTheBackoff() {
         var monitor = FailoverMonitor()
         monitor.failbackFinished(success: false, from: "b", to: "a", now: t0)
         monitor.failbackFinished(success: true, from: "b", to: "a", now: t0)
-        XCTAssertEqual(monitor.failbackBackoff, 240)
-        _ = monitor.record(probeOk: true, latencyMs: 50, startedAt: t0.addingTimeInterval(601),
-                           now: t0.addingTimeInterval(601), context: context)
-        XCTAssertEqual(monitor.failbackBackoff, 120)
+        XCTAssertEqual(monitor.failbackBackoff, 600)
+        _ = monitor.record(probeOk: true, latencyMs: 50, startedAt: t0.addingTimeInterval(901),
+                           now: t0.addingTimeInterval(901), context: context)
+        XCTAssertEqual(monitor.failbackBackoff, 300)
     }
 }
 
@@ -347,10 +402,10 @@ final class NetWatchFailoverTests: XCTestCase {
         // The mobile network lets UDP through again.
         host.servers["awg-de"]?.reachable = true
         host.servers["awg-de"]?.carriesTraffic = true
-        runTicks(failover, host, for: 600, until: { host.active == "awg-de" })
+        runTicks(failover, host, for: 1800, until: { host.active == "awg-de" })
         XCTAssertEqual(host.switches, ["activate xray-de failover", "activate awg-de failback"])
         XCTAssertEqual(failover.monitor.lastSwitch?.reason, .failback)
-        XCTAssertEqual(host.actions.filter { $0 == "ping" }.count, 3, "one failover ping, two confirmations")
+        XCTAssertEqual(host.actions.filter { $0 == "ping" }.count, 4, "one failover ping, three confirmations")
     }
 
     func testFailbackThatDoesNotCarryTrafficReturns() {
@@ -358,10 +413,22 @@ final class NetWatchFailoverTests: XCTestCase {
         let failover = NetWatchFailover(host: host)
         runTicks(failover, host, for: 120, until: { host.active == "xray-de" })
         host.servers["awg-de"]?.reachable = true  // handshakes, but traffic still dies
-        runTicks(failover, host, for: 600, until: { host.switches.count == 3 })
+        runTicks(failover, host, for: 1800, until: { host.switches.count == 3 })
         XCTAssertEqual(host.switches, ["activate xray-de failover", "activate awg-de failback", "activate xray-de failover"])
         XCTAssertEqual(host.active, "xray-de")
-        XCTAssertEqual(failover.monitor.failbackBackoff, 240)
+        XCTAssertEqual(failover.monitor.failbackBackoff, 600)
+    }
+
+    func testFailbackSettingOffStaysOnTheFallback() {
+        let host = awgAndXray()
+        host.isFailbackEnabled = false
+        let failover = NetWatchFailover(host: host)
+        runTicks(failover, host, for: 120, until: { host.active == "xray-de" })
+        host.servers["awg-de"]?.reachable = true
+        host.servers["awg-de"]?.carriesTraffic = true
+        runTicks(failover, host, for: 7200)
+        XCTAssertEqual(host.switches, ["activate xray-de failover"])
+        XCTAssertEqual(host.actions.filter { $0 == "ping" }.count, 1, "no failback checks at all")
     }
 
     func testSomeoneElseSwitchingWinsOverTheCycle() {
@@ -489,11 +556,11 @@ final class NetWatchFailoverTests: XCTestCase {
         _ = monitor.record(probeOk: true, latencyMs: 50, startedAt: t425, now: t425, context: normalCtx)
         XCTAssertEqual(monitor.probeInterval(), 20)
 
-        // Reach 5 min again, then networkChanged() resets healthySince -> 20 s
+        // Reach 5 min again, then networkChanged(now:) resets healthySince -> 20 s
         let t730 = t425.addingTimeInterval(305)
         _ = monitor.record(probeOk: true, latencyMs: 45, startedAt: t730, now: t730, context: normalCtx)
         XCTAssertEqual(monitor.probeInterval(), 45)
-        monitor.networkChanged()
+        monitor.networkChanged(now: t0)
         XCTAssertNil(monitor.healthySince)
         XCTAssertEqual(monitor.probeInterval(), 20)
     }

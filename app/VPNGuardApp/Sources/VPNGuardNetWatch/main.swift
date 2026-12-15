@@ -383,6 +383,10 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost {
         FailoverSettings.readEnabled(settingsPath: failoverSettingsPath)
     }
 
+    var isFailbackEnabled: Bool {
+        FailoverSettings.readFailback(settingsPath: failoverSettingsPath)
+    }
+
     var isLowPowerMode: Bool {
         ProcessInfo.processInfo.isLowPowerModeEnabled
     }
@@ -430,7 +434,8 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost {
         var result = TunnelProbeResult(ok: false, latencyMs: nil)
         let started = Date()
         let task = probeSession.dataTask(with: request) { _, response, _ in
-            if let http = response as? HTTPURLResponse, (200...399).contains(http.statusCode) {
+            // generate_204 answers exactly 204; a 200/30x is a portal or a middlebox, not the tunnel.
+            if let http = response as? HTTPURLResponse, http.statusCode == 204 {
                 let ms = max(1, Int((Date().timeIntervalSince(started) * 1000).rounded()))
                 lock.lock(); result = TunnelProbeResult(ok: true, latencyMs: ms); lock.unlock()
             }

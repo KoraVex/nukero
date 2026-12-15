@@ -9,6 +9,8 @@ import VPNGuardSchema
 public enum FailoverSettings {
     /// Missing or unreadable `failover.json` defaults to enabled.
     public static let defaultEnabled = true
+    /// Missing `failback` key defaults to automatic (conservative) failback.
+    public static let defaultFailback = true
 
     /// Maximum accepted size of `failover_state.json` (16 KiB).
     public static let stateMaxBytes = 16 * 1024
@@ -29,21 +31,39 @@ public enum FailoverSettings {
 
     /// Read owner's autofailover toggle from `failover.json`; defaults to `true` when missing/malformed.
     public static func readEnabled(paths: VPNGuardPaths = .system, settingsPath: String? = nil) -> Bool {
-        let target = settingsPath ?? paths.failoverSettingsPath
-        guard let data = FileManager.default.contents(atPath: target),
-              let parsed = try? JSONValue.parse(data: data),
-              let obj = parsed.objectValue,
-              case .bool(let flag)? = obj["enabled"] else {
-            return defaultEnabled
-        }
-        return flag
+        readFlag("enabled", default: defaultEnabled, path: settingsPath ?? paths.failoverSettingsPath)
     }
 
-    /// Atomically persist `failover.json` (`0644 root:wheel`).
+    /// Read owner's automatic failback toggle from `failover.json`; defaults to `true` when missing/malformed.
+    public static func readFailback(paths: VPNGuardPaths = .system, settingsPath: String? = nil) -> Bool {
+        readFlag("failback", default: defaultFailback, path: settingsPath ?? paths.failoverSettingsPath)
+    }
+
+    /// Atomically persist the autofailover toggle in `failover.json` (`0644 root:wheel`), keeping `failback`.
     public static func writeEnabled(_ enabled: Bool, paths: VPNGuardPaths = .system, settingsPath: String? = nil) throws {
         let target = settingsPath ?? paths.failoverSettingsPath
-        let payload = "{\"enabled\": \(enabled ? "true" : "false")}\n"
+        try write(enabled: enabled, failback: readFailback(settingsPath: target), to: target)
+    }
+
+    /// Atomically persist the automatic failback toggle in `failover.json`, keeping `enabled`.
+    public static func writeFailback(_ failback: Bool, paths: VPNGuardPaths = .system, settingsPath: String? = nil) throws {
+        let target = settingsPath ?? paths.failoverSettingsPath
+        try write(enabled: readEnabled(settingsPath: target), failback: failback, to: target)
+    }
+
+    private static func write(enabled: Bool, failback: Bool, to target: String) throws {
+        let payload = "{\"enabled\": \(enabled ? "true" : "false"), \"failback\": \(failback ? "true" : "false")}\n"
         try AtomicFile.writeText(payload, to: target, mode: 0o644)
+    }
+
+    private static func readFlag(_ key: String, default fallback: Bool, path: String) -> Bool {
+        guard let data = FileManager.default.contents(atPath: path),
+              let parsed = try? JSONValue.parse(data: data),
+              let obj = parsed.objectValue,
+              case .bool(let flag)? = obj[key] else {
+            return fallback
+        }
+        return flag
     }
 
     /// Atomically publish `failover_state.json` (`0644 root:wheel`).
@@ -148,9 +168,11 @@ public enum FailoverSettings {
         statePath: String? = nil
     ) -> JSONValue {
         let enabled = readEnabled(paths: paths, settingsPath: settingsPath)
+        let failback = readFailback(paths: paths, settingsPath: settingsPath)
         let state = readStateJSON(paths: paths, statePath: statePath)
         return .object([
             "enabled": .bool(enabled),
+            "failback": .bool(failback),
             "state": state ?? .null,
         ])
     }

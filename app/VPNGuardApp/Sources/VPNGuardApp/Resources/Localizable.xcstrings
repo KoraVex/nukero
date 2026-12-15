@@ -8513,22 +8513,6 @@
         }
       }
     },
-    "Работает резервный сервер; вернёмся на основной, когда он снова ответит": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A backup server is in use; we'll switch back to the primary once it responds again"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在使用备用服务器；主服务器恢复响应后将切回"
-          }
-        }
-      }
-    },
     "Рабочих серверов нет, повтор через %@ с. Kill-Switch остаётся активным.": {
       "localizations": {
         "en": {
@@ -13357,6 +13341,198 @@
           "stringUnit": {
             "state": "translated",
             "value": "链接要求跳过 TLS 证书验证（insecure=1）。Xray 26 已不再支持：将验证证书。如果服务器使用自签名证书，将无法连接——需要带有固定值的链接（pcs=…）。"
+          }
+        }
+      }
+    },
+    "Не удалось сохранить настройку автовозврата": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the automatic failback setting"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存自动回切设置"
+          }
+        }
+      }
+    },
+    "Не удалось изменить автовозврат: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not change automatic failback: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法更改自动回切：%@"
+          }
+        }
+      }
+    },
+    "Автовозврат на основной сервер": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch back to the primary server automatically"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动切回主服务器"
+          }
+        }
+      }
+    },
+    "Не раньше чем через 15 минут стабильной работы резервного сервера и после трёх успешных проверок основного": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only after 15 minutes of stable work on the backup server and three successful checks of the primary"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅在备用服务器稳定运行 15 分钟且主服务器连续三次检查成功后"
+          }
+        }
+      }
+    },
+    "Резервный сервер остаётся, пока вы не вернётесь вручную — без лишних обрывов соединений": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The backup server stays until you switch back yourself — no extra connection drops"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备用服务器将保持使用，直到您手动切回——避免多余的连接中断"
+          }
+        }
+      }
+    },
+    "Каждое переключение обрывает текущие соединения. Выключите, если сеть нестабильна (например, раздача с телефона)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every switch drops current connections. Turn this off on an unstable network (for example, a phone hotspot)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次切换都会中断当前连接。网络不稳定时（例如手机热点）请关闭此项"
+          }
+        }
+      }
+    },
+    "Основной сервер: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primary server: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主服务器：%@"
+          }
+        }
+      }
+    },
+    "Вернуться сейчас": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch back now"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即切回"
+          }
+        }
+      }
+    },
+    "Работает резервный сервер; на основной вернётесь вручную": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A backup server is in use; switch back to the primary yourself"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在使用备用服务器；请手动切回主服务器"
+          }
+        }
+      }
+    },
+    "Работает резервный сервер; вернёмся на основной, когда он стабильно ответит": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A backup server is in use; we'll switch back to the primary once it responds steadily"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在使用备用服务器；主服务器稳定响应后将切回"
+          }
+        }
+      }
+    },
+    "Определяем выходной IP…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking up the exit IP…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在获取出口 IP…"
+          }
+        }
+      }
+    },
+    "Выходной IP не определён": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit IP unknown"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出口 IP 未知"
           }
         }
       }

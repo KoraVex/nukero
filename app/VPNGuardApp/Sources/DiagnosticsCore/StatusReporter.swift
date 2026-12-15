@@ -25,6 +25,9 @@ public struct StatusReportOutcome: Equatable, Sendable {
 /// Security posture & daemon state reporter (`vpnguard status`).
 /// Preserves explicit `null` fields and exact JSON types for the CLI/GUI contract.
 public enum StatusReporter {
+    /// Per-mirror budget of the exit-IP lookup in a full status (the mirrors run in parallel).
+    static let exitIPProbeTimeout: TimeInterval = 4.0
+
     public typealias PortChecker = (_ host: String, _ port: Int, _ timeout: TimeInterval) -> Bool
 
     public static func collect(
@@ -52,11 +55,14 @@ public enum StatusReporter {
 
         var proxyInfo: [String: JSONValue]? = nil
         if isOn && !fast {
-            proxyInfo = IPProbes.querySocks5IP(host: proxy.host, port: proxy.socksPort, timeout: 2.0, runner: runner)
+            // 4 s: one cold HTTPS request through a distant exit on a mobile uplink regularly
+            // needs more than the former 2 s, which left the exit IP blank in the app.
+            proxyInfo = IPProbes.querySocks5IP(host: proxy.host, port: proxy.socksPort,
+                                               timeout: exitIPProbeTimeout, runner: runner)
             if proxyInfo == nil {
                 proxyInfo = IPProbes.queryHttpProxyIP(
                     proxyURL: "http://\(proxy.host):\(proxy.httpPort)",
-                    timeout: 2.0,
+                    timeout: exitIPProbeTimeout,
                     runner: runner
                 )
             }

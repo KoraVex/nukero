@@ -193,7 +193,7 @@ public struct BypassProbeClient: BypassProbing, Sendable {
 
         let xrayCount = prepared.filter { $0.xrayProbeOutbounds != nil }.count
         let batches = max(1, (xrayCount + XrayURLProber.batchSize - 1) / XrayURLProber.batchSize)
-        let scaledTimeout = min(45.0, max(workerTimeout, Double(batches) * (ProbeWorker.defaultURLTestTimeoutSec + 2.5) + 4.0))
+        let scaledTimeout = min(45.0, max(workerTimeout, Double(batches) * (XrayURLProber.startupWaitTimeout + XrayURLProber.worstCaseProbeDuration(timeout: ProbeWorker.defaultURLTestTimeoutSec)) + 4.0))
 
         guard let resp = invokeWorker(request: .object(req), timeout: scaledTimeout),
               resp["ok"]?.boolValue == true,

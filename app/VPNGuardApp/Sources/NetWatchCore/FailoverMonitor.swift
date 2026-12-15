@@ -29,17 +29,20 @@ public struct FailoverPolicy: Equatable {
     /// Probes after an activation before it counts as failed, `verifyInterval` apart.
     public var verifyAttempts = 3
     public var verifyInterval: TimeInterval = 3
-    /// Time on a fallback server before the preferred one is first checked.
-    public var failbackMinDwell: TimeInterval = 180
+    /// Uninterrupted healthy time on a fallback server before the preferred one is first checked.
+    /// Every switch drops all connections, and on a flaky uplink (a phone hotspot) the preferred
+    /// AmneziaWG server is exactly the one that recovers slowest: a short dwell made the tunnel
+    /// bounce between servers every few minutes. A failed probe or a network change restarts it.
+    public var failbackMinDwell: TimeInterval = 900
     /// Gap between the reachability checks that confirm the preferred server.
-    public var failbackConfirmInterval: TimeInterval = 60
+    public var failbackConfirmInterval: TimeInterval = 120
     /// Reachable checks in a row needed before switching back.
-    public var failbackConfirmations = 2
+    public var failbackConfirmations = 3
     /// Gap after the preferred server was unreachable; doubles after a failed failback.
-    public var failbackInterval: TimeInterval = 120
-    public var failbackMaxInterval: TimeInterval = 1800
+    public var failbackInterval: TimeInterval = 300
+    public var failbackMaxInterval: TimeInterval = 3600
     /// A failback that stays healthy this long resets the doubled interval.
-    public var failbackStabilityWindow: TimeInterval = 600
+    public var failbackStabilityWindow: TimeInterval = 900
 
     public init() {}
 }
@@ -60,9 +63,13 @@ public struct FailoverContext: Equatable {
     public var engine: String?
     /// True when macOS Low Power Mode is enabled.
     public var isLowPowerMode: Bool
+    /// The owner's automatic failback setting (`failover.json` `failback`): off keeps the
+    /// fallback server until someone switches by hand.
+    public var failbackEnabled: Bool
 
     public init(enabled: Bool, protectionWanted: Bool, hasNetwork: Bool, activeServerId: String?,
-                preferredServerId: String?, serverCount: Int, engine: String?, isLowPowerMode: Bool = false) {
+                preferredServerId: String?, serverCount: Int, engine: String?, isLowPowerMode: Bool = false,
+                failbackEnabled: Bool = true) {
         self.enabled = enabled
         self.protectionWanted = protectionWanted
         self.hasNetwork = hasNetwork
@@ -71,11 +78,12 @@ public struct FailoverContext: Equatable {
         self.serverCount = serverCount
         self.engine = engine
         self.isLowPowerMode = isLowPowerMode
+        self.failbackEnabled = failbackEnabled
     }
 
     /// Failback has somewhere to go: the active server is not the preferred one.
     var failbackTarget: String? {
-        guard serverCount > 1, let preferred = preferredServerId, let active = activeServerId,
+        guard failbackEnabled, serverCount > 1, let preferred = preferredServerId, let active = activeServerId,
               preferred != active else { return nil }
         return preferred
     }
@@ -149,7 +157,10 @@ public struct FailoverMonitor {
 
     /// A wake or an IPv4 change: failures seen on the old path say nothing about the new one, and a
     /// cooldown that was waiting for the network to change has its answer.
-    public mutating func networkChanged() {
+    /// A failback check waits for a fresh dwell on the new path: the preferred server's last
+    /// confirmations were taken on a network that is gone.
+    public mutating func networkChanged(now: Date) {
+        postponeFailback(now: now)
         resetOutage()
         clearCooldown()
         healthySince = nil
@@ -201,6 +212,8 @@ public struct FailoverMonitor {
         }
 
         healthySince = nil
+        // Not stable yet: a failback needs a full dwell of healthy probes on the fallback.
+        postponeFailback(now: now)
         guard context.hasNetwork else {
             // No network at all: nothing to fail over to, and the outage clock restarts on return.
             resetOutage()
@@ -337,6 +350,15 @@ public struct FailoverMonitor {
             failbackConfirmed = 0
             nextFailbackAt = now.addingTimeInterval(max(policy.failbackMinDwell, failbackBackoff))
         }
+    }
+
+    /// Restarts the dwell before the next failback check and drops partial confirmations.
+    private mutating func postponeFailback(now: Date) {
+        guard failbackTarget != nil else { return }
+        failbackConfirmed = 0
+        let earliest = now.addingTimeInterval(policy.failbackMinDwell)
+        if let due = nextFailbackAt, due > earliest { return }
+        nextFailbackAt = earliest
     }
 
     private mutating func resetOutage() {

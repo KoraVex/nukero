@@ -61,6 +61,15 @@ public final class VPNGuardViewModel {
     @ObservationIgnored var networkChangeTask: Task<Void, Never>?
     @ObservationIgnored var statusTask: Task<Void, Never>?
     @ObservationIgnored var exitIpTask: Task<Void, Never>?
+    /// A full status (exit-IP lookup) is scheduled or running; set and cleared only by
+    /// `scheduleBackgroundExitIPResolution`, so a fast refresh never cancels it midway.
+    /// Observed: the menu bar shows «определяем» while it is set.
+    var isExitIPResolutionPending: Bool = false
+    @ObservationIgnored var exitIPResolutionGeneration: UInt64 = 0
+    /// Retries already spent on the exit IP of `exitIPRetryServerId` (reset when it resolves,
+    /// the server changes or a window opens).
+    @ObservationIgnored var exitIPRetryCount: Int = 0
+    @ObservationIgnored var exitIPRetryServerId: String? = nil
     @ObservationIgnored var stateEpoch: UInt64 = 0
     @ObservationIgnored var isNetworkSatisfied: Bool = true
     @ObservationIgnored var wakeGraceUntil: Date? = nil

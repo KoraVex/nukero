@@ -101,6 +101,28 @@ final class FailoverSettingsTests: XCTestCase {
         XCTAssertNil(FailoverSettings.readStateJSON(paths: paths))
     }
 
+    func testFailbackDefaultsOnAndBothFlagsSurviveEachOthersWrites() throws {
+        XCTAssertTrue(FailoverSettings.readFailback(paths: paths), "a missing file keeps automatic failback")
+        // A file from before the failback setting carries only `enabled`.
+        let dir = (paths.failoverSettingsPath as NSString).deletingLastPathComponent
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try "{\"enabled\": false}\n".write(toFile: paths.failoverSettingsPath, atomically: true, encoding: .utf8)
+        XCTAssertTrue(FailoverSettings.readFailback(paths: paths))
+
+        try FailoverSettings.writeFailback(false, paths: paths)
+        XCTAssertFalse(FailoverSettings.readFailback(paths: paths))
+        XCTAssertFalse(FailoverSettings.readEnabled(paths: paths), "writing failback keeps enabled")
+
+        try FailoverSettings.writeEnabled(true, paths: paths)
+        XCTAssertTrue(FailoverSettings.readEnabled(paths: paths))
+        XCTAssertFalse(FailoverSettings.readFailback(paths: paths), "writing enabled keeps failback")
+
+        var st = stat()
+        XCTAssertEqual(lstat(paths.failoverSettingsPath, &st), 0)
+        XCTAssertEqual(st.st_mode & 0o7777, 0o644)
+        XCTAssertEqual(FailoverSettings.statusBlock(paths: paths)["failback"]?.boolValue, false)
+    }
+
     func testStatusBlockCombinesSettingAndState() throws {
         try FailoverSettings.writeEnabled(false, paths: paths)
         try FailoverSettings.publishState(Data("{\"phase\": \"healthy\", \"lastProbeOk\": true}".utf8), paths: paths)
