@@ -230,6 +230,17 @@ sudo ./install.sh
 | `vpnguard run [--no-socks] <команда...>` | Запуск команды в изолированной песочнице `GID 888` (`vpnguard-exec`; раздельные профили для Cursor и VS Code; `--no-socks` убирает `ALL_PROXY`). |
 | `vpnguard shell [--no-socks]` | Интерактивная защищённая оболочка `GID 888`. |
 | `vpnguard watch [--interval <сек>]` | Консольный мониторинг состояния локального прокси (по умолчанию каждые 5с). |
+| `sudo vpnguard server export --stdin` | Экспорт профиля (`uri`, `awg-conf`, `xray-json`) через пароль администратора (намеренно отсутствует в `sudoers`). |
+| `sudo vpnguard backup <export\|restore> --stdin` | Зашифрованный бэкап `.vpnguard-backup` (AES-256-GCM + PBKDF2-HMAC-SHA256 ≥ 600 000 итераций; через пароль администратора). |
+
+### ⚡ Автоматизация через Apple Shortcuts («Команды»)
+
+Вместо отдельных App Intents можно управлять VPNGuard из стандартного приложения **Команды (Shortcuts)** и Spotlight через действие **«Запустить shell-скрипт»**:
+- Включить защиту: `sudo -n /usr/local/bin/vpnguard on`
+- Выключить защиту: `sudo -n /usr/local/bin/vpnguard off`
+- Пауза Wi-Fi (5 мин): `sudo -n /usr/local/bin/vpnguard pause 300`
+
+Эти команды входят в точный белый список `/etc/sudoers.d/vpnguard` и выполняются мгновенно без ввода пароля.
 
 ---
 

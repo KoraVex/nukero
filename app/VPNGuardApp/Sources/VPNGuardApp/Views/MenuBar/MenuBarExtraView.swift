@@ -205,6 +205,16 @@ public struct MenuBarExtraView: View {
 
                         Toggle(L("Скорость ↑/↓ в строке меню"), isOn: $showMenuBarTrafficSpeed)
 
+                        Toggle(L("Глобальный хоткей (⌃⌥⌘V)"), isOn: Binding(
+                            get: { GlobalHotkeyManager.shared.isEnabled },
+                            set: { enabled in
+                                let ok = GlobalHotkeyManager.shared.setEnabled(enabled)
+                                if !ok, let err = GlobalHotkeyManager.shared.lastRegistrationError {
+                                    vm.showToast(err, isError: true)
+                                }
+                            }
+                        ))
+
                         Divider()
 
                         Button(L("Выйти из VPNGuard"), role: .destructive) {

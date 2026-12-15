@@ -44,6 +44,11 @@ public struct VPNGuardApp: App {
             }
             .onAppear {
                 trafficMonitor.setSpeedOnlyMonitoring(showMenuBarTrafficSpeed && vm.isProtectionActive)
+                GlobalHotkeyManager.shared.configure {
+                    Task { @MainActor in
+                        await vm.toggleProtection()
+                    }
+                }
             }
             .onChange(of: showMenuBarTrafficSpeed) { _, enabled in
                 trafficMonitor.setSpeedOnlyMonitoring(enabled && vm.isProtectionActive)

@@ -3,6 +3,14 @@
 Все значимые изменения в **VPNGuard** для macOS (`arm64`, macOS 14+).
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), нумерация — [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] — 2026-12-15
+
+### Power-user возможности
+- **Профили правил (`RuleProfilesStore`)**: встроенные («По умолчанию», «Всё через VPN») и пользовательские профили правил в `~/Library/Application Support/VPNGuard/rule-profiles/` с экспортом и импортом в JSON.
+- **Зашифрованный бэкап `.vpnguard-backup`**: AES-256-GCM поверх PBKDF2-HMAC-SHA256 (≥ 600 000 итераций), CLI-команды `vpnguard backup export|restore --stdin` через пароль администратора (без `sudoers`) с полной валидацией серверов и правил под `StateLock`.
+- **Глобальный хоткей (`GlobalHotkeyManager`)**: переключение защиты по `⌃⌥⌘V` через Carbon `RegisterEventHotKey` (без TCC-разрешений), выключен по умолчанию, с обработкой конфликтов сочетаний.
+- **Рецепт Apple Shortcuts**: документация в `README.md` по управлению защитой через «Запустить shell-скрипт» (`sudo -n /usr/local/bin/vpnguard on|off|pause`).
+
 ## [1.3.0] — 2026-12-15
 
 ### Anti-DPI и Hysteria 2 (ADR 0008)
