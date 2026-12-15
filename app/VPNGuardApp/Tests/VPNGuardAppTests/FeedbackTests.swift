@@ -1,0 +1,301 @@
+import Foundation
+import XCTest
+@testable import VPNGuardApp
+
+/// ADR 0009: receiver pinning, sanitising, health ledger, rating policy, crash summaries, sending.
+final class FeedbackTests: XCTestCase {
+    private var calendar: Calendar = {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        return cal
+    }()
+    private let t0 = Date(timeIntervalSince1970: 1_780_000_000)
+    private let validURL = "https://script.google.com/macros/s/AKfycbx_TEST-0123456789abcdef/exec"
+
+    private func days(_ n: Double) -> TimeInterval { n * 24 * 3600 }
+
+    // MARK: Endpoint
+
+    func testEndpointAcceptsOnlyAppsScriptExecURL() {
+        XCTAssertNotNil(FeedbackEndpoint.validatedURL(validURL))
+        let rejected = [
+            "",
+            "http://script.google.com/macros/s/AKfycbx_TEST-0123456789abcdef/exec",
+            "https://script.google.com.evil.example/macros/s/AKfycbx_TEST-0123456789abcdef/exec",
+            "https://evil.example/macros/s/AKfycbx_TEST-0123456789abcdef/exec",
+            "https://script.google.com/macros/s/AKfycbx_TEST-0123456789abcdef/dev",
+            "https://script.google.com/macros/s/AKfycbx_TEST-0123456789abcdef/exec?x=1",
+            "https://user@script.google.com/macros/s/AKfycbx_TEST-0123456789abcdef/exec",
+            "https://script.google.com:8443/macros/s/AKfycbx_TEST-0123456789abcdef/exec",
+            "https://script.google.com/macros/s/short/exec",
+            "https://script.google.com/macros/s/AKfycbx/../exec/exec"
+        ]
+        for raw in rejected {
+            XCTAssertNil(FeedbackEndpoint.validatedURL(raw), raw)
+        }
+    }
+
+    func testConfiguredEndpointIsEmptyOrValid() {
+        let raw = FeedbackEndpoint.configuredURLString
+        XCTAssertTrue(raw.isEmpty || FeedbackEndpoint.validatedURL(raw) != nil, "configured receiver must pass validation")
+    }
+
+    // MARK: Sanitising
+
+    func testSanitizeRedactsSecretsAndHomePaths() {
+        let text = "fail vless://11111111-2222-3333-4444-555555555555@example.com:443 at /Users/alice/Library/x"
+        let clean = FeedbackText.sanitize(text, max: 1000)
+        XCTAssertFalse(clean.contains("11111111-2222-3333-4444-555555555555"))
+        XCTAssertFalse(clean.contains("alice"))
+        XCTAssertTrue(clean.contains("~/Library/x"))
+        XCTAssertEqual(FeedbackText.sanitize(String(repeating: "a", count: 50), max: 10).count, 10)
+    }
+
+    func testReplyToValidation() {
+        XCTAssertEqual(FeedbackText.normalizedReplyTo("  user@example.com "), "user@example.com")
+        XCTAssertNil(FeedbackText.normalizedReplyTo(""))
+        XCTAssertNil(FeedbackText.normalizedReplyTo("not-an-email"))
+        XCTAssertNil(FeedbackText.normalizedReplyTo("a b@example.com"))
+    }
+
+    func testServerLiteralsAreMaskedBeforeStoring() {
+        let masked = FeedbackService.mask(
+            "Сервер «Германия · свой» (de.example.com) недоступен, 203.0.113.7",
+            literals: ["Германия · свой", "de.example.com", "203.0.113.7", "", "ab"]
+        )
+        XCTAssertEqual(masked, "Сервер «<server>» (<server>) недоступен, <server>")
+    }
+
+    // MARK: Ledger
+
+    func testLedgerCountsRecoveryEpisodesAndDuration() {
+        var ledger = HealthLedger(firstSeen: t0)
+        ledger.recordState(protected: true, recovering: false, at: t0, calendar: calendar)
+        ledger.recordState(protected: false, recovering: true, at: t0 + 10, calendar: calendar)
+        ledger.recordState(protected: false, recovering: true, at: t0 + 20, calendar: calendar) // same episode
+        ledger.recordState(protected: true, recovering: false, at: t0 + 70, calendar: calendar)
+        let day = ledger.days[HealthLedger.dayKey(t0, calendar: calendar)]
+        XCTAssertEqual(day?.recoveringEpisodes, 1)
+        XCTAssertEqual(day?.recoveringSeconds, 60)
+        XCTAssertEqual(day?.protected, true)
+        XCTAssertNil(ledger.recoveringSince)
+        XCTAssertEqual(ledger.lastProblemAt, t0 + 10)
+    }
+
+    func testLedgerKeepsBoundedRedactedErrorsAndPrunesOldDays() {
+        var ledger = HealthLedger(firstSeen: t0)
+        for i in 0..<(HealthLedger.keepErrors + 5) {
+            ledger.recordError("error \(i) https://panel.example.com/api?token=SECRETVALUE123", at: t0 + Double(i), calendar: calendar)
+        }
+        XCTAssertEqual(ledger.errorEntries.count, HealthLedger.keepErrors)
+        XCTAssertFalse(ledger.errorEntries.contains { $0.message.contains("SECRETVALUE123") })
+        ledger.recordState(protected: true, recovering: false, at: t0 + days(40), calendar: calendar)
+        XCTAssertNil(ledger.days[HealthLedger.dayKey(t0, calendar: calendar)])
+        XCTAssertTrue(ledger.errorEntries.isEmpty)
+    }
+
+    func testSummaryHasCountersOnly() {
+        var ledger = HealthLedger(firstSeen: t0)
+        ledger.recordState(protected: true, recovering: false, at: t0 + days(2), calendar: calendar)
+        let summary = ledger.summary(
+            appVersion: "1.4.2", macOSVersion: "15.0", architecture: "arm64",
+            serverProtocols: ["vless", "VLESS", "amneziawg"], now: t0 + days(2), calendar: calendar
+        )
+        XCTAssertTrue(summary.contains("servers: 3 (amneziawg=1, vless=2)"))
+        XCTAssertTrue(summary.contains("protected days (30d): 1"))
+        XCTAssertTrue(summary.contains("days since first launch: 2"))
+    }
+
+    // MARK: Prompt policy
+
+    private func calmLedger() -> HealthLedger {
+        var ledger = HealthLedger(firstSeen: t0)
+        for d in 0..<4 {
+            ledger.recordState(protected: true, recovering: false, at: t0 + days(Double(5 + d)), calendar: calendar)
+        }
+        return ledger
+    }
+
+    func testPromptAfterCalmProtectedWeek() {
+        let now = t0 + days(8)
+        XCTAssertTrue(FeedbackPromptPolicy.shouldPrompt(ledger: calmLedger(), state: .init(), isProtectionActive: true, now: now, calendar: calendar))
+        XCTAssertFalse(FeedbackPromptPolicy.shouldPrompt(ledger: calmLedger(), state: .init(), isProtectionActive: false, now: now, calendar: calendar))
+    }
+
+    func testNoPromptTooEarlyAfterProblemOrWhenDeclined() {
+        XCTAssertFalse(FeedbackPromptPolicy.shouldPrompt(ledger: calmLedger(), state: .init(), isProtectionActive: true, now: t0 + days(6.5), calendar: calendar))
+
+        var withError = calmLedger()
+        withError.recordError("boom", at: t0 + days(8) - 3600, calendar: calendar)
+        XCTAssertFalse(FeedbackPromptPolicy.shouldPrompt(ledger: withError, state: .init(), isProtectionActive: true, now: t0 + days(8), calendar: calendar))
+
+        let now = t0 + days(8)
+        XCTAssertFalse(FeedbackPromptPolicy.shouldPrompt(ledger: calmLedger(), state: .init(neverAskAgain: true), isProtectionActive: true, now: now, calendar: calendar))
+        XCTAssertFalse(FeedbackPromptPolicy.shouldPrompt(ledger: calmLedger(), state: .init(lastRatedAt: now - days(100)), isProtectionActive: true, now: now, calendar: calendar))
+        XCTAssertFalse(FeedbackPromptPolicy.shouldPrompt(ledger: calmLedger(), state: .init(lastPostponedAt: now - days(10)), isProtectionActive: true, now: now, calendar: calendar))
+        XCTAssertTrue(FeedbackPromptPolicy.shouldPrompt(ledger: calmLedger(), state: .init(lastPostponedAt: now - days(31)), isProtectionActive: true, now: now, calendar: calendar))
+    }
+
+    // MARK: Crash summaries
+
+    private func ipsData(process: String, bugType: String = "309", simulated: Int = 0) -> Data {
+        let header: [String: Any] = [
+            "app_name": process, "app_version": "1.4.2", "bug_type": bugType, "is_simulated": simulated,
+            "timestamp": "2026-12-15 21:11:38.00 +0300", "name": process
+        ]
+        let body: [String: Any] = [
+            "procPath": "/Users/alice/Applications/VPNGuard.app/Contents/MacOS/VPNGuardApp",
+            "parentProc": "launchd",
+            "exception": ["type": "EXC_BREAKPOINT", "signal": "SIGTRAP"],
+            "termination": ["indicator": "Trace/BPT trap: 5"],
+            "faultingThread": 1,
+            "usedImages": [["name": "VPNGuardApp", "path": "/Users/alice/x"], ["name": "libswiftCore.dylib"]],
+            "threads": [
+                ["frames": [["imageIndex": 1, "symbol": "idle"]]],
+                ["frames": [
+                    ["imageIndex": 1, "symbol": "Swift._assertionFailure"],
+                    ["imageIndex": 0, "imageOffset": 4096]
+                ]]
+            ],
+            "asi": ["CoreFoundation": ["vless://secret@example.com"]]
+        ]
+        let h = try! JSONSerialization.data(withJSONObject: header)
+        let b = try! JSONSerialization.data(withJSONObject: body)
+        return h + Data("\n".utf8) + b
+    }
+
+    func testCrashSummaryTakesOnlyExceptionAndFaultingFrames() throws {
+        let summary = try XCTUnwrap(CrashReportSummarizer.summarize(ipsData(process: "VPNGuardApp")))
+        XCTAssertEqual(summary.process, "VPNGuardApp")
+        XCTAssertEqual(summary.version, "1.4.2")
+        XCTAssertEqual(summary.exception, "EXC_BREAKPOINT · SIGTRAP · Trace/BPT trap: 5")
+        XCTAssertEqual(summary.frames, ["libswiftCore.dylib Swift._assertionFailure", "VPNGuardApp 0x1000"])
+        let encoded = String(data: try JSONEncoder().encode(summary), encoding: .utf8) ?? ""
+        XCTAssertFalse(encoded.contains("alice"))
+        XCTAssertFalse(encoded.contains("vless"))
+        XCTAssertFalse(encoded.contains("launchd"))
+    }
+
+    func testCrashSummaryIgnoresForeignSimulatedAndNonCrashReports() {
+        XCTAssertNil(CrashReportSummarizer.summarize(ipsData(process: "Telegram")))
+        XCTAssertNil(CrashReportSummarizer.summarize(ipsData(process: "VPNGuardApp", simulated: 1)))
+        XCTAssertNil(CrashReportSummarizer.summarize(ipsData(process: "VPNGuardApp", bugType: "288")))
+        XCTAssertNil(CrashReportSummarizer.summarize(Data("garbage".utf8)))
+        XCTAssertTrue(CrashReportSummarizer.mayBeOwned(fileName: "vpnguard-netwatch-2026-12-15-211138.ips"))
+        XCTAssertFalse(CrashReportSummarizer.mayBeOwned(fileName: "Telegram_2026-12-15-004721_Mac.diag"))
+    }
+
+    // MARK: Service
+
+    @MainActor
+    private func makeService(
+        dir: URL? = nil,
+        clock: @escaping () -> Date,
+        configured: Bool = true,
+        transport: @escaping (URLRequest) async throws -> (Data, URLResponse)
+    ) -> (FeedbackService, UserDefaults) {
+        let suite = "FeedbackTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let url = URL(string: validURL)!
+        let service = FeedbackService(
+            defaults: defaults,
+            crashDirectories: dir.map { [$0] } ?? [],
+            now: clock,
+            endpoint: { configured ? url : nil },
+            transport: transport
+        )
+        return (service, defaults)
+    }
+
+    private static func ok(_ request: URLRequest, body: String = #"{"ok":true,"status":200}"#) -> (Data, URLResponse) {
+        (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+    }
+
+    @MainActor
+    func testAutoReportsDefaultOffAndUnconfiguredSendFails() async {
+        let (service, _) = makeService(clock: { self.t0 }, configured: false) { req in Self.ok(req) }
+        XCTAssertFalse(service.autoReportsEnabled)
+        XCTAssertFalse(service.isConfigured)
+        do {
+            try await service.sendFeedback(rating: 5, comment: "hi", replyTo: "", diagnostics: nil)
+            XCTFail("expected notConfigured")
+        } catch FeedbackService.SendError.notConfigured {
+        } catch {
+            XCTFail("unexpected \(error)")
+        }
+    }
+
+    @MainActor
+    func testFeedbackRecordIsPostedSanitizedAndMarksRated() async throws {
+        var captured: URLRequest?
+        let (service, _) = makeService(clock: { self.t0 }) { req in
+            captured = req
+            return Self.ok(req)
+        }
+        try await service.sendFeedback(
+            rating: 9,
+            comment: "great, but vless://11111111-2222-3333-4444-555555555555@example.com fails",
+            replyTo: "bad address",
+            diagnostics: nil
+        )
+        let request = try XCTUnwrap(captured)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.url?.host, "script.google.com")
+        let record = try JSONDecoder().decode(FeedbackRecord.self, from: try XCTUnwrap(request.httpBody))
+        XCTAssertEqual(record.kind, .feedback)
+        XCTAssertEqual(record.rating, 5)
+        XCTAssertNil(record.replyTo)
+        XCTAssertFalse(record.comment?.contains("11111111-2222") ?? true)
+        XCTAssertEqual(service.promptState.lastRatedAt, t0)
+    }
+
+    @MainActor
+    func testRejectedReplySurfacesStatus() async {
+        let (service, _) = makeService(clock: { self.t0 }) { req in Self.ok(req, body: #"{"ok":false,"status":429}"#) }
+        do {
+            try await service.sendFeedback(rating: 3, comment: "", replyTo: "", diagnostics: nil)
+            XCTFail("expected rejection")
+        } catch FeedbackService.SendError.rejected(let status) {
+            XCTAssertEqual(status, 429)
+        } catch {
+            XCTFail("unexpected \(error)")
+        }
+        XCTAssertNil(service.promptState.lastRatedAt)
+    }
+
+    @MainActor
+    func testCrashScanStartsFromBaselineAndSendsOnce() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("feedback-crash-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        var clock = Date().addingTimeInterval(-3600)
+        var posts = 0
+        let (service, _) = makeService(dir: dir, clock: { clock }) { req in
+            posts += 1
+            return Self.ok(req)
+        }
+
+        let old = dir.appendingPathComponent("VPNGuardApp-2026-01-01-000000.ips")
+        try ipsData(process: "VPNGuardApp").write(to: old)
+        try FileManager.default.setAttributes([.modificationDate: clock.addingTimeInterval(-60)], ofItemAtPath: old.path)
+        service.scanForNewCrashes() // first scan only sets the baseline
+        XCTAssertTrue(service.pendingCrashes.isEmpty)
+
+        clock = Date()
+        let fresh = dir.appendingPathComponent("vpnguard-netwatch-2026-12-15-000000.ips")
+        try ipsData(process: "vpnguard-netwatch").write(to: fresh)
+        service.scanForNewCrashes()
+        XCTAssertEqual(service.pendingCrashes.map(\.summary.process), ["vpnguard-netwatch"])
+
+        await service.runMaintenance() // auto reports off: nothing sent
+        XCTAssertEqual(posts, 0)
+
+        await service.sendPendingCrashes()
+        XCTAssertEqual(posts, 1)
+        XCTAssertTrue(service.pendingCrashes.isEmpty)
+        service.scanForNewCrashes()
+        XCTAssertTrue(service.pendingCrashes.isEmpty, "a sent crash is never offered again")
+    }
+}

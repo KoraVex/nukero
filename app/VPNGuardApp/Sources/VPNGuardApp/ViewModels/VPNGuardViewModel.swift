@@ -20,8 +20,16 @@ public final class VPNGuardViewModel {
     // MARK: - Published Core State
     public var status: SystemStatus = .initial
     public internal(set) var protectionState: ProtectionState = .off {
-        didSet { notifyTunnelTransitionIfNeeded(from: oldValue, to: protectionState) }
+        didSet {
+            notifyTunnelTransitionIfNeeded(from: oldValue, to: protectionState)
+            FeedbackService.shared.recordProtection(
+                active: protectionState.isProtectionActive,
+                recovering: protectionState.isTunnelRecovering
+            )
+        }
     }
+    /// Feedback sheet, opened from the sidebar or the rating prompt on the dashboard (ADR 0009).
+    public var showingFeedbackSheet: Bool = false
     @ObservationIgnored private var lastTunnelNotificationAt: Date = .distantPast
     public var statusError: String? = nil
 
@@ -261,6 +269,17 @@ public final class VPNGuardViewModel {
                     self.scheduleBackgroundExitIPResolution()
                 }
             }
+            FeedbackService.shared.contextProvider = { [weak self] in
+                FeedbackService.Context(
+                    appVersion: GitHubReleaseUpdater.shared.currentVersion,
+                    macOSVersion: ProcessInfo.processInfo.operatingSystemVersionString,
+                    architecture: GitHubReleaseInfo.currentArchitecture,
+                    serverProtocols: self?.servers.map(\.protocol) ?? [],
+                    sensitiveLiterals: (self?.servers ?? []).flatMap { [$0.name, $0.host, $0.sni ?? ""] }
+                        + [self?.status.relayIp ?? "", self?.status.exitIp ?? ""]
+                )
+            }
+            FeedbackService.shared.startMaintenance()
             startTimers()
             startNetworkMonitor()
             pauseController.startWorkspaceObservers()
@@ -284,6 +303,7 @@ public final class VPNGuardViewModel {
     }
 
     public func showToast(_ message: String, isError: Bool = false) {
+        if isError { FeedbackService.shared.recordError(message) }
         self.toastMessage = message
         self.toastIsError = isError
 

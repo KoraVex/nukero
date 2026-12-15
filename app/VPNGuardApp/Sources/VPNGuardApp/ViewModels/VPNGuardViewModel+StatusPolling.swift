@@ -286,6 +286,10 @@ extension VPNGuardViewModel {
                 self.protectionState = .off
             }
 
+            FeedbackService.shared.recordProtection(
+                active: protectionState.isProtectionActive,
+                recovering: protectionState.isTunnelRecovering
+            )
             self.statusError = nil
             self.lastPeriodicSyncAt = Date()
             reloadServersIfActiveChanged(statusActiveId: newStatus.activeServerId, fast: fast)

@@ -3,6 +3,9 @@ import SwiftUI
 public struct DashboardView: View {
     @Bindable var vm: VPNGuardViewModel
     private let releaseUpdater = GitHubReleaseUpdater.shared
+    private let feedback = FeedbackService.shared
+    /// Hides the rating card for this session after "Later" without waiting for a re-render of the policy.
+    @State private var ratingPromptHandled: Bool = false
     /// Observed so turning warnings off in the menu bar hides the banner at once.
     @AppStorage(SubscriptionAlertNotifier.enabledKey) private var warnAboutSubscriptionExpiry: Bool = true
 
@@ -54,6 +57,36 @@ public struct DashboardView: View {
                         ) {
                             vm.requestedNavigationSection = .server
                         }
+                    }
+
+                    if !feedback.pendingCrashes.isEmpty && !feedback.autoReportsEnabled {
+                        FeedbackCrashBanner(
+                            crashes: feedback.pendingCrashes,
+                            isConfigured: feedback.isConfigured,
+                            onSend: { Task { await sendCrashes() } },
+                            onAlwaysSend: {
+                                feedback.autoReportsEnabled = true
+                                Task { await sendCrashes() }
+                            },
+                            onDismiss: { feedback.dismissPendingCrashes() }
+                        )
+                    }
+
+                    if !ratingPromptHandled && feedback.shouldPromptForRating(isProtectionActive: vm.isProtectionActive) {
+                        FeedbackRatingPromptCard(
+                            onRate: {
+                                ratingPromptHandled = true
+                                vm.showingFeedbackSheet = true
+                            },
+                            onLater: {
+                                ratingPromptHandled = true
+                                feedback.postponePrompt()
+                            },
+                            onNever: {
+                                ratingPromptHandled = true
+                                feedback.neverAskAgain()
+                            }
+                        )
                     }
 
                     ForEach(vm.status.advisoryWarnings, id: \.self) { warning in
@@ -408,6 +441,16 @@ public struct DashboardView: View {
                 }
                 .disabled(vm.isRunningAudit)
             }
+        }
+    }
+
+    private func sendCrashes() async {
+        let count = feedback.pendingCrashes.count
+        await feedback.sendPendingCrashes()
+        if feedback.pendingCrashes.isEmpty {
+            vm.showToast(L("Отчёт о сбое отправлен (%@). Спасибо!", "\(count)"), isError: false)
+        } else {
+            vm.showToast(L("Не удалось отправить отчёт о сбое, повторю позже."), isError: false)
         }
     }
 }
