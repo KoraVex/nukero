@@ -72,14 +72,9 @@ final class Phase2SubscriptionExportTests: XCTestCase {
         XCTAssertFalse(SecretRedactor.redact("X-HWID: \(h1)").contains(h1))
 
         // Cross-origin redirect strips X-HWID
-        let lock = NSLock()
-        var stdins: [String] = []
+        let recorder = StdinRecorder()
         let runner = RedirectStubRunner { _, stdin in
-            let s = String(decoding: stdin ?? Data(), as: UTF8.self)
-            lock.lock()
-            let callIndex = stdins.count
-            stdins.append(s)
-            lock.unlock()
+            let callIndex = recorder.append(String(decoding: stdin ?? Data(), as: UTF8.self))
             if callIndex == 0 {
                 return CommandOutput(status: 0, stdout: "HTTP/1.1 302 Found\r\nLocation: https://cdn.example.net/list\r\n\r\n")
             }
@@ -92,6 +87,7 @@ final class Phase2SubscriptionExportTests: XCTestCase {
             resolver: { _ in ["203.0.113.10"] }
         )
         _ = try res.get()
+        let stdins = recorder.values
         XCTAssertEqual(stdins.count, 2)
         XCTAssertTrue(stdins[0].contains(h1))
         XCTAssertFalse(stdins[1].contains(h1), "X-HWID must be stripped on cross-origin redirect")
@@ -239,5 +235,25 @@ final class Phase2SubscriptionExportTests: XCTestCase {
         let jsonOut = e3.payload["payload"]?.stringValue ?? ""
         XCTAssertTrue(jsonOut.contains("203.0.113.30"))
         XCTAssertFalse(jsonOut.contains("freedom"))
+    }
+}
+
+/// Thread-safe log of the stdin each stubbed fetch received.
+private final class StdinRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [String] = []
+
+    /// Appends `value` and returns its zero-based call index.
+    func append(_ value: String) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        stored.append(value)
+        return stored.count - 1
+    }
+
+    var values: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return stored
     }
 }

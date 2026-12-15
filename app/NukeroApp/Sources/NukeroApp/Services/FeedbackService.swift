@@ -357,12 +357,14 @@ public final class FeedbackService {
         if let data = try? JSONEncoder().encode(promptState) { defaults.set(data, forKey: Self.promptStateKey) }
     }
 
-    /// Replaces each literal (longest first, at least 3 characters) with `<server>`.
+    /// Replaces each literal (longest first, at least 3 characters, ignoring case) with `<server>`.
     nonisolated static func mask(_ text: String, literals: [String]) -> String {
-        let candidates = Set(literals.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
+        let candidates = Set(literals.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
             .filter { $0.count >= 3 }
             .sorted { $0.count > $1.count }
-        return candidates.reduce(text) { $0.replacingOccurrences(of: $1, with: "<server>") }
+        return candidates.reduce(text) {
+            $0.replacingOccurrences(of: $1, with: "<server>", options: .caseInsensitive)
+        }
     }
 
     private static func decode<T: Decodable>(_ type: T.Type, _ data: Data?) -> T? {
