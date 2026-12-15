@@ -241,6 +241,77 @@ public enum XrayConfigBuilder {
         return [exitOut]
     }
 
+    /// Parses a share-link `fragment=<packets>,<length>,<interval>` parameter into an Xray 26.11.9
+    /// `streamSettings.finalmask.tcp` fragment mask (ADR 0008, no `freedom` outbound).
+    public static func parseFragmentQueryParam(_ raw: String) throws -> JSONValue {
+        let parts = raw.split(separator: ",", omittingEmptySubsequences: false).map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard parts.count == 3 else {
+            throw ServerCoreError.message("Invalid fragment parameter (expected 'packets,length,interval', e.g. 'tlshello,100-200,10-20')")
+        }
+        let packets = parts[0]
+        let length = parts[1]
+        let interval = parts[2]
+        guard packets == "tlshello" || isValidIntRange(packets, minVal: 1, maxVal: 65535) else {
+            throw ServerCoreError.message("Invalid fragment packets '\(packets)' (expected 'tlshello' or integer range)")
+        }
+        guard isValidIntRange(length, minVal: 1, maxVal: 4096) else {
+            throw ServerCoreError.message("Invalid fragment length '\(length)' (expected 1..4096 or 'min-max')")
+        }
+        guard isValidIntRange(interval, minVal: 0, maxVal: 10_000) else {
+            throw ServerCoreError.message("Invalid fragment interval '\(interval)' (expected 0..10000 ms or 'min-max')")
+        }
+        return .object([
+            "type": .string("fragment"),
+            "settings": .object([
+                "packets": .string(packets),
+                "length": .string(length),
+                "interval": .string(interval),
+            ]),
+        ])
+    }
+
+    /// Builds a validated Xray 26.11.9 `streamSettings.finalmask.udp` noise mask (ADR 0008).
+    public static func buildUDPNoiseMask(randRange: String = "10-20", delayRange: String = "10-16", reset: Int = 0) throws -> JSONValue {
+        guard isValidIntRange(randRange, minVal: 1, maxVal: 1200) else {
+            throw ServerCoreError.message("Invalid UDP noise rand range '\(randRange)'")
+        }
+        guard isValidIntRange(delayRange, minVal: 0, maxVal: 5000) else {
+            throw ServerCoreError.message("Invalid UDP noise delay range '\(delayRange)'")
+        }
+        guard (0...3600).contains(reset) else {
+            throw ServerCoreError.message("Invalid UDP noise reset '\(reset)'")
+        }
+        return .object([
+            "type": .string("noise"),
+            "settings": .object([
+                "reset": .int(Int64(reset)),
+                "noise": .array([
+                    .object([
+                        "rand": .string(randRange),
+                        "delay": .string(delayRange),
+                    ]),
+                ]),
+            ]),
+        ])
+    }
+
+    private static func isValidIntRange(_ raw: String, minVal: Int, maxVal: Int) -> Bool {
+        let parts = raw.split(separator: "-", omittingEmptySubsequences: false)
+        guard (1...2).contains(parts.count) else { return false }
+        var vals: [Int] = []
+        for p in parts {
+            let s = String(p)
+            guard !s.isEmpty, s.allSatisfy(\.isNumber), let n = Int(s), (minVal...maxVal).contains(n) else {
+                return false
+            }
+            vals.append(n)
+        }
+        if vals.count == 2 { return vals[0] <= vals[1] }
+        return true
+    }
+
     /// Compose a 2-hop Xray config where `exitConfig`'s proxy outbound dials through `relayConfig` (`dialerProxy: "relay-entry"`).
     public static func buildChainedConfig(
         exitConfig: [String: JSONValue],
@@ -248,6 +319,10 @@ public enum XrayConfigBuilder {
     ) throws -> [String: JSONValue] {
         var exitOut = try extractPrimaryProxyOutbound(exitConfig)
         var relayOut = try extractPrimaryProxyOutbound(relayConfig)
+
+        if (exitOut["protocol"]?.stringValue ?? "").lowercased() == "hysteria" {
+            throw ServerCoreError.message("Hysteria 2 is not supported as a 2-hop exit behind a TCP relay")
+        }
 
         exitOut.removeValue(forKey: "sendThrough")
         relayOut.removeValue(forKey: "sendThrough")

@@ -517,9 +517,11 @@ public enum SingBoxBuilder {
         let data = try cfg.encodeData(pretty: true, sortedKeys: false)
         try AtomicFile.write(data, to: paths.singboxConfPath, mode: 0o600)
         if !ips.isEmpty {
+            let portRange = RelayEndpointResolver.getActiveRelayPortRange(paths: paths)
             let egressRes = PFEgress.apply(
                 ips: ips,
                 port: String(port),
+                udpPortRange: portRange,
                 file: paths.pfEgressFile,
                 load: false,
                 runner: runner

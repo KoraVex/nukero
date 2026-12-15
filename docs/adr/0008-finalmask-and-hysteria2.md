@@ -1,0 +1,64 @@
+# ADR 0008 — Anti-DPI (`finalmask`) и Hysteria 2 в Xray 26.11.9
+
+- Статус: принято (`v1.3.0`)
+- Дата: 2026-12-15
+
+## Контекст
+
+1. В Xray 26.11.9 устарел механизм `fragment`/`noises` внутри `freedom`-outbound (`This feature "fragment" in Freedom is deprecated... migrated to "streamSettings.finalmask.tcp"`). Ослаблять инвариант «в `xray.json` нет `freedom`/`direct`» не требуется.
+2. Xray 26.11.9 нативно поддерживает Hysteria 2 (`protocol: "hysteria"` + `streamSettings.network: "hysteria"`), обфускацию Salamander (`finalmask.udp[].type = "salamander"`) и port hopping (`finalmask.udp[].type = "udphop"`). Отдельный движок `vpnguard-hy2` и тег `with_quic` в `sing-box` не нужны.
+
+## Подтверждённая схема Xray 26.11.9 (Шаг 0 — live spike)
+
+Проверено позитивными и негативными тестами против `/usr/local/libexec/vpnguard-xray run -test -c stdin:`:
+
+1. **TCP TLS Fragment (`streamSettings.finalmask.tcp`):**
+   ```json
+   "finalmask": {
+     "tcp": [
+       {
+         "type": "fragment",
+         "settings": {
+           "packets": "tlshello",
+           "length": "100-200",
+           "interval": "10-20"
+         }
+       }
+     ]
+   }
+   ```
+   - `length` и `interval` валидируются Xray как `Int32Range` (`"N"` или `"N-M"`).
+   - Для REALITY фрагментация не нужна и может мешать рукопожатию (UI показывает предупреждение).
+   - В 2-hop цепочке `finalmask` размещается на `relay-entry`.
+
+2. **UDP Noise (`streamSettings.finalmask.udp`):**
+   ```json
+   "finalmask": {
+     "udp": [
+       {
+         "type": "noise",
+         "settings": {
+           "reset": 0,
+           "noise": [{ "rand": "10-20", "delay": "10-16" }]
+         }
+       }
+     ]
+   }
+   ```
+
+3. **Hysteria 2 + Salamander + Port Hopping (`udphop`):**
+   - Outbound: `"protocol": "hysteria"`, `"settings": { "version": 2, "address": "<host>", "port": <port> }`.
+   - Transport: `"network": "hysteria"`, `"hysteriaSettings": { "version": 2, "auth": "<auth>" }`, `"security": "tls"`, `"tlsSettings": { "serverName": "<sni>", "allowInsecure": <bool> }`.
+   - Salamander: `finalmask.udp` элемент `{"type": "salamander", "settings": {"password": "<obfs-password>"}}`.
+   - Port hopping (`mport=start-end`): `finalmask.udp` элемент `{"type": "udphop", "settings": {"mode": "intervalremote", "interval": "15-30", "remotePorts": "<start>-<end>"}}`.
+   - Hysteria 2 как exit-узел в 2-hop за TCP-релеем не поддерживается в первой версии (явная ошибка в `buildChainedConfig`).
+
+4. **PF `vpnguard/egress` для Hysteria 2 с port hopping:**
+   - При наличии `portRange` у активного Hy2-сервера `PFEgress` генерирует UDP-правило диапазона:
+     `pass out quick proto udp from any to { <relay IPs> } port <start>:<end> group 889 keep state (if-bound)`
+   - Жёсткая валидация: `1 <= start < end <= 65535`, ширина диапазона `end - start <= 10000` портов, IP-адреса всегда запиннены.
+
+## Последствия
+
+- Инвариант «ноль `freedom`/`direct` в `xray.json`» полностью сохранён.
+- Единый источник истины для PF `vpnguard/egress`, `active_server.json` и `server sync-pf` — `RelayEndpointResolver`.

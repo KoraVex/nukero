@@ -83,7 +83,7 @@ public enum DeepLinkParser {
                 return nil
             }
             return .subscription(url: cleaned, displayHost: host)
-        case .vless, .trojan, .vmess, .shadowsocks, .socks, .amneziaKey, .amneziaWGConf, .xrayJSON:
+        case .vless, .trojan, .vmess, .shadowsocks, .socks, .hysteria2, .amneziaKey, .amneziaWGConf, .xrayJSON:
             let host = extractDisplayHost(from: cleaned, format: fmt)
             return .server(payload: cleaned, format: fmt, displayHost: host)
         case .httpProxy, .unknown:
@@ -106,7 +106,7 @@ public enum DeepLinkParser {
 
     private static func extractDisplayHost(from payload: String, format: ServerImportFormat) -> String {
         switch format {
-        case .vless, .trojan, .socks, .httpProxy:
+        case .vless, .trojan, .socks, .httpProxy, .hysteria2:
             if let url = URL(string: payload), let h = punycodeHost(from: url), !h.isEmpty {
                 return h
             }

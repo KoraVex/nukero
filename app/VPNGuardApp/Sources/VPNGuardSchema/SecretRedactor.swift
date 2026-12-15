@@ -3,7 +3,7 @@ import Foundation
 /// Single redaction engine shared across CLI logs, crash output, and `vpnguard-netwatch`.
 public enum SecretRedactor {
     private static let uriRegex = try? NSRegularExpression(
-        pattern: #"\b(vless|trojan|ss|vmess|vpn|socks|socks5)://[^\s"'<>]+"#,
+        pattern: #"\b(vless|trojan|ss|vmess|vpn|socks|socks5|hysteria2|hy2)://[^\s"'<>]+"#,
         options: [.caseInsensitive]
     )
     private static let httpCredsURIRegex = try? NSRegularExpression(
@@ -31,7 +31,7 @@ public enum SecretRedactor {
         options: [.caseInsensitive]
     )
     private static let queryParamRegex = try? NSRegularExpression(
-        pattern: #"([?&](?:pbk|publicKey|sid|shortId|password|psk|secret|token|auth|sub)=)[^&\s#]+"#,
+        pattern: #"([?&](?:pbk|publicKey|sid|shortId|password|obfs-password|psk|secret|token|auth|sub)=)[^&\s#]+"#,
         options: [.caseInsensitive]
     )
     private static let queryEncryptionRegex = try? NSRegularExpression(

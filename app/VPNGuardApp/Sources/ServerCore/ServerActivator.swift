@@ -175,7 +175,8 @@ public enum ServerActivator {
         // Offline activation: update configs & active_server.json without kickstarting daemons
         if !vpnActive {
             do {
-                let egRes = PFEgress.apply(ips: resolvedIPs, port: String(port), file: paths.pfEgressFile, load: false, runner: runner)
+                let portRange = RelayEndpointResolver.extractPortRange(from: servers[egressIdx].objectValue ?? server)
+                let egRes = PFEgress.apply(ips: resolvedIPs, port: String(port), udpPortRange: portRange, file: paths.pfEgressFile, load: false, runner: runner)
                 if !egRes.ok {
                     return ActivationResult(ok: false, message: "Failed saving offline server configuration: \(egRes.message)")
                 }
@@ -240,7 +241,8 @@ public enum ServerActivator {
             }
 
             // 1. Update persistent pf.egress.conf & live sub-anchor vpnguard/egress
-            let egRes = PFEgress.apply(ips: resolvedIPs, port: String(port), file: paths.pfEgressFile, load: true, runner: runner)
+            let portRange = RelayEndpointResolver.extractPortRange(from: servers[egressIdx].objectValue ?? server)
+            let egRes = PFEgress.apply(ips: resolvedIPs, port: String(port), udpPortRange: portRange, file: paths.pfEgressFile, load: true, runner: runner)
             if !egRes.ok {
                 rollback()
                 return ActivationResult(ok: false, message: "Failed updating PF sub-anchor vpnguard/egress: \(egRes.message)")

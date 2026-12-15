@@ -420,7 +420,8 @@ public enum ServerCommands {
 
                 ips = Array(Set(ips)).sorted()
 
-                let egRes = PFEgress.apply(ips: ips, port: String(port), file: paths.pfEgressFile, load: true, runner: runner)
+                let portRange = RelayEndpointResolver.getActiveRelayPortRange(paths: paths)
+                let egRes = PFEgress.apply(ips: ips, port: String(port), udpPortRange: portRange, file: paths.pfEgressFile, load: true, runner: runner)
                 if !egRes.ok {
                     outcome = .error(egRes.message)
                     return

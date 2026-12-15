@@ -513,6 +513,10 @@ public enum XrayURLProber {
             servers[0] = .object(first)
             settings["servers"] = .array(servers)
             outbound["settings"] = .object(settings)
+        } else if let addr = settings["address"]?.stringValue {
+            originalHost = addr
+            settings["address"] = .string(resolvedIP)
+            outbound["settings"] = .object(settings)
         }
 
         // Preserve TLS SNI when substituting a domain address with its resolved IPv4.

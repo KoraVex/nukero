@@ -328,6 +328,7 @@ public enum ServerImportFormat: Equatable, Sendable {
     case shadowsocks
     case socks
     case httpProxy
+    case hysteria2
     case amneziaKey
     case amneziaWGConf
     case xrayJSON
@@ -349,6 +350,7 @@ public enum ServerImportFormat: Equatable, Sendable {
         if lowered.hasPrefix("ss://") { return .shadowsocks }
         if lowered.hasPrefix("socks://") || lowered.hasPrefix("socks5://") { return .socks }
         if lowered.hasPrefix("http://") { return .httpProxy }
+        if lowered.hasPrefix("hysteria2://") || lowered.hasPrefix("hy2://") { return .hysteria2 }
         if lowered.hasPrefix("vpn://") { return .amneziaKey }
         if lowered.hasPrefix("https://") { return .subscription }
         if trimmed.hasPrefix("{") { return .xrayJSON }

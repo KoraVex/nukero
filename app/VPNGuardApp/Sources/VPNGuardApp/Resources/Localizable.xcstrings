@@ -11808,6 +11808,22 @@
           }
         }
       }
+    },
+    "Ссылка Hysteria 2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hysteria 2 Link"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hysteria 2 链接"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

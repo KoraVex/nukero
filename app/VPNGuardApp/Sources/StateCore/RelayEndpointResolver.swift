@@ -1,6 +1,7 @@
 import CoreRuntime
 import Darwin
 import Foundation
+import SysNetCore
 import VPNGuardSchema
 
 /// Active relay endpoint resolution and 0644 `active_server.json` metadata sync.
@@ -76,6 +77,10 @@ public enum RelayEndpointResolver {
                let first = servers.first?.objectValue,
                let addr = first["address"]?.stringValue {
                 let port = first["port"]?.intValue ?? 443
+                return (addr.trimmingCharacters(in: .whitespacesAndNewlines), port)
+            }
+            if let addr = settings["address"]?.stringValue {
+                let port = settings["port"]?.intValue ?? 443
                 return (addr.trimmingCharacters(in: .whitespacesAndNewlines), port)
             }
         }
@@ -156,6 +161,29 @@ public enum RelayEndpointResolver {
         return ([], 443)
     }
 
+    /// Parses an optional Hysteria 2 UDP port-hopping range (`"start-end"`) from a server profile.
+    public static func extractPortRange(from server: [String: JSONValue]) -> (start: Int, end: Int)? {
+        guard (server["protocol"]?.stringValue ?? "").lowercased() == "hysteria",
+              let raw = server["portRange"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else {
+            return nil
+        }
+        return try? PFEgress.validatePortRange(raw)
+    }
+
+    public static func getActiveRelayPortRange(paths: VPNGuardPaths = .system) -> (start: Int, end: Int)? {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: paths.serversFilePath),
+           let data = try? Data(contentsOf: URL(fileURLWithPath: paths.serversFilePath)),
+           let parsed = try? JSONValue.parse(data: data),
+           let store = parsed.objectValue,
+           let activeSrv = findServerById(store: store, serverId: store["activeId"]?.stringValue) {
+            let egress = effectiveEgressServer(store: store, server: activeSrv)
+            return extractPortRange(from: egress)
+        }
+        return nil
+    }
+
     public static func getActiveRelayIP(
         paths: VPNGuardPaths = .system,
         prober: BypassProbing? = nil
@@ -189,6 +217,7 @@ public enum RelayEndpointResolver {
         var activeName: String?
         var relayIp: String?
         var relayPort = 443
+        var relayPortRange: String?
         var relayServerId: String?
         var relayServerName: String?
         var engine = UpstreamEngineKind.xray
@@ -204,6 +233,9 @@ public enum RelayEndpointResolver {
             let resolved = (egress["resolvedIps"]?.arrayValue ?? []).compactMap { $0.stringValue }.filter { !$0.isEmpty }
             relayIp = resolved.first ?? egress["host"]?.stringValue
             relayPort = egress["port"]?.intValue ?? 443
+            if let range = extractPortRange(from: egress) {
+                relayPortRange = "\(range.start)-\(range.end)"
+            }
         }
 
         let preferred = effectivePreferredId(store: store)
@@ -214,6 +246,7 @@ public enum RelayEndpointResolver {
             "activeServerName": activeName.map(JSONValue.string) ?? .null,
             "relayIp": relayIp.map(JSONValue.string) ?? .null,
             "relayPort": .int(Int64(relayPort)),
+            "relayPortRange": relayPortRange.map(JSONValue.string) ?? .null,
             "relayServerId": relayServerId.map(JSONValue.string) ?? .null,
             "relayServerName": relayServerName.map(JSONValue.string) ?? .null,
             "engine": .string(engine.rawValue),

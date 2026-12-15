@@ -34,6 +34,7 @@ extension ServerImportFormat {
         case .shadowsocks: return L("Ссылка Shadowsocks")
         case .socks: return L("Прокси SOCKS5")
         case .httpProxy: return L("Прокси HTTP")
+        case .hysteria2: return L("Ссылка Hysteria 2")
         case .amneziaKey: return L("Ключ Amnezia (vpn://)")
         case .amneziaWGConf: return L("Конфигурация WireGuard / AmneziaWG (.conf)")
         case .xrayJSON: return L("JSON-конфиг Xray")
@@ -54,7 +55,7 @@ extension ServerImportFormat {
             return AmneziaWGConfPreview.parse(trimmed) != nil
         case .amneziaKey:
             return trimmed.count > "vpn://".count
-        case .trojan, .vmess, .shadowsocks, .socks, .httpProxy:
+        case .trojan, .vmess, .shadowsocks, .socks, .httpProxy, .hysteria2:
             guard let scheme = trimmed.range(of: "://") else { return false }
             let body = trimmed[scheme.upperBound...]
             return !body.isEmpty && !body.contains(where: \.isWhitespace)
