@@ -5,9 +5,9 @@ import VPNGuardSchema
 
 /// The only receiver the app may talk to: an owner's Google Apps Script web app.
 public enum FeedbackEndpoint {
-    /// Filled in after the owner deploys `services/feedback/Code.gs` (see its README).
-    /// Empty means "sending is not configured": the app keeps its journal locally and says so.
-    public static let configuredURLString = ""
+    /// The owner's deployment of `services/feedback/Code.gs` (see its README). Not a secret: the
+    /// receiver rate-limits. Empty would mean "sending is not configured".
+    public static let configuredURLString = "https://script.google.com/macros/s/AKfycbwXhAWQBgZILTKLTxE-Om5R5Q82O0E_LydSL04qDG12X731fH6jdqEspr4syroik7eC/exec"
 
     /// Accepts only `https://script.google.com/macros/s/<id>/exec` so a tampered default can
     /// never send reports anywhere else.
