@@ -740,6 +740,8 @@ Defaults:%admin env_reset
     /usr/local/bin/vpnguard server sub-delete --stdin, \
     /usr/local/bin/vpnguard failover on, \
     /usr/local/bin/vpnguard failover off, \
+    /usr/local/bin/vpnguard failover failback on, \
+    /usr/local/bin/vpnguard failover failback off, \
     /usr/local/bin/vpnguard test, \
     /usr/local/bin/vpnguard test --json, \
     /usr/local/bin/vpnguard logs --json

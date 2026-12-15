@@ -798,6 +798,17 @@ public final class VPNGuardService {
         }
     }
 
+    /// Stores whether vpnguard-netwatch returns to the preferred server on its own (`failover.json` `failback`).
+    public func setAutoFailback(enabled: Bool) async throws {
+        let result = enabled
+            ? await executor.execute(arguments: ["failover", "failback", "on"], timeout: 20.0)
+            : await executor.execute(arguments: ["failover", "failback", "off"], timeout: 20.0)
+        guard result.isSuccess else {
+            let details = result.stderr.isEmpty ? result.stdout : result.stderr
+            throw VPNGuardError.commandFailed(Self.sanitizeCLIError(details, fallback: L("Не удалось сохранить настройку автовозврата")))
+        }
+    }
+
     public func syncPfEgress() async throws {
         let result = await executor.execute(arguments: ["server", "sync-pf"], timeout: 25.0)
         if !result.isSuccess {
@@ -846,7 +857,8 @@ public final class VPNGuardService {
             do {
                 let (_, response) = try await session.data(for: req)
                 let ms = max(1, Int(round(Date().timeIntervalSince(started) * 1000.0)))
-                if let http = response as? HTTPURLResponse, (200...399).contains(http.statusCode) {
+                // generate_204 answers exactly 204; a 200/30x is a portal or a middlebox, not the tunnel.
+                if let http = response as? HTTPURLResponse, http.statusCode == 204 {
                     return (true, ms, nil)
                 }
                 let code = (response as? HTTPURLResponse)?.statusCode ?? -1

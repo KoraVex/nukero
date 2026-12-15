@@ -254,8 +254,8 @@ public struct MenuBarExtraView: View {
 
     private var serverAndLocationCard: some View {
         let canExpandServers = vm.servers.count > 1
-        let activeName = vm.activeServer?.name ?? vm.status.activeServerName ?? L("Сервер не выбран")
-        let location = vm.isProtectionActive ? vm.status.exitLocation?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        let activeName = vm.displayedActiveServerName ?? L("Сервер не выбран")
+        let location = vm.isProtectionActive ? VPNGuardViewModel.splitExitLocation(vm.status.exitLocation) : nil
 
         return VGCard(padding: VGPrimitives.Space.s10) {
             VStack(alignment: .leading, spacing: VGPrimitives.Space.s4) {
@@ -296,31 +296,48 @@ public struct MenuBarExtraView: View {
                     ? L("Сервер: %@. Нажмите, чтобы выбрать другой сервер", "\(activeName)")
                     : L("Сервер: %@. Открыть настройки серверов", "\(activeName)"))
 
-                // Compact Exit IP + Location subtitle (only when protection is active and exitIp is available)
-                if vm.isProtectionActive, let ip = vm.status.exitIp, !ip.isEmpty {
-                    HStack(spacing: VGPrimitives.Space.s4) {
-                        Text(ip)
-                            .font(VGTokens.Typography.monoCaptionEmphasis)
-                            .monospacedDigit()
-                            .foregroundStyle(VGTokens.Colors.textSecondary)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .layoutPriority(2)
-
-                        VGCopyButton(ip, helpText: L("Скопировать выходной IP"))
-                            .layoutPriority(2)
-
-                        if let location, !location.isEmpty {
-                            Spacer(minLength: VGPrimitives.Space.s6)
-                            Text(location)
-                                .font(VGTokens.Typography.caption)
+                // Exit IP + location. The row stays in place while protection is on — with the IP,
+                // a lookup in progress, or a note that it is unknown — so the card does not jump.
+                if vm.isProtectionActive {
+                    if let ip = vm.status.exitIp, !ip.isEmpty {
+                        HStack(spacing: VGPrimitives.Space.s4) {
+                            Text(ip)
+                                .font(VGTokens.Typography.monoCaptionEmphasis)
+                                .monospacedDigit()
                                 .foregroundStyle(VGTokens.Colors.textSecondary)
                                 .lineLimit(1)
-                                .truncationMode(.tail)
-                                .layoutPriority(0)
-                        } else {
-                            Spacer(minLength: 0)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .layoutPriority(2)
+
+                            VGCopyButton(ip, helpText: L("Скопировать выходной IP"))
+                                .layoutPriority(2)
+
+                            if let location {
+                                Spacer(minLength: VGPrimitives.Space.s6)
+                                Text(location.place)
+                                    .font(VGTokens.Typography.caption)
+                                    .foregroundStyle(VGTokens.Colors.textSecondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                    .layoutPriority(0)
+                                    .help(location.org.map { "\(location.place) · \($0)" } ?? location.place)
+                            } else {
+                                Spacer(minLength: 0)
+                            }
                         }
+                    } else {
+                        HStack(spacing: VGPrimitives.Space.s4) {
+                            if vm.isExitIPResolutionPending {
+                                SakugaCompactSpinner()
+                                    .accessibilityHidden(true)
+                                Text(L("Определяем выходной IP…"))
+                            } else {
+                                Text(L("Выходной IP не определён"))
+                            }
+                        }
+                        .font(VGTokens.Typography.caption)
+                        .foregroundStyle(VGTokens.Colors.textSecondary)
+                        .lineLimit(1)
                     }
                 }
 

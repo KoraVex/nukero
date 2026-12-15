@@ -449,62 +449,119 @@ public struct ServerConfigView: View {
     private var autoFailoverSection: some View {
         let isFailed = vm.tunnelHealthOk == false
         return VGCard(padding: 14) {
-            HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: VGTokens.Radius.control, style: .continuous)
-                        .fill((isFailed ? VGTokens.Colors.statusDanger : VGTokens.Colors.statusProtected).opacity(0.14))
-                        .frame(width: 34, height: 34)
-                    Image(systemName: vm.isRunningFailover ? "arrow.triangle.2.circlepath" : "waveform.path.ecg")
-                        .font(VGTokens.Typography.iconMedium)
-                        .foregroundStyle(isFailed ? VGTokens.Colors.statusDanger : VGTokens.Colors.statusProtected)
-                        .accessibilityHidden(true)
-                }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text(L("Автопереключение при обрыве (Auto-Failover)"))
-                            .font(VGTokens.Typography.cardTitle)
-                            .foregroundStyle(VGTokens.Colors.textPrimary)
-
-                        if let ok = vm.tunnelHealthOk {
-                            VGStatusBadge(
-                                ok ? L("Туннель ОК · %@ мс", "\(vm.tunnelLatencyMs ?? 0)") : L("Туннель не отвечает"),
-                                tone: ok ? .protected : .danger,
-                                showDot: true
-                            )
-                        }
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 14) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: VGTokens.Radius.control, style: .continuous)
+                            .fill((isFailed ? VGTokens.Colors.statusDanger : VGTokens.Colors.statusProtected).opacity(0.14))
+                            .frame(width: 34, height: 34)
+                        Image(systemName: vm.isRunningFailover ? "arrow.triangle.2.circlepath" : "waveform.path.ecg")
+                            .font(VGTokens.Typography.iconMedium)
+                            .foregroundStyle(isFailed ? VGTokens.Colors.statusDanger : VGTokens.Colors.statusProtected)
+                            .accessibilityHidden(true)
                     }
 
-                    if let cooldown = vm.failoverCooldownUntil {
-                        TimelineView(.periodic(from: .now, by: 1.0)) { context in
-                            let remaining = cooldown.timeIntervalSince(context.date)
-                            if remaining > 0 {
-                                Text(L("Рабочих серверов нет, повтор через %@ с. Kill-Switch остаётся активным.", "\(Int(ceil(remaining)))"))
-                                    .font(VGTokens.Typography.caption)
-                                    .monospacedDigit()
-                                    .foregroundStyle(VGTokens.Colors.statusWarning)
-                            } else {
-                                failoverDetailText
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 8) {
+                            Text(L("Автопереключение при обрыве (Auto-Failover)"))
+                                .font(VGTokens.Typography.cardTitle)
+                                .foregroundStyle(VGTokens.Colors.textPrimary)
+
+                            if let ok = vm.tunnelHealthOk {
+                                VGStatusBadge(
+                                    ok ? L("Туннель ОК · %@ мс", "\(vm.tunnelLatencyMs ?? 0)") : L("Туннель не отвечает"),
+                                    tone: ok ? .protected : .danger,
+                                    showDot: true
+                                )
                             }
                         }
-                    } else {
-                        failoverDetailText
+
+                        if let cooldown = vm.failoverCooldownUntil {
+                            TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                                let remaining = cooldown.timeIntervalSince(context.date)
+                                if remaining > 0 {
+                                    Text(L("Рабочих серверов нет, повтор через %@ с. Kill-Switch остаётся активным.", "\(Int(ceil(remaining)))"))
+                                        .font(VGTokens.Typography.caption)
+                                        .monospacedDigit()
+                                        .foregroundStyle(VGTokens.Colors.statusWarning)
+                                } else {
+                                    failoverDetailText
+                                }
+                            }
+                        } else {
+                            failoverDetailText
+                        }
                     }
+
+                    Spacer()
+
+                    SakugaCompactToggle(
+                        isOn: Binding(
+                            get: { vm.autoFailoverEnabled },
+                            set: { newValue in Task { await vm.setAutoFailover(newValue) } }
+                        ),
+                        label: L("Автопереключение при обрыве (Auto-Failover)")
+                    )
+                    .disabled(!vm.isFailoverAvailable || vm.isSavingFailoverSetting)
+                    .help(vm.isFailoverAvailable
+                          ? L("Фоновая служба VPNGuard сама меняет мёртвый сервер — даже когда приложение закрыто")
+                          : L("Обновите компоненты VPNGuard, чтобы включить фоновое автопереключение"))
                 }
 
-                Spacer()
+                if vm.autoFailoverEnabled && (vm.isFailbackSettingAvailable || vm.preferredServerWhileOnFallback != nil) {
+                    failbackRow
+                }
+            }
+        }
+    }
 
-                SakugaCompactToggle(
-                    isOn: Binding(
-                        get: { vm.autoFailoverEnabled },
-                        set: { newValue in Task { await vm.setAutoFailover(newValue) } }
-                    ),
-                    label: L("Автопереключение при обрыве (Auto-Failover)")
-                )
-                .disabled(!vm.isFailoverAvailable || vm.isSavingFailoverSetting)
-                .help(vm.isFailoverAvailable
-                      ? L("Фоновая служба VPNGuard сама меняет мёртвый сервер — даже когда приложение закрыто")
-                      : L("Обновите компоненты VPNGuard, чтобы включить фоновое автопереключение"))
+    /// Automatic return to the preferred server, and a manual return while a fallback runs.
+    private var failbackRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Rectangle()
+                .fill(VGTokens.Colors.divider)
+                .frame(height: 1)
+
+            if vm.isFailbackSettingAvailable {
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("Автовозврат на основной сервер"))
+                            .font(VGTokens.Typography.body)
+                            .foregroundStyle(VGTokens.Colors.textPrimary)
+                        Text(vm.autoFailbackEnabled
+                             ? L("Не раньше чем через 15 минут стабильной работы резервного сервера и после трёх успешных проверок основного")
+                             : L("Резервный сервер остаётся, пока вы не вернётесь вручную — без лишних обрывов соединений"))
+                            .font(VGTokens.Typography.caption)
+                            .foregroundStyle(VGTokens.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    SakugaCompactToggle(
+                        isOn: Binding(
+                            get: { vm.autoFailbackEnabled },
+                            set: { newValue in Task { await vm.setAutoFailback(newValue) } }
+                        ),
+                        label: L("Автовозврат на основной сервер")
+                    )
+                    .disabled(vm.isSavingFailoverSetting)
+                    .help(L("Каждое переключение обрывает текущие соединения. Выключите, если сеть нестабильна (например, раздача с телефона)"))
+                }
+            }
+
+            if let preferred = vm.preferredServerWhileOnFallback {
+                HStack(spacing: 10) {
+                    Text(L("Основной сервер: %@", preferred.name))
+                        .font(VGTokens.Typography.caption)
+                        .foregroundStyle(VGTokens.Colors.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer()
+                    SakugaButton(L("Вернуться сейчас"), systemImage: "arrow.uturn.backward", variant: .secondary,
+                                 impact: .light, compact: true) {
+                        Task { await vm.returnToPreferredServer() }
+                    }
+                    .disabled(vm.activatingServerId != nil || vm.isRunningFailover)
+                }
             }
         }
     }
@@ -527,7 +584,10 @@ public struct ServerConfigView: View {
                 break
             }
             if failover.isOnFallback {
-                return (L("Работает резервный сервер; вернёмся на основной, когда он снова ответит"), VGTokens.Colors.statusWarning)
+                return (failover.failback == false
+                        ? L("Работает резервный сервер; на основной вернётесь вручную")
+                        : L("Работает резервный сервер; вернёмся на основной, когда он стабильно ответит"),
+                        VGTokens.Colors.statusWarning)
             }
             if vm.servers.count < 2 {
                 return (L("Добавьте второй сервер — пока возможен только ремонт текущего"), VGTokens.Colors.textSecondary)

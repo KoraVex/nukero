@@ -60,6 +60,16 @@ public final class ServerFailoverController {
     public var isFailoverAvailable: Bool { backendFailover != nil }
     public var failoverCooldownUntil: Date? { backendFailover?.cooldownEnd() }
     public var isRunningFailover: Bool { backendFailover?.isActing ?? false }
+    /// Automatic return to the preferred server; backends without the setting always fail back.
+    public var autoFailbackEnabled: Bool { backendFailover?.failback ?? true }
+    /// The backend stores the failback setting (needs the updated components).
+    public var isFailbackSettingAvailable: Bool { backendFailover?.failback != nil }
+    /// The owner's pick while netwatch runs a fallback server, `nil` otherwise.
+    public var preferredServerWhileOnFallback: ServerProfile? {
+        guard let failover = backendFailover, failover.isOnFallback,
+              let preferredId = failover.state?.preferredServerId else { return nil }
+        return servers.first(where: { $0.id == preferredId })
+    }
 
     public var activeServer: ServerProfile? {
         servers.first(where: { $0.isActive })
@@ -129,6 +139,24 @@ public final class ServerFailoverController {
         } catch {
             onToast(L("Не удалось изменить автопереключение: %@", "\(error.localizedDescription)"), true)
         }
+    }
+
+    public func setAutoFailback(_ enabled: Bool) async {
+        guard !isSavingFailoverSetting else { return }
+        isSavingFailoverSetting = true
+        defer { isSavingFailoverSetting = false }
+        do {
+            try await service.setAutoFailback(enabled: enabled)
+            await onRefreshStatus(true, nil)
+        } catch {
+            onToast(L("Не удалось изменить автовозврат: %@", "\(error.localizedDescription)"), true)
+        }
+    }
+
+    /// The owner's manual return from a fallback server (an ordinary activation by the user).
+    public func returnToPreferredServer() async {
+        guard let preferred = preferredServerWhileOnFallback else { return }
+        _ = await activateServer(id: preferred.id)
     }
 
     private func migrateLegacySettingIfNeeded(backend: FailoverStatus) {

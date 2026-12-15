@@ -3,7 +3,8 @@ import Darwin
 import Foundation
 import VPNGuardSchema
 
-/// Runs true end-to-end HTTPS `generate_204` latency probes for Xray servers inside the
+/// Runs true end-to-end HTTPS `generate_204` latency probes (cold liveness check, then a warm
+/// request for the latency figure) for Xray servers inside the
 /// unprivileged `vpnguard-probe` (`GID 890` + `nobody`) worker.
 ///
 /// Design:
@@ -33,7 +34,28 @@ public enum XrayURLProber {
         }
     }
 
-    /// Probes an already-running local HTTP proxy (`127.0.0.1:<port>`) with `generate_204`.
+    /// Budget for the second, measured request: it reuses the warmed connection, so it costs one
+    /// round trip through the tunnel; a slower answer falls back to the cold figure.
+    public static let warmProbeTimeout: TimeInterval = 2.5
+    /// Cold attempts before a server counts as unreachable: one lost SYN or a slow first TLS
+    /// handshake on a lossy mobile uplink must not paint a working server red.
+    public static let coldAttempts = 2
+
+    /// Upper bound of one `probeLocalHTTPProxy` call (cold attempts, then the warm request).
+    public static func worstCaseProbeDuration(timeout: TimeInterval = defaultProbeTimeout) -> TimeInterval {
+        Double(coldAttempts) * (timeout + 0.5) + warmProbeTimeout + 0.5
+    }
+
+    /// Probes an already-running local HTTP proxy (`127.0.0.1:<port>`) with `generate_204`
+    /// ("unified delay", as Mihomo calls it).
+    ///
+    /// The first, cold request proves the whole path end to end (local proxy, the protocol's
+    /// handshake to the server, the server's exit to the internet, TLS to the probe host) and is
+    /// retried once on a timeout. The reported latency is a second request over the same
+    /// keep-alive connection: one round trip through the tunnel, independent of how many
+    /// handshakes a transport needs to start. That makes Xray figures comparable with each other
+    /// and with the AmneziaWG handshake RTT; the cold time is reported only when the warm
+    /// request fails.
     public static func probeLocalHTTPProxy(
         port: Int,
         probeURL: String = defaultProbeURL,
@@ -50,6 +72,8 @@ public enum XrayURLProber {
         cfg.httpCookieAcceptPolicy = .never
         cfg.urlCache = nil
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        // One connection per probe host, so the warm request reuses the cold one.
+        cfg.httpMaximumConnectionsPerHost = 1
         cfg.connectionProxyDictionary = [
             kCFNetworkProxiesHTTPEnable as String: true,
             kCFNetworkProxiesHTTPProxy as String: "127.0.0.1",
@@ -59,13 +83,40 @@ public enum XrayURLProber {
             kCFNetworkProxiesHTTPSPort as String: port,
         ]
 
-        let session = URLSession(configuration: cfg)
-        defer { session.invalidateAndCancel() }
+        var coldMs: Int?
+        var lastError: String?
+        for _ in 0..<max(1, coldAttempts) {
+            // A fresh session per cold attempt: a stuck connection is never reused.
+            let session = URLSession(configuration: cfg)
+            let cold = performRequest(session: session, url: url, timeout: timeout)
+            if let ms = cold.latencyMs {
+                coldMs = ms
+                let warm = performRequest(session: session, url: url, timeout: min(timeout, warmProbeTimeout))
+                session.invalidateAndCancel()
+                return (warm.latencyMs ?? ms, nil)
+            }
+            session.invalidateAndCancel()
+            lastError = cold.error
+            // An HTTP error status is an answer, not a lost packet: retrying will not change it.
+            if let err = cold.error, err.hasPrefix("http_") { break }
+        }
+        return (coldMs, lastError ?? "timeout")
+    }
 
+    /// `generate_204` endpoints must answer exactly 204: a captive portal or an intercepting
+    /// middlebox answering 200/302 is not a working tunnel. Other URLs accept any 2xx.
+    static func isSuccessfulProbeStatus(_ status: Int, url: URL) -> Bool {
+        if url.path.hasSuffix("generate_204") {
+            return status == 204
+        }
+        return (200...299).contains(status)
+    }
+
+    private static func performRequest(session: URLSession, url: URL,
+                                       timeout: TimeInterval) -> (latencyMs: Int?, error: String?) {
         var req = URLRequest(url: url)
         req.timeoutInterval = timeout
         req.httpMethod = "GET"
-        req.setValue("close", forHTTPHeaderField: "Connection")
 
         let sem = DispatchSemaphore(value: 0)
         let lock = NSLock()
@@ -76,7 +127,7 @@ public enum XrayURLProber {
         let task = session.dataTask(with: req) { _, response, error in
             let elapsedMs = max(1, Int(((monotonicNow() - started) * 1000.0).rounded()))
             lock.lock()
-            if let http = response as? HTTPURLResponse, (200...399).contains(http.statusCode) {
+            if let http = response as? HTTPURLResponse, isSuccessfulProbeStatus(http.statusCode, url: url) {
                 resultMs = elapsedMs
                 resultErr = nil
             } else if let http = response as? HTTPURLResponse {
@@ -97,10 +148,8 @@ public enum XrayURLProber {
         }
 
         lock.lock()
-        let ms = resultMs
-        let err = resultErr
-        lock.unlock()
-        return (ms, err)
+        defer { lock.unlock() }
+        return (resultMs, resultErr)
     }
 
     /// Probes all Xray items in batches of `batchSize` using a single ephemeral `vpnguard-xray`

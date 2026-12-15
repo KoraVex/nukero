@@ -2161,6 +2161,47 @@ final class AmneziaWGAppTests: XCTestCase {
         XCTAssertFalse(VPNGuardViewModel.isServerListStale(statusActiveId: "", listedActiveId: "awg"))
     }
 
+    // MARK: Exit IP in the menu bar
+
+    private func menuStatus(on: Bool, server: String?, ip: String?) throws -> SystemStatus {
+        var object: [String: Any] = [
+            "isProtectionOn": on, "pfEnabled": on, "pfRulesCount": on ? 10 : 0, "pfBlockedPackets": 0,
+            "xrayRunning": ["running": on], "singboxRunning": ["running": on],
+        ]
+        if let server { object["activeServerId"] = server }
+        if let ip { object["exitIp"] = ip }
+        return try JSONDecoder().decode(SystemStatus.self, from: JSONSerialization.data(withJSONObject: object))
+    }
+
+    func testExitIPIsKeptOnlyForTheSameRunningServer() throws {
+        let known = try menuStatus(on: true, server: "awg", ip: "203.0.113.5")
+        XCTAssertTrue(VPNGuardViewModel.shouldKeepExitIP(previous: known, new: try menuStatus(on: true, server: "awg", ip: nil)),
+                      "a fast status or a timed-out lookup does not blank a known exit")
+        XCTAssertFalse(VPNGuardViewModel.shouldKeepExitIP(previous: known, new: try menuStatus(on: true, server: "xray", ip: nil)),
+                       "after a failover the old exit IP belongs to the previous server")
+        XCTAssertFalse(VPNGuardViewModel.shouldKeepExitIP(previous: known, new: try menuStatus(on: false, server: "awg", ip: nil)))
+        XCTAssertFalse(VPNGuardViewModel.shouldKeepExitIP(previous: known, new: try menuStatus(on: true, server: "awg", ip: "203.0.113.9")))
+        XCTAssertFalse(VPNGuardViewModel.shouldKeepExitIP(previous: try menuStatus(on: true, server: "awg", ip: nil),
+                                                          new: try menuStatus(on: true, server: "awg", ip: nil)))
+    }
+
+    func testExitIPRetriesBackOff() {
+        XCTAssertEqual(VPNGuardViewModel.exitIPRetryDelays.first, 0, "the first lookup runs at once")
+        XCTAssertEqual(VPNGuardViewModel.exitIPRetryDelays, VPNGuardViewModel.exitIPRetryDelays.sorted())
+        XCTAssertLessThanOrEqual(VPNGuardViewModel.exitIPRetryDelays.count, 5, "bounded: no endless lookups")
+    }
+
+    func testExitLocationSplitsOffTheProvider() {
+        let split = VPNGuardViewModel.splitExitLocation("Frankfurt am Main, DE (AS56971 Cgi Global Limited)")
+        XCTAssertEqual(split?.place, "Frankfurt am Main, DE")
+        XCTAssertEqual(split?.org, "AS56971 Cgi Global Limited")
+        XCTAssertEqual(VPNGuardViewModel.splitExitLocation("DE ()")?.place, "DE")
+        XCTAssertNil(VPNGuardViewModel.splitExitLocation("DE ()")?.org)
+        XCTAssertEqual(VPNGuardViewModel.splitExitLocation("Amsterdam, NL")?.place, "Amsterdam, NL")
+        XCTAssertNil(VPNGuardViewModel.splitExitLocation("  "))
+        XCTAssertNil(VPNGuardViewModel.splitExitLocation(nil))
+    }
+
     // MARK: Server names
 
     func testNormalizedNameMirrorsBackendRules() {

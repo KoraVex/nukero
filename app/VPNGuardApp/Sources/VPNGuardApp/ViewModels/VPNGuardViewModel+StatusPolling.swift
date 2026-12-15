@@ -20,8 +20,12 @@ extension VPNGuardViewModel {
     private func handleUIVisibilityTransition(wasVisible: Bool, isNowVisible: Bool) {
         guard !wasVisible && isNowVisible else { return }
         guard !isTogglingPower, !isTogglingPause else { return }
+        // Opening a window is a fresh chance for an exit IP that failed to resolve earlier.
+        exitIPRetryCount = 0
         if Date().timeIntervalSince(lastPeriodicSyncAt) >= 10.0 {
             scheduleStatusRefresh(fast: true)
+        } else {
+            ensureExitIPResolution()
         }
     }
 
@@ -129,13 +133,85 @@ extension VPNGuardViewModel {
         }
     }
 
-    func scheduleBackgroundExitIPResolution() {
+    /// The running server's name as the backend reports it. The loaded list can lag behind a
+    /// switch netwatch made (it is re-read with a throttle), so it is looked up by the status's id.
+    var displayedActiveServerName: String? {
+        if let id = status.activeServerId, !id.isEmpty,
+           let listed = servers.first(where: { $0.id == id }) {
+            return listed.name
+        }
+        if let name = status.activeServerName, !name.isEmpty {
+            return name
+        }
+        return activeServer?.name
+    }
+
+    /// "City, CC (AS… Org)" → ("City, CC", "AS… Org") for a compact row with the org in a tooltip.
+    nonisolated static func splitExitLocation(_ raw: String?) -> (place: String, org: String?)? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        guard trimmed.hasSuffix(")"), let open = trimmed.range(of: " (", options: .backwards) else {
+            return (trimmed, nil)
+        }
+        let place = String(trimmed[..<open.lowerBound]).trimmingCharacters(in: .whitespaces)
+        let org = String(trimmed[open.upperBound..<trimmed.index(before: trimmed.endIndex)])
+        guard !place.isEmpty else { return (trimmed, nil) }
+        return (place, org.isEmpty ? nil : org)
+    }
+
+    /// Delays of the exit-IP attempts for one server: the first runs at once, the rest back off.
+    nonisolated static let exitIPRetryDelays: [TimeInterval] = [0, 5, 15, 30]
+
+    func scheduleBackgroundExitIPResolution(after delay: TimeInterval = 0) {
         exitIpTask?.cancel()
         let epoch = stateEpoch
+        exitIPResolutionGeneration &+= 1
+        let generation = exitIPResolutionGeneration
+        isExitIPResolutionPending = true
         exitIpTask = Task { @MainActor [weak self] in
-            guard let self else { return }
+            defer {
+                if let self, self.exitIPResolutionGeneration == generation {
+                    self.isExitIPResolutionPending = false
+                }
+            }
+            if delay > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            }
+            guard let self, !Task.isCancelled else { return }
             await self.refreshStatus(fast: false, expectedEpoch: epoch)
+            guard !Task.isCancelled, self.exitIPResolutionGeneration == generation else { return }
+            self.isExitIPResolutionPending = false
+            self.ensureExitIPResolution()
         }
+    }
+
+    /// Keeps the exit IP of the running server known while a window shows it: a fast status never
+    /// looks it up, and a full one can time out on a slow uplink, so a missing IP is looked up
+    /// again with backoff (`exitIPRetryDelays`) instead of leaving the row blank until the next
+    /// periodic sync.
+    func ensureExitIPResolution() {
+        guard status.isProtectionOn, (status.exitIp ?? "").isEmpty else {
+            if status.isProtectionOn { exitIPRetryCount = 0 }
+            return
+        }
+        guard isAnyUIVisible, !isExitIPResolutionPending, !isTogglingPower, !isTogglingPause else { return }
+        if exitIPRetryServerId != status.activeServerId {
+            exitIPRetryServerId = status.activeServerId
+            exitIPRetryCount = 0
+        }
+        let delays = Self.exitIPRetryDelays
+        guard exitIPRetryCount < delays.count else { return }
+        let delay = delays[exitIPRetryCount]
+        exitIPRetryCount += 1
+        scheduleBackgroundExitIPResolution(after: delay)
+    }
+
+    /// Whether a status without an exit IP should keep the remembered one: protection stays on
+    /// and the same server runs. A fast status never looks the IP up, and a full one may simply
+    /// have timed out; neither means the exit changed.
+    nonisolated static func shouldKeepExitIP(previous: SystemStatus, new: SystemStatus) -> Bool {
+        guard (new.exitIp ?? "").isEmpty, new.isProtectionOn, previous.isProtectionOn,
+              let prevIp = previous.exitIp, !prevIp.isEmpty else { return false }
+        return new.activeServerId == previous.activeServerId
     }
 
     public func refreshStatus(fast: Bool = true, expectedEpoch: UInt64? = nil) async {
@@ -146,9 +222,7 @@ extension VPNGuardViewModel {
 
             // The active server can change outside the app (CLI, netwatch, another window):
             // a remembered exit IP then belongs to the previous server and must not be kept.
-            let activeServerChanged = newStatus.activeServerId != self.status.activeServerId
-            if fast, newStatus.exitIp == nil, self.status.isProtectionOn == newStatus.isProtectionOn,
-               newStatus.isProtectionOn, !activeServerChanged, let prevIp = self.status.exitIp {
+            if Self.shouldKeepExitIP(previous: self.status, new: newStatus), let prevIp = self.status.exitIp {
                 self.status = SystemStatus(
                     isProtectionOn: newStatus.isProtectionOn,
                     pfActive: newStatus.pfActive,
@@ -218,6 +292,7 @@ extension VPNGuardViewModel {
             serverFailoverController?.applyBackendFailover(newStatus.failover)
             pauseController.setPauseEndDate(activePauseEnd)
             TrafficMonitorService.shared.configure(url: newStatus.clashApiUrl, secret: newStatus.clashApiSecret)
+            ensureExitIPResolution()
         } catch {
             guard epoch == stateEpoch, !Task.isCancelled else { return }
             // Preserve previous protectionState on transient CLI/lock errors instead of falsely showing .off.
@@ -250,7 +325,7 @@ extension VPNGuardViewModel {
         lastServerListResync = (statusActiveId, Date())
         Task { @MainActor [weak self] in
             await self?.loadServers()
-            if fast { self?.scheduleBackgroundExitIPResolution() }
+            self?.ensureExitIPResolution()
         }
     }
 }

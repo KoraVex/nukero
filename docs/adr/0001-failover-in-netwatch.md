@@ -35,7 +35,8 @@
 6. **Настройка** — `/var/db/vpnguard/failover.json` (`0644 root:wheel`), по умолчанию включено:
    переключение идёт только между профилями владельца при взведённом kill-switch, а случай, ради
    которого оно существует (перезагрузка без входа), некому включать. Меняется точными строками
-   sudoers `vpnguard failover on|off`. Явное старое значение из `UserDefaults` приложение переносит
+   sudoers `vpnguard failover on|off`; автовозврат — `vpnguard failover failback on|off` (ключ
+   `failback`, по умолчанию включён). Явное старое значение из `UserDefaults` приложение переносит
    один раз.
 7. **Состояние** — `/var/run/vpnguard/failover_state.json` (`0644`, атомарная замена, без секретов);
    `vpnguard status --json` отдаёт его в блоке `failover`. Приложение показывает фазу, паузу, работу

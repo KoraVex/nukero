@@ -198,10 +198,14 @@ public struct FailoverStatus: Codable, Equatable, Sendable {
     }
 
     public let enabled: Bool
+    /// Automatic return to the preferred server (`vpnguard failover failback on|off`);
+    /// `nil` from backends before the setting existed (they always fail back).
+    public let failback: Bool?
     public let state: State?
 
-    public init(enabled: Bool, state: State?) {
+    public init(enabled: Bool, failback: Bool? = nil, state: State?) {
         self.enabled = enabled
+        self.failback = failback
         self.state = state
     }
 

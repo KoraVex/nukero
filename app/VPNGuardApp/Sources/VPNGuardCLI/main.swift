@@ -97,22 +97,46 @@ private func writeJSONError(_ message: String) {
 // MARK: - Subcommands
 
 private func runFailover(_ args: [String]) throws -> Int32 {
+    let usage = "Usage: vpnguard failover [on|off|status|failback on|failback off] [--json]"
     var action = "status"
     var actionSet = false
     var isJSON = false
+    var failbackValue: Bool?
 
-    for arg in args {
+    var index = 0
+    while index < args.count {
+        let arg = args[index]
         if arg == "--json" {
             isJSON = true
         } else if arg == "--help" || arg == "-h" {
-            print("Usage: vpnguard failover [on|off|status] [--json]")
+            print(usage)
             return 0
         } else if !actionSet && (arg == "on" || arg == "off" || arg == "status") {
             action = arg
             actionSet = true
+        } else if !actionSet && arg == "failback", index + 1 < args.count,
+                  args[index + 1] == "on" || args[index + 1] == "off" {
+            action = "failback"
+            failbackValue = (args[index + 1] == "on")
+            actionSet = true
+            index += 1
         } else {
-            throw CLIError.usage("Usage: vpnguard failover [on|off|status] [--json]")
+            throw CLIError.usage(usage)
         }
+        index += 1
+    }
+
+    if action == "failback", let failback = failbackValue {
+        do {
+            try StateLock.withLock(timeout: 15.0) {
+                try FailoverSettings.writeFailback(failback)
+            }
+        } catch {
+            writeJSONError("Failed saving failback setting: \(error)")
+            return 1
+        }
+        try printJSON(.object(["status": .string("ok"), "failback": .bool(failback)]), pretty: false)
+        return 0
     }
 
     if action == "on" || action == "off" {
@@ -136,6 +160,7 @@ private func runFailover(_ args: [String]) throws -> Int32 {
     }
     let enabled = block["enabled"]?.boolValue ?? true
     print("Autofailover: \(enabled ? "on" : "off")")
+    print("  automatic failback: \((block["failback"]?.boolValue ?? true) ? "on" : "off")")
     if let state = block["state"]?.objectValue {
         let phase = state["phase"]?.stringValue ?? "idle"
         print("  phase: \(phase)")

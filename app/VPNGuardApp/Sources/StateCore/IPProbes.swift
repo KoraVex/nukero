@@ -56,83 +56,128 @@ public enum IPProbes {
         return false
     }
 
+    /// Exit IP and location through the local SOCKS5 proxy.
+    ///
+    /// The mirrors run in parallel: through a long tunnel on a mobile uplink one cold HTTPS
+    /// request often needs 2–4 s, and the old one-after-another walk either ran out of time or
+    /// added the delays up. The answer is still deterministic: the highest-priority mirror that
+    /// succeeds wins, decided as soon as every mirror above it has failed.
     public static func querySocks5IP(
         host: String,
         port: Int,
         timeout: TimeInterval = 2.5,
         runner: CommandRunner = BoundedProcess()
     ) -> [String: JSONValue]? {
-        let mirrors: [(String, String)] = [
-            ("https://ipinfo.io/json", "ipinfo"),
-            ("https://api.ip.sb/geoip", "ipsb"),
-            ("https://ifconfig.co/json", "ifconfig"),
+        let proxy = "socks5h://\(host):\(port)"
+        let mirrors: [(String, MirrorKind)] = [
+            ("https://ipinfo.io/json", .ipinfo),
+            ("https://api.ip.sb/geoip", .ipsb),
+            ("https://ifconfig.co/json", .ifconfig),
         ]
-        let procTimeout = max(5.0, timeout + 2.5)
-        for (url, kind) in mirrors {
-            let res = runner.run(
-                curlBin,
-                ["-s", "--max-time", String(timeout), "-x", "socks5h://\(host):\(port)", url],
-                timeout: procTimeout
-            )
-            let trimmed = res.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard res.succeeded, !trimmed.isEmpty,
-                  let parsed = try? JSONValue.parse(string: trimmed),
-                  let data = parsed.objectValue,
-                  let ipVal = data["ip"]?.stringValue, !ipVal.isEmpty else {
-                continue
-            }
-            if kind == "ipsb" {
-                let country = data["country_code"]?.stringValue ?? data["country"]?.stringValue ?? "Unknown"
-                let city = data["city"]?.stringValue ?? ""
-                let org = data["organization"]?.stringValue ?? data["isp"]?.stringValue ?? ""
-                return [
-                    "ip": .string(ipVal),
-                    "country": .string(country),
-                    "city": .string(city),
-                    "org": .string(org),
-                ]
-            }
-            if kind == "ifconfig" {
-                let country = data["country_iso"]?.stringValue ?? data["country"]?.stringValue ?? "Unknown"
-                let city = data["city"]?.stringValue ?? ""
-                let org = data["asn_org"]?.stringValue ?? ""
-                return [
-                    "ip": .string(ipVal),
-                    "country": .string(country),
-                    "city": .string(city),
-                    "org": .string(org),
-                ]
-            }
-            return data
-        }
-        return nil
+        return firstMirrorAnswer(
+            mirrors.map { (["-s", "--max-time", String(timeout), "-x", proxy, $0.0], $0.1) },
+            timeout: timeout,
+            runner: runner
+        )
     }
 
+    /// Exit IP and location through the local HTTP proxy (same parallel walk as SOCKS5).
     public static func queryHttpProxyIP(
         proxyURL: String,
         timeout: TimeInterval = 2.5,
         runner: CommandRunner = BoundedProcess()
     ) -> [String: JSONValue]? {
+        let mirrors: [(String, MirrorKind)] = [
+            ("https://ipinfo.io/json", .ipinfo),
+            ("https://ifconfig.co/json", .ifconfig),
+        ]
+        return firstMirrorAnswer(
+            mirrors.map { (["-s", "--max-time", String(timeout), "-x", proxyURL, $0.0], $0.1) },
+            timeout: timeout,
+            runner: runner
+        )
+    }
+
+    enum MirrorKind { case ipinfo, ipsb, ifconfig }
+
+    /// Runs every curl at once and returns the parsed answer of the highest-priority mirror that
+    /// succeeded, without waiting for lower-priority ones once it is known.
+    static func firstMirrorAnswer(
+        _ requests: [(args: [String], kind: MirrorKind)],
+        timeout: TimeInterval,
+        runner: CommandRunner
+    ) -> [String: JSONValue]? {
+        guard !requests.isEmpty else { return nil }
         let procTimeout = max(5.0, timeout + 2.5)
-        for url in ["https://ipinfo.io/json", "https://ifconfig.co/json"] {
-            let res = runner.run(
-                curlBin,
-                ["-s", "--max-time", String(timeout), "-x", proxyURL, url],
-                timeout: procTimeout
-            )
-            let trimmed = res.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard res.succeeded, !trimmed.isEmpty,
-                  let parsed = try? JSONValue.parse(string: trimmed),
-                  var data = parsed.objectValue,
-                  let ipVal = data["ip"]?.stringValue, !ipVal.isEmpty else {
-                continue
+        let lock = NSLock()
+        var finished = [Bool](repeating: false, count: requests.count)
+        var answers = [[String: JSONValue]?](repeating: nil, count: requests.count)
+        let changed = DispatchSemaphore(value: 0)
+
+        for (index, request) in requests.enumerated() {
+            DispatchQueue.global(qos: .userInitiated).async {
+                let res = runner.run(curlBin, request.args, timeout: procTimeout)
+                let parsed = res.succeeded ? parseMirror(res.stdout, kind: request.kind) : nil
+                lock.lock()
+                answers[index] = parsed
+                finished[index] = true
+                lock.unlock()
+                changed.signal()
             }
+        }
+
+        let deadline = DispatchTime.now() + procTimeout + 1.0
+        while true {
+            lock.lock()
+            var decided: [String: JSONValue]?? = nil
+            for index in requests.indices {
+                if !finished[index] { break }
+                if let answer = answers[index] {
+                    decided = .some(answer)
+                    break
+                }
+            }
+            let allDone = !finished.contains(false)
+            lock.unlock()
+            if let decided { return decided }
+            if allDone { return nil }
+            if changed.wait(timeout: deadline) == .timedOut {
+                // A runner that overstayed its own timeout: take the best answer already in.
+                lock.lock(); defer { lock.unlock() }
+                return answers.compactMap { $0 }.first
+            }
+        }
+    }
+
+    static func parseMirror(_ stdout: String, kind: MirrorKind) -> [String: JSONValue]? {
+        let trimmed = stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let parsed = try? JSONValue.parse(string: trimmed),
+              var data = parsed.objectValue,
+              let ipVal = data["ip"]?.stringValue, !ipVal.isEmpty else {
+            return nil
+        }
+        switch kind {
+        case .ipsb:
+            return [
+                "ip": .string(ipVal),
+                "country": .string(data["country_code"]?.stringValue ?? data["country"]?.stringValue ?? "Unknown"),
+                "city": .string(data["city"]?.stringValue ?? ""),
+                "org": .string(data["organization"]?.stringValue ?? data["isp"]?.stringValue ?? ""),
+            ]
+        case .ifconfig:
+            return [
+                "ip": .string(ipVal),
+                "country": .string(data["country_iso"]?.stringValue ?? data["country"]?.stringValue ?? "Unknown"),
+                "city": .string(data["city"]?.stringValue ?? ""),
+                "org": .string(data["asn_org"]?.stringValue ?? ""),
+            ]
+        case .ipinfo:
             if let iso = data["country_iso"], data["country"] == nil {
                 data["country"] = iso
             }
             return data
         }
-        return nil
     }
 
     public static func queryPhysicalIP(
