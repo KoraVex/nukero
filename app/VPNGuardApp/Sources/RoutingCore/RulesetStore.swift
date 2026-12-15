@@ -34,12 +34,25 @@ public enum RulesetStore {
         guard FileManager.default.fileExists(atPath: fullPath, isDirectory: &isDir), !isDir.boolValue else {
             return nil
         }
+        guard isTrustedOwnership(path: fullPath), isTrustedOwnership(path: paths.rulesetsDir) else {
+            return nil
+        }
         if let attrs = try? FileManager.default.attributesOfItem(atPath: fullPath),
            let size = attrs[.size] as? NSNumber,
            size.int64Value > 0 {
             return fullPath
         }
         return nil
+    }
+
+    /// Root's sing-box reads these files: accept only entries owned by root (or by the current user in tests,
+    /// where the process itself owns the temp tree) that no group/other can write. `lstat` refuses symlinks.
+    static func isTrustedOwnership(path: String) -> Bool {
+        var st = stat()
+        guard lstat(path, &st) == 0 else { return false }
+        if (st.st_mode & S_IFMT) == S_IFLNK { return false }
+        guard st.st_uid == 0 || st.st_uid == geteuid() else { return false }
+        return (st.st_mode & (S_IWGRP | S_IWOTH)) == 0
     }
 
     public static func availableRuRulesets(paths: VPNGuardPaths = .system) -> (geosite: AvailableRuleset?, geoip: AvailableRuleset?) {

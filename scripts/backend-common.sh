@@ -82,8 +82,8 @@ vpnguard_assert_root_owned_chain() {
 vpnguard_ensure_third_party_dir() {
     local repo_root="$1"
     if [[ -n "${VPNGUARD_THIRD_PARTY_DIR:-}" ]]; then
-        if [[ ! -x "${VPNGUARD_THIRD_PARTY_DIR}/sing-box" || ! -x "${VPNGUARD_THIRD_PARTY_DIR}/xray" ]]; then
-            echo "VPNGUARD_THIRD_PARTY_DIR=${VPNGUARD_THIRD_PARTY_DIR} lacks sing-box/xray; run scripts/fetch-third-party.sh" >&2
+        if [[ ! -x "${VPNGUARD_THIRD_PARTY_DIR}/sing-box" || ! -x "${VPNGUARD_THIRD_PARTY_DIR}/xray" || ! -s "${VPNGUARD_THIRD_PARTY_DIR}/rulesets/geosite-ru.srs" ]]; then
+            echo "VPNGUARD_THIRD_PARTY_DIR=${VPNGUARD_THIRD_PARTY_DIR} lacks sing-box/xray/rulesets; run scripts/fetch-third-party.sh" >&2
             return 1
         fi
         printf '%s\n' "${VPNGUARD_THIRD_PARTY_DIR}"
@@ -93,7 +93,7 @@ vpnguard_ensure_third_party_dir() {
     local pin
     pin="$(shasum -a 256 "${repo_root}/scripts/fetch-third-party.sh" "${repo_root}/scripts/fetch-build-tools.sh" "${repo_root}/scripts/backend-common.sh" | shasum -a 256 | awk '{print substr($1, 1, 16)}')"
     local cache="${HOME}/Library/Caches/VPNGuard/third_party/${arch}-${pin}"
-    if [[ ! -x "${cache}/sing-box" || ! -x "${cache}/xray" ]]; then
+    if [[ ! -x "${cache}/sing-box" || ! -x "${cache}/xray" || ! -s "${cache}/rulesets/geosite-ru.srs" ]]; then
         "${repo_root}/scripts/fetch-third-party.sh" "${cache}" "${arch}" >&2 || return 1
     fi
     printf '%s\n' "${cache}"
@@ -383,10 +383,6 @@ vpnguard_stage_backend_payload() {
     if [[ -n "${third_party}" ]]; then
         mkdir -p "${dest_dir}/third_party"
         rsync -a --exclude='.DS_Store' --exclude='/python' --exclude='/LICENSES/CPython.LICENSE' "${third_party}/" "${dest_dir}/third_party/"
-    fi
-    if [[ -n "${VPNGUARD_RULESETS_DIR:-}" && -d "${VPNGUARD_RULESETS_DIR}" ]]; then
-        mkdir -p "${dest_dir}/rulesets"
-        rsync -a --exclude='.DS_Store' "${VPNGUARD_RULESETS_DIR}/" "${dest_dir}/rulesets/"
     fi
     if [[ -n "${netwatch_bin}" && -f "${netwatch_bin}" ]]; then
         cp "${netwatch_bin}" "${dest_dir}/libexec/vpnguard-netwatch"

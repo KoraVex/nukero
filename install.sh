@@ -514,15 +514,26 @@ else
 fi
 
 # 5. Deploy and validate sing-box configuration (built from active rules.json)
-# Install bundled local sing-box rule-sets (.srs) if shipped in the release bundle (ADR 0007).
-if [[ -d "${SCRIPT_DIR}/rulesets" ]]; then
-    mkdir -p /usr/local/share/vpnguard/rulesets
-    chown root:wheel /usr/local/share/vpnguard /usr/local/share/vpnguard/rulesets
-    chmod 755 /usr/local/share/vpnguard /usr/local/share/vpnguard/rulesets
-    for srs in "${SCRIPT_DIR}/rulesets"/*.srs; do
-        [[ -f "${srs}" ]] || continue
-        install -m 644 -o root -g wheel "${srs}" "/usr/local/share/vpnguard/rulesets/$(basename "${srs}")"
-    done
+# Install the pinned sing-box rule-sets (.srs) shipped in third_party/rulesets (ADR 0007). Root's sing-box
+# reads them, so the parent chain must be root-owned; otherwise skip them (SingBoxBuilder falls back to the
+# built-in RU domain list) instead of trusting a user-writable directory.
+RULESETS_SRC="${SCRIPT_DIR}/third_party/rulesets"
+RULESETS_DST="/usr/local/share/vpnguard/rulesets"
+if [[ -d "${RULESETS_SRC}" ]]; then
+    mkdir -p /usr/local/share
+    if vpnguard_assert_root_owned_chain /usr/local/share; then
+        mkdir -p "${RULESETS_DST}"
+        chown root:wheel /usr/local/share/vpnguard "${RULESETS_DST}"
+        chmod 755 /usr/local/share/vpnguard "${RULESETS_DST}"
+        find "${RULESETS_DST}" -maxdepth 1 -type f -name '*.srs' -delete
+        for srs in "${RULESETS_SRC}"/*.srs; do
+            [[ -f "${srs}" ]] || continue
+            install -m 644 -o root -g wheel "${srs}" "${RULESETS_DST}/$(basename "${srs}")"
+        done
+        echo -e "    ${C_GREEN}✓ Installed bundled rule-sets into ${RULESETS_DST}${C_RESET}"
+    else
+        echo -e "${C_YELLOW}[!] /usr/local/share is not root-owned; bundled rule-sets skipped (built-in RU list stays active)${C_RESET}"
+    fi
 fi
 
 echo -e "${C_BOLD}[5/9] Deploying sing-box configuration (/usr/local/etc/vpnguard/sing-box.json)...${C_RESET}"

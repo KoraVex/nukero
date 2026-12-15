@@ -10,9 +10,10 @@
 ## Решение
 
 1. **Только в бандле релиза (без онлайн-обновлений):**
-   - Бинарные rule-sets `.srs` (совместимые с `sing-box 1.14.4`) скачиваются и проверяются по закреплённым SHA-256 при сборке релиза скриптом `scripts/fetch-rulesets.sh`, попадают в `Resources/backend/rulesets/*.srs` (участвуют в `backend.sha256`), и доставляются пользователю исключительно внутри подписанного Ed25519 релиза.
-   - `install.sh` копирует их в `/usr/local/share/vpnguard/rulesets/` (`0644 root:wheel`).
-   - Источник: `SagerNet/sing-geosite` и `SagerNet/sing-geoip` (официальный формат `.srs` sing-box, лицензия MIT/GPL-3.0, совместимая с поставкой рядом с `sing-box` GPL-3.0) — файлы `geosite-ru.srs`, `geoip-ru.srs`, `geosite-category-ads-all.srs`.
+   - Бинарные rule-sets `.srs` (совместимые с `sing-box 1.14.4`, проверено реальным `sing-box check`) скачивает `scripts/fetch-third-party.sh` вместе с `sing-box` и Xray: URL закреплён на неизменяемый коммит ветки `rule-set` (`GEOSITE_COMMIT`, `GEOIP_COMMIT`), каждый файл сверяется с закреплённым SHA-256. Файлы лежат в `third_party/rulesets/` бандла; смена закрепления меняет `fetch-third-party.sh`, а значит и `backend.sha256`, поэтому обновление доходит до пользователей только подписанным Ed25519 релизом.
+   - `install.sh` копирует их в `/usr/local/share/vpnguard/rulesets/` (`0644 root:wheel`) только если вся цепочка `/usr/local/share` принадлежит root и не доступна на запись группе/всем; иначе файлы пропускаются и действует встроенный список. `RulesetStore` дополнительно отвергает симлинки и файлы с правами записи для группы/всех.
+   - Источник: `SagerNet/sing-geosite` (`geosite-category-ru` → `geosite-ru.srs`, `geosite-category-ads-all.srs`; данные `v2fly/domain-list-community`, MIT) и `SagerNet/sing-geoip` (`geoip-ru.srs`; данные MaxMind GeoLite2 через `Dreamacro/maxmind-geoip`, CC BY-SA 4.0 — атрибуция в `third_party/LICENSES/rulesets.NOTICE.txt`). Открытый вопрос: соответствие поставки GeoLite2-производных данных лицензии MaxMind проверяется владельцем; при сомнении `geoip-ru.srs` можно исключить, оставив `geosite-ru`.
+   - `geosite-category-ru` содержит суффиксы `.ru`, `.su`, `.рф` и др.: при включённом пресете весь трафик к ним идёт напрямую. Пользовательские правила стоят выше и могут вернуть отдельные домены в туннель.
 2. **Контракт `SingBoxBuilder`:**
    - В `route.rule_set` разрешается исключительно `"type": "local"`, `"format": "binary"` и пути строго внутри `/usr/local/share/vpnguard/rulesets/`. Тип `"remote"` запрещён (проверяется `RoutingCoreTests`).
    - Ссылки на `rule_set` добавляются **и в `dns.rules`, и в `route.rules`** (`geosite-ru` → `dns-direct` + `direct`, `geoip-ru` → `direct`, `geosite-category-ads-all` → `reject`).

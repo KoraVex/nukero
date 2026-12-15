@@ -50,6 +50,19 @@ class TestFetchThirdParty(unittest.TestCase):
         self.assertNotIn("python-build-standalone", text)
         self.assertNotIn("CPython", text)
 
+    def test_rulesets_are_pinned_to_commits_and_sha256(self):
+        with open(SCRIPT, encoding="utf-8") as f:
+            text = f.read()
+        for var in ("GEOSITE_COMMIT", "GEOIP_COMMIT"):
+            self.assertRegex(text, rf'(?m)^{var}="[0-9a-f]{{40}}"$')
+        entries = re.findall(r'^    "([a-z0-9-]+\.srs)\|(https://[^|]+)\|([0-9a-f]*)"$', text, re.MULTILINE)
+        self.assertEqual({e[0] for e in entries}, {"geosite-ru.srs", "geoip-ru.srs", "geosite-category-ads-all.srs"})
+        for name, url, sha in entries:
+            self.assertRegex(sha, r"^[0-9a-f]{64}$", name)
+            self.assertNotIn("/rule-set/", url, f"{name} must be pinned to a commit, not the moving branch")
+            self.assertRegex(url, r"/\$\{GEO(SITE|IP)_COMMIT\}/")
+        self.assertFalse(os.path.exists(os.path.join(PROJECT_ROOT, "scripts", "fetch-rulesets.sh")))
+
     def test_custom_singbox_build_is_byte_reproducible(self):
         explicit = os.environ.get("VPNGUARD_BUILD_TOOLS_DIR")
         if explicit and os.access(os.path.join(explicit, "go", "bin", "go"), os.X_OK):
@@ -137,12 +150,12 @@ class TestThirdPartyPinsReachUsers(unittest.TestCase):
                 capture_output=True, text=True, env=env, timeout=15
             )
             self.assertNotEqual(res.returncode, 0)
-            self.assertIn("lacks sing-box/xray", res.stderr)
+            self.assertIn("lacks sing-box/xray/rulesets", res.stderr)
 
         with open(os.path.join(PROJECT_ROOT, "update.sh")) as f:
             update_body = f.read()
-        self.assertIn("unset VPNGUARD_BUILD_TOOLS_DIR VPNGUARD_THIRD_PARTY_DIR VPNGUARD_RULESETS_DIR", update_body)
-        self.assertIn("env -u VPNGUARD_THIRD_PARTY_DIR -u VPNGUARD_BUILD_TOOLS_DIR -u VPNGUARD_RULESETS_DIR open -a", update_body)
+        self.assertIn("unset VPNGUARD_BUILD_TOOLS_DIR VPNGUARD_THIRD_PARTY_DIR", update_body)
+        self.assertIn("env -u VPNGUARD_THIRD_PARTY_DIR -u VPNGUARD_BUILD_TOOLS_DIR open -a", update_body)
 
 
 if __name__ == "__main__":

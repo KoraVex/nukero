@@ -415,6 +415,113 @@ public final class VPNGuardService {
         }.value
     }
 
+    // MARK: - Encrypted backup (admin password prompt, intentionally NOT in sudoers)
+
+    /// Largest archive the backend accepts on stdin (`vpnguard backup restore` reads at most 4 MiB of JSON).
+    public static let maxBackupArchiveBytes = 3 * 1024 * 1024
+
+    /// Runs `/usr/local/bin/vpnguard <arguments>` as root through `osascript … with administrator privileges`,
+    /// feeding `stdin` from a private `0600` file in a fresh `0700` directory. The request (backup password,
+    /// archive) never appears in any process's argv; only the file path does. The file is removed afterwards.
+    private func runAdminCLIWithStdin(arguments: [String], stdin: Data) async throws -> Data {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("vpnguard-admin-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: dir) }
+        let reqPath = dir.appendingPathComponent("request.json").path
+        guard fm.createFile(atPath: reqPath, contents: nil, attributes: [.posixPermissions: 0o600]),
+              let handle = FileHandle(forWritingAtPath: reqPath) else {
+            throw VPNGuardError.commandFailed(L("Не удалось подготовить запрос"))
+        }
+        try handle.write(contentsOf: stdin)
+        try handle.close()
+
+        let cliArgs = arguments.joined(separator: " ")
+        let script = """
+        on run argv
+            set cmd to "/usr/local/bin/vpnguard \(cliArgs) < " & quoted form of (item 1 of argv)
+            do shell script cmd with administrator privileges without altering line endings
+        end run
+        """
+
+        return try await Task.detached(priority: .userInitiated) {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            proc.arguments = ["-e", script, "--", reqPath]
+            let outPipe = Pipe()
+            let errPipe = Pipe()
+            proc.standardOutput = outPipe
+            proc.standardError = errPipe
+            try proc.run()
+            // Drain stderr concurrently so a chatty failure can never block stdout.
+            let errTask = Task.detached { errPipe.fileHandleForReading.readDataToEndOfFile() }
+            let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
+            let errData = await errTask.value
+            proc.waitUntilExit()
+
+            guard proc.terminationStatus == 0 else {
+                let errStr = String(decoding: errData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                if errStr.contains("-128") || errStr.localizedCaseInsensitiveContains("cancel") {
+                    throw VPNGuardError.commandFailed(L("Операция отменена"))
+                }
+                // The CLI prints a JSON error on stderr; osascript wraps it in its own text.
+                if let start = errStr.firstIndex(of: "{"), let end = errStr.lastIndex(of: "}"), start < end,
+                   let obj = try? JSONSerialization.jsonObject(with: Data(errStr[start...end].utf8)) as? [String: Any],
+                   let message = obj["message"] as? String, !message.isEmpty {
+                    throw VPNGuardError.commandFailed(message)
+                }
+                throw VPNGuardError.commandFailed(errStr.isEmpty ? L("Команда завершилась с ошибкой") : errStr)
+            }
+            return outData
+        }.value
+    }
+
+    /// Encrypts servers, subscriptions, chains and rules in root-CLI; returns the `.vpnguard-backup` text.
+    public func exportBackup(password: String, ruleProfiles: [RuleProfile]) async throws -> String {
+        var req: [String: Any] = ["password": password]
+        if !ruleProfiles.isEmpty,
+           let encoded = try? JSONEncoder().encode(ruleProfiles),
+           let profilesObj = try? JSONSerialization.jsonObject(with: encoded) {
+            req["ruleProfiles"] = profilesObj
+        }
+        let data = try JSONSerialization.data(withJSONObject: req)
+        let out = try await runAdminCLIWithStdin(arguments: ["backup", "export", "--stdin"], stdin: data)
+        guard let obj = try? JSONSerialization.jsonObject(with: out) as? [String: Any],
+              let archive = obj["archive"] as? String, !archive.isEmpty else {
+            throw VPNGuardError.decodingError(L("Некорректный ответ при создании резервной копии"))
+        }
+        return archive
+    }
+
+    public struct BackupRestoreResult: Sendable, Equatable {
+        public let serverCount: Int
+        public let subscriptionCount: Int
+        public let ruleProfiles: [RuleProfile]
+    }
+
+    /// Validates and restores a `.vpnguard-backup` in root-CLI (which re-applies rules and the active server).
+    public func restoreBackup(archive: String, password: String) async throws -> BackupRestoreResult {
+        guard archive.utf8.count <= Self.maxBackupArchiveBytes else {
+            throw VPNGuardError.invalidConfig(L("Файл резервной копии слишком большой"))
+        }
+        let data = try JSONSerialization.data(withJSONObject: ["password": password, "archive": archive])
+        let out = try await runAdminCLIWithStdin(arguments: ["backup", "restore", "--stdin"], stdin: data)
+        guard let obj = try? JSONSerialization.jsonObject(with: out) as? [String: Any] else {
+            throw VPNGuardError.decodingError(L("Некорректный ответ при восстановлении"))
+        }
+        var profiles: [RuleProfile] = []
+        if let raw = obj["ruleProfiles"],
+           let encoded = try? JSONSerialization.data(withJSONObject: raw),
+           let decoded = try? JSONDecoder().decode([RuleProfile].self, from: encoded) {
+            profiles = decoded.filter { !$0.isBuiltIn }
+        }
+        return BackupRestoreResult(
+            serverCount: obj["serverCount"] as? Int ?? 0,
+            subscriptionCount: obj["subscriptionCount"] as? Int ?? 0,
+            ruleProfiles: profiles
+        )
+    }
+
     public func deleteSubscription(id: String) async throws {
         let data = try JSONEncoder().encode(["id": id])
         let result = await executor.execute(arguments: ["server", "sub-delete", "--stdin"], stdinData: data, timeout: 20.0)

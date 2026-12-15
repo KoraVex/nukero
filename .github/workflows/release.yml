@@ -113,7 +113,7 @@ jobs:
           BACKEND="${APP}/Contents/Resources/backend"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "${APP}/Contents/Info.plist")" = "${{ steps.ver.outputs.version }}"
           test "$(lipo -archs "${APP}/Contents/MacOS/VPNGuardApp")" = "arm64"
-          for f in install.sh backend.sha256 libexec/vpnguard-exec libexec/vpnguard-gid890-exec libexec/vpnguard-netwatch libexec/vpnguard-cli libexec/vpnguard-probe libexec/vpnguard-awg third_party/sing-box third_party/xray third_party/LICENSES/sing-box.LICENSE third_party/LICENSES/sing-box.THIRD_PARTY.txt third_party/LICENSES/Xray-core.LICENSE third_party/LICENSES/vpnguard-awg.THIRD_PARTY.txt; do
+          for f in install.sh backend.sha256 libexec/vpnguard-exec libexec/vpnguard-gid890-exec libexec/vpnguard-netwatch libexec/vpnguard-cli libexec/vpnguard-probe libexec/vpnguard-awg third_party/sing-box third_party/xray third_party/LICENSES/sing-box.LICENSE third_party/LICENSES/sing-box.THIRD_PARTY.txt third_party/LICENSES/Xray-core.LICENSE third_party/LICENSES/vpnguard-awg.THIRD_PARTY.txt third_party/LICENSES/rulesets.NOTICE.txt third_party/rulesets/geosite-ru.srs third_party/rulesets/geoip-ru.srs third_party/rulesets/geosite-category-ads-all.srs; do
             test -e "${BACKEND}/${f}" || { echo "::error::missing ${BACKEND}/${f}"; exit 1; }
           done
           test ! -e "${BACKEND}/third_party/python" || { echo "::error::CPython leaked into the bundle"; exit 1; }

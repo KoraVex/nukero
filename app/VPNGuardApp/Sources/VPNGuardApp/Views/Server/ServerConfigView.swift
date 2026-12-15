@@ -17,6 +17,7 @@ public struct ServerConfigView: View {
     @State private var serverToRename: ServerProfile? = nil
     @State private var exportedServer: VPNGuardService.ExportedServer? = nil
     @State private var isExportingServer: Bool = false
+    @State private var showingBackupSheet: Bool = false
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -179,6 +180,9 @@ public struct ServerConfigView: View {
         .sheet(item: $exportedServer) { exported in
             ServerExportSheet(exported: exported)
         }
+        .sheet(isPresented: $showingBackupSheet) {
+            BackupSheet(vm: vm)
+        }
         .confirmationDialog(
             L("Удалить профиль сервера?"),
             isPresented: $showingDeleteConfirmation,
@@ -228,6 +232,11 @@ public struct ServerConfigView: View {
                 handleClipboardImport()
             }
             .help(L("Импортировать сервер или подписку из буфера обмена"))
+
+            SakugaButton(L("Резервная копия"), systemImage: "archivebox", variant: .secondary, impact: .medium, iconOnly: iconOnly) {
+                showingBackupSheet = true
+            }
+            .help(L("Зашифрованная резервная копия серверов, подписок и правил"))
 
             SakugaButton(L("Добавить сервер"), systemImage: "plus", variant: .primary, impact: .medium, iconOnly: iconOnly) {
                 addSheetInitialInput = ""

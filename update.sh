@@ -207,7 +207,7 @@ echo "==> [2.5/4] Resolving pinned Go toolchain, custom sing-box, and Xray (cach
 # When launched from an already-running VPNGuard.app, never trust inherited build-cache env vars:
 # an older app launched by a previous update.sh may still carry a stale pin in its environment.
 if [[ -n "${FROM_APP_PID}" ]]; then
-    unset VPNGUARD_BUILD_TOOLS_DIR VPNGUARD_THIRD_PARTY_DIR VPNGUARD_RULESETS_DIR
+    unset VPNGUARD_BUILD_TOOLS_DIR VPNGUARD_THIRD_PARTY_DIR
 fi
 # Pinned Go toolchain for vpnguard-awg and custom sing-box (build-only cache, fetched once per pin; never bundled).
 if ! VPNGUARD_BUILD_TOOLS_DIR="$(vpnguard_ensure_build_tools_dir "${SCRIPT_DIR}")"; then
@@ -359,7 +359,7 @@ if [[ "${NEEDS_FRONTEND_UPDATE}" -eq 1 ]]; then
                 fi
                 exit 1
             fi
-            env -u VPNGUARD_THIRD_PARTY_DIR -u VPNGUARD_BUILD_TOOLS_DIR -u VPNGUARD_RULESETS_DIR open -a "${TARGET_APP}"
+            env -u VPNGUARD_THIRD_PARTY_DIR -u VPNGUARD_BUILD_TOOLS_DIR open -a "${TARGET_APP}"
         ' _ "${FROM_APP_PID}" "${STAGING_ROOT}" "${STAGED_APP}" "${TARGET_APP}" </dev/null >"${RELAUNCH_LOG_FILE}" 2>&1 &
         # Hand off STAGING_ROOT cleanup to the detached relaunch script
         STAGING_ROOT=""
@@ -393,7 +393,7 @@ if [[ "${NEEDS_FRONTEND_UPDATE}" -eq 1 ]]; then
             echo "    ↻ Restarting ${APP_BUNDLE_NAME} so the running app matches the installed bundle..."
             killall VPNGuardApp 2>/dev/null || true
             sleep 0.5
-            env -u VPNGUARD_THIRD_PARTY_DIR -u VPNGUARD_BUILD_TOOLS_DIR -u VPNGUARD_RULESETS_DIR open -a "${TARGET_APP}"
+            env -u VPNGUARD_THIRD_PARTY_DIR -u VPNGUARD_BUILD_TOOLS_DIR open -a "${TARGET_APP}"
         fi
         echo "==> Update completed successfully!"
     fi

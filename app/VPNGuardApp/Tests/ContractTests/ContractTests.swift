@@ -135,6 +135,24 @@ final class ContractTests: XCTestCase {
         XCTAssertTrue(codeOnly.contains("ServerCommands.activateServer"), "VPNGuardNetWatch must invoke ServerCommands directly")
     }
 
+    /// Background subscription downloads must never run on `syncQueue`: failover ticks and wake recovery share it.
+    func testNetWatchRefreshesSubscriptionsOffSyncQueue() throws {
+        let source = try String(
+            contentsOf: packageRoot.appendingPathComponent("Sources/VPNGuardNetWatch/main.swift"),
+            encoding: .utf8
+        )
+        let calls = source.components(separatedBy: "SubscriptionCommands.refreshSubscription(").count - 1
+        XCTAssertEqual(calls, 1, "exactly one background refresh call site expected")
+        guard let helper = source.range(of: "private static func refreshSubscriptionInBackground"),
+              let call = source.range(of: "SubscriptionCommands.refreshSubscription(") else {
+            return XCTFail("refreshSubscriptionInBackground helper missing")
+        }
+        XCTAssertGreaterThan(call.lowerBound, helper.lowerBound, "the refresh call must live inside the off-queue helper")
+        XCTAssertTrue(source.contains("subscriptionQueue.async"), "the helper must be dispatched on subscriptionQueue")
+        XCTAssertTrue(source.contains("Self.refreshSubscriptionInBackground("), "only subscriptionQueue invokes the helper")
+        XCTAssertEqual(source.components(separatedBy: "Self.refreshSubscriptionInBackground(").count - 1, 1)
+    }
+
     func testBackendHashIncludesSwiftBackendSourcesAndExcludesAppUI() {
         let runner = BoundedProcess()
         let script = """

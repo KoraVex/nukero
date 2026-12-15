@@ -198,7 +198,6 @@ public final class LocalRepoUpdater: @unchecked Sendable {
             var env = ProcessInfo.processInfo.environment
             env.removeValue(forKey: "VPNGUARD_THIRD_PARTY_DIR")
             env.removeValue(forKey: "VPNGUARD_BUILD_TOOLS_DIR")
-            env.removeValue(forKey: "VPNGUARD_RULESETS_DIR")
             env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
             process.environment = env
             process.standardInput = FileHandle.nullDevice
