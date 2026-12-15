@@ -3,7 +3,7 @@ import Foundation
 /// Single source of truth for the CLI/backend version string; kept in sync with root `VERSION`
 /// and verified by `ContractTests`.
 public enum VPNGuardVersion {
-    public static let current = "1.2.0"
+    public static let current = "1.3.0-alpha"
 }
 
 /// Shared numeric and protocol constants.
@@ -33,6 +33,7 @@ public struct VPNGuardPaths: Equatable, Sendable {
     public let pauseWatcherPidFile: String
 
     public let etcDir: String
+    public let rulesetsDir: String
     public let rulesFilePath: String
     public let singboxConfPath: String
     public let xrayConfPath: String
@@ -83,7 +84,8 @@ public struct VPNGuardPaths: Equatable, Sendable {
         pfAnchorFile: String = "/etc/pf.anchors/vpnguard",
         execHelperPath: String = "/usr/local/bin/vpnguard-exec",
         cliBin: String = "/usr/local/bin/vpnguard",
-        libexecDir: String = "/usr/local/libexec"
+        libexecDir: String = "/usr/local/libexec",
+        rulesetsDir: String = "/usr/local/share/vpnguard/rulesets"
     ) {
         self.runDir = runDir
         self.stateLockPath = (runDir as NSString).appendingPathComponent("state.lock")
@@ -94,6 +96,7 @@ public struct VPNGuardPaths: Equatable, Sendable {
         self.needsReconnectPath = (runDir as NSString).appendingPathComponent("needs_reconnect")
 
         self.etcDir = etcDir
+        self.rulesetsDir = rulesetsDir
         self.rulesFilePath = (etcDir as NSString).appendingPathComponent("rules.json")
         self.singboxConfPath = (etcDir as NSString).appendingPathComponent("sing-box.json")
         self.xrayConfPath = (etcDir as NSString).appendingPathComponent("xray.json")
@@ -149,7 +152,8 @@ public struct VPNGuardPaths: Equatable, Sendable {
             pfAnchorFile: base.appendingPathComponent("etc/pf.anchors/vpnguard"),
             execHelperPath: base.appendingPathComponent("usr/local/bin/vpnguard-exec"),
             cliBin: base.appendingPathComponent("usr/local/bin/vpnguard"),
-            libexecDir: base.appendingPathComponent("usr/local/libexec")
+            libexecDir: base.appendingPathComponent("usr/local/libexec"),
+            rulesetsDir: base.appendingPathComponent("usr/local/share/vpnguard/rulesets")
         )
     }
 }

@@ -46,7 +46,7 @@ public enum DomainRules {
     /// 2. Explicit user rules take precedence over presets on equal label count.
     /// 3. Longer normalized suffix wins on equal label count and source.
     /// 4. Equal specificity/source breaks ties fail-safe: `block` > `proxy` > `direct`.
-    public static func compile(rules: JSONValue) -> [CompiledDomainRule] {
+    public static func compile(rules: JSONValue, includeBuiltinRuPreset: Bool = true) -> [CompiledDomainRule] {
         let obj = rules.objectValue ?? [:]
         let domains = obj["domains"]?.arrayValue ?? []
         let presets = obj["presets"]?.objectValue ?? [:]
@@ -104,7 +104,7 @@ public enum DomainRules {
         }
 
         let ruDirect = boolPreset(presets, key: "ruDirect", defaultValue: true)
-        if ruDirect {
+        if ruDirect && includeBuiltinRuPreset {
             for dom in RoutingDefaults.ruDirectDomains {
                 addEntry(rawDom: dom, rawAction: "direct", isUser: false)
             }
@@ -254,6 +254,12 @@ public enum DomainRules {
 
         let winner = matching.first
         let shadowed = matching.count > 1 ? Array(matching.dropFirst()) : []
+        let resolvedDNS = winner?.objectValue?["dns"]?.stringValue ?? "dns-remote"
+        let hasIPRules = !(activeRules.objectValue?["ipRules"]?.arrayValue ?? []).isEmpty
+        var warnings: [String] = []
+        if resolvedDNS == "dns-remote" && hasIPRules {
+            warnings.append("Domain resolves via dns-remote (foreign CDN IPs may not match direct/RU IP-CIDR rules)")
+        }
         return .object([
             "target": .string(rawTarget),
             "normalizedTarget": .string(normHost),
@@ -266,7 +272,8 @@ public enum DomainRules {
             "fallback": .bool(winner == nil),
             "resolvedAction": .string(winner?.objectValue?["action"]?.stringValue ?? "proxy"),
             "resolvedOutbound": .string(winner?.objectValue?["outbound"]?.stringValue ?? "xray-upstream"),
-            "resolvedDns": .string(winner?.objectValue?["dns"]?.stringValue ?? "dns-remote"),
+            "resolvedDns": .string(resolvedDNS),
+            "warnings": .array(warnings.map(JSONValue.string)),
         ])
     }
 

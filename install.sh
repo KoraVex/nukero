@@ -514,6 +514,17 @@ else
 fi
 
 # 5. Deploy and validate sing-box configuration (built from active rules.json)
+# Install bundled local sing-box rule-sets (.srs) if shipped in the release bundle (ADR 0007).
+if [[ -d "${SCRIPT_DIR}/rulesets" ]]; then
+    mkdir -p /usr/local/share/vpnguard/rulesets
+    chown root:wheel /usr/local/share/vpnguard /usr/local/share/vpnguard/rulesets
+    chmod 755 /usr/local/share/vpnguard /usr/local/share/vpnguard/rulesets
+    for srs in "${SCRIPT_DIR}/rulesets"/*.srs; do
+        [[ -f "${srs}" ]] || continue
+        install -m 644 -o root -g wheel "${srs}" "/usr/local/share/vpnguard/rulesets/$(basename "${srs}")"
+    done
+fi
+
 echo -e "${C_BOLD}[5/9] Deploying sing-box configuration (/usr/local/etc/vpnguard/sing-box.json)...${C_RESET}"
 API_SECRET_FILE="/usr/local/etc/vpnguard/api_secret"
 umask 077
