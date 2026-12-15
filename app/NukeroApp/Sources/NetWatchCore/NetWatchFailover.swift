@@ -1,4 +1,5 @@
 import Foundation
+import NukeroSchema
 
 public struct TunnelProbeResult: Equatable {
     public var ok: Bool
@@ -40,10 +41,13 @@ public protocol FailoverHost: NetWatchHost {
     func publishFailoverState(_ data: Data)
     /// True when macOS Low Power Mode is active.
     var isLowPowerMode: Bool { get }
+    /// `generation` of `failover.json`.
+    var failoverSettingsGeneration: Int { get }
 }
 
 public extension FailoverHost {
     var isLowPowerMode: Bool { false }
+    var failoverSettingsGeneration: Int { 0 }
 }
 
 /// Fields of the 0644 `active_server.json` that failover uses.
@@ -160,22 +164,27 @@ public final class NetWatchFailover {
         publish(context)
         let failedId = context.activeServerId
         let candidates = FailoverMonitor.candidates(pingServers(), activeId: failedId, failedEngine: context.engine)
-        var expectedActive = failedId
+        // What this cycle was decided on. Only our own successful activations move it (active server id);
+        // nothing is re-read into it, so a change made by someone else during a ping or verify stays visible.
+        var expected = context
         for candidate in candidates.prefix(monitor.policy.maxCandidatesPerCycle) {
-            guard readContext().activeServerId == expectedActive else {
-                host.log("Failover: active server changed by someone else, standing down")
-                monitor.abandonOutage()
-                return
-            }
             host.log("Failover: switching \(context.engine ?? "?") -> \(candidate.engine ?? "?") "
                      + "(\(candidate.latencyMs.map { "\($0) ms" } ?? "no RTT"))")
-            if activate(candidate.id, origin: "failover"), verifyTunnel() {
-                host.log("Failover: tunnel restored on the new server")
-                monitor.failoverFinished(to: candidate.id, from: failedId, now: host.now)
+            switch activate(candidate.id, origin: "failover", expected: expected) {
+            case .stale:
+                monitor.abandonOutage()
                 return
+            case .done:
+                expected.activeServerId = candidate.id
+                if verifyTunnel() {
+                    host.log("Failover: tunnel restored on the new server")
+                    monitor.failoverFinished(to: candidate.id, from: failedId, now: host.now)
+                    return
+                }
+            case .failed:
+                break
             }
             host.log("Failover: candidate did not restore the tunnel")
-            expectedActive = readContext().activeServerId
         }
         host.log(candidates.isEmpty
                  ? "Failover: no reachable server; kill-switch stays armed, retrying later"
@@ -197,25 +206,74 @@ public final class NetWatchFailover {
         monitor.beginSwitching()
         publish(context)
         host.log("Failover: switching back to the preferred server")
-        if activate(preferredId, origin: "failback"), verifyTunnel() {
-            host.log("Failover: back on the preferred server")
-            monitor.failbackFinished(success: true, from: from, to: preferredId, now: host.now)
+        var expected = context
+        switch activate(preferredId, origin: "failback", expected: expected) {
+        case .stale:
+            monitor.abandonOutage()
             return
-        }
-        host.log("Failover: preferred server did not restore the tunnel, returning")
-        if let from, readContext().activeServerId != from {
-            _ = activate(from, origin: "failover")
+        case .done:
+            expected.activeServerId = preferredId
+            if verifyTunnel() {
+                host.log("Failover: back on the preferred server")
+                monitor.failbackFinished(success: true, from: from, to: preferredId, now: host.now)
+                return
+            }
+            host.log("Failover: preferred server did not restore the tunnel, returning")
+            if let from {
+                _ = activate(from, origin: "failover", expected: expected)
+            }
+        case .failed:
+            host.log("Failover: preferred server could not be activated")
         }
         monitor.failbackFinished(success: false, from: from, to: preferredId, now: host.now)
     }
 
     // MARK: - Commands
 
-    private func activate(_ serverId: String, origin: String) -> Bool {
-        guard let payload = try? JSONSerialization.data(withJSONObject: ["id": serverId, "origin": origin]) else {
-            return false
+    private enum ActivationOutcome { case done, failed, stale }
+
+    /// Switches only if the state the decision was made on still holds: checked here right before the
+    /// call and again by the CLI under `StateLock` (the request carries `expect`). A stale decision
+    /// changes nothing. No lock is held while pinging or verifying.
+    private func activate(_ serverId: String, origin: String, expected: FailoverContext) -> ActivationOutcome {
+        let fresh = readContext()
+        if let field = Self.staleField(expected: expected, fresh: fresh) {
+            host.log("Failover: \(field) changed meanwhile, standing down")
+            return .stale
         }
-        return host.runCLICapturing(["server", "activate", "--stdin"], stdin: payload, timeout: 45).succeeded
+        let expectation = ActivationExpectation(
+            activeServerId: expected.activeServerId,
+            preferredServerId: expected.preferredServerId,
+            desiredStateOn: expected.desiredStateOn,
+            captivePauseActive: expected.captivePauseActive,
+            failoverEnabled: expected.enabled,
+            settingsGeneration: expected.settingsGeneration
+        )
+        guard let expectData = try? JSONEncoder().encode(expectation),
+              let expectObject = try? JSONSerialization.jsonObject(with: expectData),
+              let payload = try? JSONSerialization.data(
+                withJSONObject: ["id": serverId, "origin": origin, "expect": expectObject]
+              ) else {
+            return .failed
+        }
+        let result = host.runCLICapturing(["server", "activate", "--stdin"], stdin: payload, timeout: 45)
+        if result.status == NetWatchFailover.staleExitCode {
+            host.log("Failover: state changed before the switch could be applied, standing down")
+            return .stale
+        }
+        return result.succeeded ? .done : .failed
+    }
+
+    /// Exit status `nukero server activate` uses for "the expected state no longer holds".
+    public static let staleExitCode: Int32 = 3
+
+    static func staleField(expected: FailoverContext, fresh: FailoverContext) -> String? {
+        if !fresh.enabled || !fresh.protectionWanted { return "protection or failover setting" }
+        if !fresh.hasNetwork { return "network" }
+        if fresh.activeServerId != expected.activeServerId { return "active server" }
+        if fresh.preferredServerId != expected.preferredServerId { return "preferred server" }
+        if fresh.settingsGeneration != expected.settingsGeneration { return "failover settings" }
+        return nil
     }
 
     private func pingServers() -> [ServerPingEntry] {
@@ -249,7 +307,10 @@ public final class NetWatchFailover {
             serverCount: meta.serverCount ?? 0,
             engine: meta.engine,
             isLowPowerMode: host.isLowPowerMode,
-            failbackEnabled: host.isFailbackEnabled
+            failbackEnabled: host.isFailbackEnabled,
+            settingsGeneration: host.failoverSettingsGeneration,
+            desiredStateOn: host.isDesiredStateOn,
+            captivePauseActive: host.isCaptivePauseActive
         )
     }
 

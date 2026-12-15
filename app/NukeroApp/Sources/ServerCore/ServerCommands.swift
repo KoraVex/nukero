@@ -182,9 +182,50 @@ public enum ServerCommands {
 
     // MARK: - Activate
 
+    /// Exit status of `server activate` when the request's `expect` no longer holds (nothing was changed).
+    public static let staleActivationExitCode: Int32 = 3
+
+    public struct ActivationRequest: Equatable {
+        public let serverId: String
+        public let origin: String
+        public let expect: ActivationExpectation?
+    }
+
     public static func parseActivationRequest(rawInput: String, fromStdin: Bool) throws -> (serverId: String, origin: String) {
+        let full = try parseActivationRequestFull(rawInput: rawInput, fromStdin: fromStdin)
+        return (full.serverId, full.origin)
+    }
+
+    /// Current values of every field an automatic switch was decided on (same definitions as netwatch).
+    public static func currentActivationState(paths: NukeroPaths = .system, store: [String: JSONValue]) -> ActivationExpectation {
+        let desiredRaw = (try? String(contentsOfFile: paths.desiredStatePath, encoding: .utf8)) ?? ""
+        var paused = FileManager.default.fileExists(atPath: paths.pauseTokenFile)
+        if !paused,
+           let raw = try? String(contentsOfFile: paths.pauseUntilFile, encoding: .utf8),
+           let ts = TimeInterval(raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+           ts > Date().timeIntervalSince1970 {
+            paused = true
+        }
+        let active = store["activeId"]?.stringValue
+        let preferred = RelayEndpointResolver.effectivePreferredId(store: store)
+        let enabledRaw = FileManager.default.contents(atPath: paths.failoverSettingsPath)
+            .flatMap { try? JSONValue.parse(data: $0) }?.objectValue?["enabled"]
+        var enabled = true
+        if case .bool(let flag)? = enabledRaw { enabled = flag }
+        return ActivationExpectation(
+            activeServerId: (active?.isEmpty == false) ? active : nil,
+            preferredServerId: preferred.isEmpty ? nil : preferred,
+            desiredStateOn: desiredRaw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "on",
+            captivePauseActive: paused,
+            failoverEnabled: enabled,
+            settingsGeneration: ActivationExpectation.readSettingsGeneration(path: paths.failoverSettingsPath)
+        )
+    }
+
+    public static func parseActivationRequestFull(rawInput: String, fromStdin: Bool) throws -> ActivationRequest {
         let serverId: String
         let origin: String
+        var expect: ActivationExpectation?
         if fromStdin {
             let trimmed = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.hasPrefix("{") {
@@ -194,8 +235,8 @@ public enum ServerCommands {
                 } catch {
                     throw ServerCoreError.message("Invalid activation request JSON")
                 }
-                guard let obj = parsed.objectValue, Set(obj.keys).isSubset(of: ["id", "origin"]) else {
-                    throw ServerCoreError.message("Activation request accepts only 'id' and 'origin'")
+                guard let obj = parsed.objectValue, Set(obj.keys).isSubset(of: ["id", "origin", "expect"]) else {
+                    throw ServerCoreError.message("Activation request accepts only 'id', 'origin' and 'expect'")
                 }
                 guard let rawId = obj["id"]?.stringValue else {
                     throw ServerCoreError.message("Invalid activation request")
@@ -206,6 +247,15 @@ public enum ServerCommands {
                 }
                 serverId = rawId.trimmingCharacters(in: .whitespacesAndNewlines)
                 origin = rawOrigin
+                if let rawExpect = obj["expect"] {
+                    // Only automatic switches carry an expectation; a manual choice always wins.
+                    guard rawOrigin != "user",
+                          let data = try? rawExpect.encodeData(),
+                          let decoded = try? JSONDecoder().decode(ActivationExpectation.self, from: data) else {
+                        throw ServerCoreError.message("Invalid activation request")
+                    }
+                    expect = decoded
+                }
             } else {
                 serverId = trimmed
                 origin = "user"
@@ -218,7 +268,7 @@ public enum ServerCommands {
         guard !serverId.isEmpty && serverId.count <= 128 else {
             throw ServerCoreError.message("Invalid or empty server ID")
         }
-        return (serverId, origin)
+        return ActivationRequest(serverId: serverId, origin: origin, expect: expect)
     }
 
     public static func recordActivationPreference(
@@ -258,19 +308,27 @@ public enum ServerCommands {
     ) -> CommandOutput {
         let serverId: String
         let origin: String
+        let expect: ActivationExpectation?
         do {
-            (serverId, origin) = try parseActivationRequest(rawInput: rawInput, fromStdin: fromStdin)
+            let request = try parseActivationRequestFull(rawInput: rawInput, fromStdin: fromStdin)
+            (serverId, origin, expect) = (request.serverId, request.origin, request.expect)
         } catch {
             return .error("\(error)")
         }
 
         var result = ServerActivator.ActivationResult(ok: false, message: "Activation failed")
+        var staleField: String?
         do {
             try StateLock.withLock(timeout: 15.0, paths: paths) {
                 let store = ServerStore.load(paths: paths, prober: prober)
                 let exists = (store["servers"]?.arrayValue ?? []).contains { $0.objectValue?["id"]?.stringValue == serverId }
                 guard exists else {
                     throw ServerCoreError.message("Server ID '\(serverId)' not found in servers.json")
+                }
+                // An automatic switch decided on older state changes nothing (checked under the state lock).
+                if let expect, let field = expect.mismatch(with: currentActivationState(paths: paths, store: store)) {
+                    staleField = field
+                    return
                 }
                 let previousActive = store["activeId"]?.stringValue ?? ""
                 result = ServerActivator.activate(
@@ -288,6 +346,16 @@ public enum ServerCommands {
             return .error("\(error)")
         }
 
+        if let staleField {
+            return CommandOutput(
+                exitCode: staleActivationExitCode,
+                payload: .object([
+                    "status": .string("stale"),
+                    "message": .string("Expected state changed (\(staleField)); nothing was changed"),
+                ]),
+                isError: true
+            )
+        }
         if result.ok {
             return .ok(.object([
                 "status": .string("ok"),

@@ -391,6 +391,10 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost {
         ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
+    var failoverSettingsGeneration: Int {
+        FailoverSettings.readGeneration(settingsPath: failoverSettingsPath)
+    }
+
     var hasPrimaryNetwork: Bool {
         guard let store = dynamicStore,
               let value = SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) as? [String: Any] else {

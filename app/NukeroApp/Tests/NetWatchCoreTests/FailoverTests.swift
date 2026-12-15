@@ -1,3 +1,4 @@
+import NukeroSchema
 import XCTest
 @testable import NetWatchCore
 
@@ -21,6 +22,7 @@ private final class FakeFailoverHost: FailoverHost {
     var isCaptivePauseActive = false
     var isFailoverEnabled = true
     var isFailbackEnabled = true
+    var failoverSettingsGeneration = 0
     var hasPrimaryNetwork = true
     var running: Set<String> = ["com.nukero.xray", "com.nukero.awg", "com.nukero.singbox"]
 
@@ -31,6 +33,9 @@ private final class FakeFailoverHost: FailoverHost {
     var syncPFChangesIPs = false
     /// Runs after `server ping` (simulates someone else switching meanwhile).
     var onPing: (() -> Void)?
+    /// Runs when `server activate` is requested, after netwatch's own re-check and before the CLI takes the
+    /// state lock (simulates a change in that last window).
+    var onActivateRequest: (() -> Void)?
     /// Seconds one probe takes (a failing probe waits for its timeout).
     var probeDuration: TimeInterval = 1
 
@@ -94,8 +99,22 @@ private final class FakeFailoverHost: FailoverHost {
             onPing?()
             return CLIResult(status: 0, stdout: try! JSONSerialization.data(withJSONObject: list))
         case ["server", "activate", "--stdin"]:
-            let request = try! JSONSerialization.jsonObject(with: stdin!) as! [String: String]
-            let id = request["id"]!, origin = request["origin"]!
+            let request = try! JSONSerialization.jsonObject(with: stdin!) as! [String: Any]
+            let id = request["id"] as! String, origin = request["origin"] as! String
+            onActivateRequest?()
+            // The CLI compares the expectation with its own state under StateLock and changes nothing on mismatch.
+            if let raw = request["expect"] {
+                let expect = try! JSONDecoder().decode(ActivationExpectation.self,
+                                                       from: JSONSerialization.data(withJSONObject: raw))
+                let current = ActivationExpectation(
+                    activeServerId: active, preferredServerId: preferred, desiredStateOn: isDesiredStateOn,
+                    captivePauseActive: isCaptivePauseActive, failoverEnabled: isFailoverEnabled,
+                    settingsGeneration: failoverSettingsGeneration)
+                if let field = expect.mismatch(with: current) {
+                    actions.append("stale \(id) \(field)")
+                    return CLIResult(status: 3, stdout: Data("{\"status\":\"stale\"}".utf8))
+                }
+            }
             actions.append("activate \(id) \(origin)")
             now = now.addingTimeInterval(5)
             guard servers[id]?.activates == true else { return CLIResult(status: 1, stdout: Data()) }
@@ -438,6 +457,93 @@ final class NetWatchFailoverTests: XCTestCase {
         runTicks(failover, host, for: 40, until: { host.actions.contains("ping") })
         XCTAssertEqual(host.switches, [])
         XCTAssertTrue(host.logs.contains { $0.contains("standing down") })
+    }
+
+    // MARK: Stale operations change nothing (stage 4)
+
+    private func threeServers() -> FakeFailoverHost {
+        FakeFailoverHost(servers: [
+            ("awg-de", .init(engine: "awg", latencyMs: nil, reachable: false, carriesTraffic: false)),
+            ("xray-de", .init(engine: "xray", latencyMs: 90, reachable: true, carriesTraffic: true)),
+            ("xray-us", .init(engine: "xray", latencyMs: 150, reachable: true, carriesTraffic: true)),
+        ], active: "awg-de")
+    }
+
+    /// Fails over to xray-de, lets awg-de recover, then runs ticks until the failback ping is running.
+    private func hostReadyForFailbackPing() -> (FakeFailoverHost, NetWatchFailover) {
+        let host = threeServers()
+        let failover = NetWatchFailover(host: host)
+        runTicks(failover, host, for: 120, until: { host.active == "xray-de" })
+        host.servers["awg-de"]?.reachable = true
+        host.servers["awg-de"]?.carriesTraffic = true
+        return (host, failover)
+    }
+
+    func testManualChoiceDuringFailbackPingIsNotOverwritten() {
+        let (host, failover) = hostReadyForFailbackPing()
+        var pings = 0
+        host.onPing = {
+            // The owner picks xray-us by hand while the third (deciding) confirmation ping is in flight.
+            pings += 1
+            if pings == 3 { host.active = "xray-us"; host.preferred = "xray-us" }
+        }
+        runTicks(failover, host, for: 3600)
+        XCTAssertEqual(host.switches, ["activate xray-de failover"], "a failback decided before the manual pick must not run")
+        XCTAssertEqual(host.active, "xray-us")
+    }
+
+    func testProtectionTurnedOffDuringFailoverPingSwitchesNothing() {
+        let host = threeServers()
+        host.onPing = { host.isDesiredStateOn = false }
+        let failover = NetWatchFailover(host: host)
+        runTicks(failover, host, for: 120, until: { host.actions.contains("ping") })
+        XCTAssertEqual(host.switches, [])
+        XCTAssertEqual(host.active, "awg-de")
+    }
+
+    func testPauseStartedDuringFailoverPingSwitchesNothing() {
+        let host = threeServers()
+        host.onPing = { host.isCaptivePauseActive = true }
+        let failover = NetWatchFailover(host: host)
+        runTicks(failover, host, for: 120, until: { host.actions.contains("ping") })
+        XCTAssertEqual(host.switches, [])
+    }
+
+    func testSettingsChangedDuringFailoverPingSwitchesNothing() {
+        let host = threeServers()
+        host.onPing = { host.failoverSettingsGeneration += 1 }   // owner toggled failover off and on again
+        let failover = NetWatchFailover(host: host)
+        runTicks(failover, host, for: 120, until: { host.actions.contains("ping") })
+        XCTAssertEqual(host.switches, [])
+    }
+
+    func testNetworkLostDuringPingSwitchesNothing() {
+        let host = threeServers()
+        host.onPing = { host.hasPrimaryNetwork = false }
+        let failover = NetWatchFailover(host: host)
+        runTicks(failover, host, for: 120, until: { host.actions.contains("ping") })
+        XCTAssertEqual(host.switches, [])
+    }
+
+    func testChangeInTheLastWindowIsCaughtByTheCLIUnderTheStateLock() {
+        let host = threeServers()
+        // After netwatch's own re-check, before the CLI locks: the owner picks another server.
+        host.onActivateRequest = { host.active = "xray-us"; host.preferred = "xray-us" }
+        let failover = NetWatchFailover(host: host)
+        runTicks(failover, host, for: 120, until: { host.actions.contains { $0.hasPrefix("stale") } })
+        XCTAssertTrue(host.actions.contains { $0.hasPrefix("stale xray-de") })
+        XCTAssertEqual(host.switches, [])
+        XCTAssertEqual(host.active, "xray-us")
+        XCTAssertTrue(host.logs.contains { $0.contains("standing down") })
+    }
+
+    func testFailbackStillNeedsFifteenMinutesAndThreeConfirmations() {
+        let (host, failover) = hostReadyForFailbackPing()
+        let fellBackAt = host.now
+        runTicks(failover, host, for: 1800, until: { host.active == "awg-de" })
+        XCTAssertEqual(host.active, "awg-de")
+        XCTAssertGreaterThanOrEqual(host.now.timeIntervalSince(fellBackAt), 15 * 60)
+        XCTAssertEqual(host.actions.filter { $0 == "ping" }.count, 4, "one failover ping, three confirmations")
     }
 
     func testDisabledNeverProbesOrSwitches() {
