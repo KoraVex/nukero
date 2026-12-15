@@ -17,10 +17,10 @@ def _check_port_listening(host: str, port: int, timeout: float = 0.5) -> bool:
 
 class TestProxy(unittest.TestCase):
     def setUp(self):
-        if not os.path.exists("/usr/local/etc/vpnguard/xray.json") and os.environ.get("VPNGUARD_REQUIRE_LIVE") != "1":
-            self.skipTest("Live Xray daemon not installed (/usr/local/etc/vpnguard/xray.json)")
-        if not _check_port_listening("127.0.0.1", 18088) and os.environ.get("VPNGUARD_REQUIRE_LIVE") != "1":
-            self.skipTest("VPNGuard protection is off (127.0.0.1:18088 not listening); set VPNGUARD_REQUIRE_LIVE=1 to fail instead")
+        if not os.path.exists("/usr/local/etc/nukero/xray.json") and os.environ.get("NUKERO_REQUIRE_LIVE") != "1":
+            self.skipTest("Live Xray daemon not installed (/usr/local/etc/nukero/xray.json)")
+        if not _check_port_listening("127.0.0.1", 18088) and os.environ.get("NUKERO_REQUIRE_LIVE") != "1":
+            self.skipTest("Nukero protection is off (127.0.0.1:18088 not listening); set NUKERO_REQUIRE_LIVE=1 to fail instead")
 
     def test_local_ports_listening(self):
         """Verify that at least dedicated SOCKS port 18088 is active."""

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Test vpnguard-exec launcher behavior and proxy environment injection
+Test nukero-exec launcher behavior and proxy environment injection
 """
 import unittest
 import subprocess
@@ -10,21 +10,21 @@ import json
 import socket
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-HELPER_BIN = "/usr/local/bin/vpnguard-exec" if os.path.exists("/usr/local/bin/vpnguard-exec") else os.path.join(PROJECT_ROOT, "bin", "vpnguard-exec")
+HELPER_BIN = "/usr/local/bin/nukero-exec" if os.path.exists("/usr/local/bin/nukero-exec") else os.path.join(PROJECT_ROOT, "bin", "nukero-exec")
 
 class TestLauncher(unittest.TestCase):
     def setUp(self):
-        if not os.path.exists(HELPER_BIN) and os.environ.get("VPNGUARD_REQUIRE_LIVE") != "1":
+        if not os.path.exists(HELPER_BIN) and os.environ.get("NUKERO_REQUIRE_LIVE") != "1":
             self.skipTest(f"Live setuid helper not installed ({HELPER_BIN})")
         self.assertTrue(os.path.exists(HELPER_BIN), f"Helper binary not found: {HELPER_BIN}")
-        if os.environ.get("VPNGUARD_REQUIRE_LIVE") != "1":
+        if os.environ.get("NUKERO_REQUIRE_LIVE") != "1":
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
                 probe.settimeout(0.5)
                 if probe.connect_ex(("127.0.0.1", 18088)) != 0:
-                    self.skipTest("VPNGuard protection is off (127.0.0.1:18088 not listening)")
+                    self.skipTest("Nukero protection is off (127.0.0.1:18088 not listening)")
 
     def test_environment_injection(self):
-        """Verify that vpnguard-exec injects HTTP_PROXY, HTTPS_PROXY, and ALL_PROXY."""
+        """Verify that nukero-exec injects HTTP_PROXY, HTTPS_PROXY, and ALL_PROXY."""
         code = (
             "import os, json, sys\n"
             "env_data = {\n"
@@ -38,7 +38,7 @@ class TestLauncher(unittest.TestCase):
             "    'BROWSER': os.environ.get('BROWSER'),\n"
             "    'CLAUDE': os.environ.get('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'),\n"
             "    'TZ': os.environ.get('TZ'),\n"
-            "    'VPNGUARD_ACTIVE': os.environ.get('VPNGUARD_ACTIVE'),\n"
+            "    'NUKERO_ACTIVE': os.environ.get('NUKERO_ACTIVE'),\n"
             "}\n"
             "print(json.dumps(env_data))\n"
         )
@@ -51,10 +51,10 @@ class TestLauncher(unittest.TestCase):
         self.assertTrue("18089" in data["HTTPS_PROXY"] or "18088" in data["HTTPS_PROXY"])
         self.assertIn("18088", data["ALL_PROXY"])
         self.assertIn("127.0.0.1", data.get("NO_PROXY", ""))
-        self.assertEqual(data["BROWSER"], "/usr/local/bin/vpnguard-browser")
+        self.assertEqual(data["BROWSER"], "/usr/local/bin/nukero-browser")
         self.assertEqual(data["CLAUDE"], "1")
         self.assertTrue(bool(data["TZ"]))
-        self.assertEqual(data["VPNGUARD_ACTIVE"], "1")
+        self.assertEqual(data["NUKERO_ACTIVE"], "1")
 
 if __name__ == "__main__":
     unittest.main()

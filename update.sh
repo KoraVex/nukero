@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==============================================================================
-# update.sh - Native Two-Stage Updater for VPNGuard (User Build + Touch ID Backend)
+# update.sh - Native Two-Stage Updater for Nukero (User Build + Touch ID Backend)
 # ==============================================================================
 set -euo pipefail
 
@@ -10,10 +10,10 @@ if [[ $EUID -eq 0 ]]; then
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-APP_PKG_DIR="${SCRIPT_DIR}/app/VPNGuardApp"
-APP_BUNDLE_NAME="VPNGuard.app"
+APP_PKG_DIR="${SCRIPT_DIR}/app/NukeroApp"
+APP_BUNDLE_NAME="Nukero.app"
 TARGET_APP="/Applications/${APP_BUNDLE_NAME}"
-INSTALLED_BACKEND_HASH_FILE="/usr/local/etc/vpnguard/backend.sha256"
+INSTALLED_BACKEND_HASH_FILE="/usr/local/etc/nukero/backend.sha256"
 INSTALLED_FRONTEND_HASH_FILE="${TARGET_APP}/Contents/Resources/frontend.sha256"
 
 DO_PULL=1
@@ -64,14 +64,14 @@ done
 
 source "${SCRIPT_DIR}/scripts/backend-common.sh"
 source "${SCRIPT_DIR}/scripts/frontend-common.sh"
-ARCH="$(vpnguard_resolve_arch)"
+ARCH="$(nukero_resolve_arch)"
 
 compute_backend_hash() {
-    vpnguard_compute_backend_hash "${SCRIPT_DIR}"
+    nukero_compute_backend_hash "${SCRIPT_DIR}"
 }
 
 compute_frontend_hash() {
-    vpnguard_compute_frontend_hash "${SCRIPT_DIR}"
+    nukero_compute_frontend_hash "${SCRIPT_DIR}"
 }
 
 read_trimmed_file() {
@@ -166,9 +166,9 @@ if [[ "${FORCE_APP}" -eq 1 || ! -d "${TARGET_APP}" || -z "${INSTALLED_FRONTEND_H
     NEEDS_FRONTEND_UPDATE=1
 fi
 
-if [[ ! -x /usr/local/libexec/vpnguard-netwatch || ! -x /usr/local/bin/vpnguard || ! -x /usr/local/libexec/vpnguard-probe || ! -x /usr/local/libexec/vpnguard-gid890-exec ]]; then
+if [[ ! -x /usr/local/libexec/nukero-netwatch || ! -x /usr/local/bin/nukero || ! -x /usr/local/libexec/nukero-probe || ! -x /usr/local/libexec/nukero-gid890-exec ]]; then
     NEEDS_BACKEND_UPDATE=1
-elif ! file -b /usr/local/bin/vpnguard 2>/dev/null | grep -q "Mach-O"; then
+elif ! file -b /usr/local/bin/nukero 2>/dev/null | grep -q "Mach-O"; then
     NEEDS_BACKEND_UPDATE=1
 fi
 
@@ -198,28 +198,28 @@ fi
 
 echo "==> [2/4] Comparing installed version vs workspace..."
 if [[ "${NEEDS_BACKEND_UPDATE}" -eq 0 && "${NEEDS_FRONTEND_UPDATE}" -eq 0 ]]; then
-    echo "    ✓ VPNGuard is already up to date (backend: ${CURRENT_BACKEND_HASH:0:12}, app: ${CURRENT_FRONTEND_HASH:0:12})."
-    echo "VPNGUARD_UP_TO_DATE"
+    echo "    ✓ Nukero is already up to date (backend: ${CURRENT_BACKEND_HASH:0:12}, app: ${CURRENT_FRONTEND_HASH:0:12})."
+    echo "NUKERO_UP_TO_DATE"
     exit 0
 fi
 
 echo "==> [2.5/4] Resolving pinned Go toolchain, custom sing-box, and Xray (cached per pin)..."
-# When launched from an already-running VPNGuard.app, never trust inherited build-cache env vars:
+# When launched from an already-running Nukero.app, never trust inherited build-cache env vars:
 # an older app launched by a previous update.sh may still carry a stale pin in its environment.
 if [[ -n "${FROM_APP_PID}" ]]; then
-    unset VPNGUARD_BUILD_TOOLS_DIR VPNGUARD_THIRD_PARTY_DIR
+    unset NUKERO_BUILD_TOOLS_DIR NUKERO_THIRD_PARTY_DIR
 fi
-# Pinned Go toolchain for vpnguard-awg and custom sing-box (build-only cache, fetched once per pin; never bundled).
-if ! VPNGUARD_BUILD_TOOLS_DIR="$(vpnguard_ensure_build_tools_dir "${SCRIPT_DIR}")"; then
+# Pinned Go toolchain for nukero-awg and custom sing-box (build-only cache, fetched once per pin; never bundled).
+if ! NUKERO_BUILD_TOOLS_DIR="$(nukero_ensure_build_tools_dir "${SCRIPT_DIR}")"; then
     echo "[!] Could not fetch the pinned Go toolchain (network?). Nothing was changed." >&2
     exit 1
 fi
-export VPNGUARD_BUILD_TOOLS_DIR
-if ! VPNGUARD_THIRD_PARTY_DIR="$(vpnguard_ensure_third_party_dir "${SCRIPT_DIR}")"; then
+export NUKERO_BUILD_TOOLS_DIR
+if ! NUKERO_THIRD_PARTY_DIR="$(nukero_ensure_third_party_dir "${SCRIPT_DIR}")"; then
     echo "[!] Could not fetch pinned third-party components (network?). Nothing was changed." >&2
     exit 1
 fi
-export VPNGUARD_THIRD_PARTY_DIR
+export NUKERO_THIRD_PARTY_DIR
 
 STAGING_ROOT=""
 STAGED_APP=""
@@ -240,13 +240,13 @@ trap cleanup EXIT
 
 if [[ "${NEEDS_FRONTEND_UPDATE}" -eq 1 ]]; then
     echo "==> [3/4] Building ${APP_BUNDLE_NAME} (${ARCH}) as user $(id -un)..."
-    STAGING_ROOT="$(mktemp -d "/tmp/vpnguard-update.XXXXXX")"
+    STAGING_ROOT="$(mktemp -d "/tmp/nukero-update.XXXXXX")"
     STAGED_APP="${STAGING_ROOT}/${APP_BUNDLE_NAME}"
 
     cd "${APP_PKG_DIR}"
     swift build -c release --arch "${ARCH}"
 
-    vpnguard_assemble_app_bundle "${SCRIPT_DIR}" "${APP_PKG_DIR}/.build/release" "${STAGED_APP}"
+    nukero_assemble_app_bundle "${SCRIPT_DIR}" "${APP_PKG_DIR}/.build/release" "${STAGED_APP}"
 else
     echo "==> [3/4] App bundle unchanged (${CURRENT_FRONTEND_HASH:0:12}); skipping Swift build."
 fi
@@ -257,19 +257,19 @@ if [[ "${NEEDS_BACKEND_UPDATE}" -eq 1 ]]; then
         BACKEND_INSTALLER="${STAGED_APP}/Contents/Resources/backend/install.sh"
     else
         # Build native Swift backend binaries as the regular user when only the backend changed.
-        echo "    Building Swift backend products (vpnguard-netwatch, vpnguard-cli, vpnguard-probe) for ${ARCH}..."
+        echo "    Building Swift backend products (nukero-netwatch, nukero-cli, nukero-probe) for ${ARCH}..."
         (
             cd "${APP_PKG_DIR}"
-            swift build -c release --arch "${ARCH}" --product vpnguard-netwatch
-            swift build -c release --arch "${ARCH}" --product vpnguard-cli
-            swift build -c release --arch "${ARCH}" --product vpnguard-probe
+            swift build -c release --arch "${ARCH}" --product nukero-netwatch
+            swift build -c release --arch "${ARCH}" --product nukero-cli
+            swift build -c release --arch "${ARCH}" --product nukero-probe
         )
         # Stage outside TCC-protected folders (e.g. ~/Desktop) so osascript administrator shell can read it
-        BACKEND_STAGE_ROOT="$(mktemp -d "/tmp/vpnguard-backend.XXXXXX")"
-        vpnguard_stage_backend_payload "${SCRIPT_DIR}" "${BACKEND_STAGE_ROOT}" \
-            "${APP_PKG_DIR}/.build/release/vpnguard-netwatch" \
-            "${APP_PKG_DIR}/.build/release/vpnguard-cli" \
-            "${APP_PKG_DIR}/.build/release/vpnguard-probe"
+        BACKEND_STAGE_ROOT="$(mktemp -d "/tmp/nukero-backend.XXXXXX")"
+        nukero_stage_backend_payload "${SCRIPT_DIR}" "${BACKEND_STAGE_ROOT}" \
+            "${APP_PKG_DIR}/.build/release/nukero-netwatch" \
+            "${APP_PKG_DIR}/.build/release/nukero-cli" \
+            "${APP_PKG_DIR}/.build/release/nukero-probe"
         BACKEND_INSTALLER="${BACKEND_STAGE_ROOT}/install.sh"
     fi
 
@@ -289,8 +289,8 @@ APPLESCRIPT
         BACKEND_STAGE_ROOT=""
     fi
 
-    if pgrep -x vpnguard-xray >/dev/null 2>&1 || pgrep -x vpnguard-singbox >/dev/null 2>&1 || ifconfig utun99 >/dev/null 2>&1; then
-        echo "    [i] Active VPN detected: reconnect VPNGuard (Off -> On) to apply updated backend binaries/configs cleanly."
+    if pgrep -x nukero-xray >/dev/null 2>&1 || pgrep -x nukero-singbox >/dev/null 2>&1 || ifconfig utun99 >/dev/null 2>&1; then
+        echo "    [i] Active VPN detected: reconnect Nukero (Off -> On) to apply updated backend binaries/configs cleanly."
     fi
 else
     echo "    ✓ Backend files unchanged (${CURRENT_BACKEND_HASH:0:12}); Touch ID elevation skipped."
@@ -299,7 +299,7 @@ fi
 if [[ "${NEEDS_FRONTEND_UPDATE}" -eq 1 ]]; then
     echo "==> [4/4] Installing ${APP_BUNDLE_NAME} atomically..."
     if [[ -n "${FROM_APP_PID}" ]]; then
-        RELAUNCH_LOG_DIR="${HOME}/Library/Logs/VPNGuard"
+        RELAUNCH_LOG_DIR="${HOME}/Library/Logs/Nukero"
         mkdir -p "${RELAUNCH_LOG_DIR}"
         RELAUNCH_LOG_FILE="${RELAUNCH_LOG_DIR}/update-relaunch.log"
 
@@ -309,8 +309,8 @@ if [[ "${NEEDS_FRONTEND_UPDATE}" -eq 1 ]]; then
             STAGING_ROOT="$2"
             STAGED_APP="$3"
             TARGET_APP="$4"
-            BACKUP_APP="/Applications/.VPNGuard.app.old.$$"
-            NEW_APP="/Applications/.VPNGuard.app.new.$$"
+            BACKUP_APP="/Applications/.Nukero.app.old.$$"
+            NEW_APP="/Applications/.Nukero.app.new.$$"
             SWAP_COMPLETED=0
 
             relaunch_cleanup() {
@@ -343,7 +343,7 @@ if [[ "${NEEDS_FRONTEND_UPDATE}" -eq 1 ]]; then
             fi
 
             rm -rf "${NEW_APP}" "${BACKUP_APP}"
-            if ! cp -R "${STAGED_APP}" "${NEW_APP}" || [[ ! -x "${NEW_APP}/Contents/MacOS/VPNGuardApp" ]]; then
+            if ! cp -R "${STAGED_APP}" "${NEW_APP}" || [[ ! -x "${NEW_APP}/Contents/MacOS/NukeroApp" ]]; then
                 echo "[!] Failed to copy staged app bundle into ${NEW_APP}; keeping existing ${TARGET_APP}." >&2
                 exit 1
             fi
@@ -359,16 +359,16 @@ if [[ "${NEEDS_FRONTEND_UPDATE}" -eq 1 ]]; then
                 fi
                 exit 1
             fi
-            env -u VPNGUARD_THIRD_PARTY_DIR -u VPNGUARD_BUILD_TOOLS_DIR open -a "${TARGET_APP}"
+            env -u NUKERO_THIRD_PARTY_DIR -u NUKERO_BUILD_TOOLS_DIR open -a "${TARGET_APP}"
         ' _ "${FROM_APP_PID}" "${STAGING_ROOT}" "${STAGED_APP}" "${TARGET_APP}" </dev/null >"${RELAUNCH_LOG_FILE}" 2>&1 &
         # Hand off STAGING_ROOT cleanup to the detached relaunch script
         STAGING_ROOT=""
-        echo "VPNGUARD_RELAUNCH_SCHEDULED"
+        echo "NUKERO_RELAUNCH_SCHEDULED"
     else
-        SYNC_BACKUP_APP="/Applications/.VPNGuard.app.old.$$"
-        SYNC_NEW_APP="/Applications/.VPNGuard.app.new.$$"
+        SYNC_BACKUP_APP="/Applications/.Nukero.app.old.$$"
+        SYNC_NEW_APP="/Applications/.Nukero.app.new.$$"
         rm -rf "${SYNC_NEW_APP}" "${SYNC_BACKUP_APP}"
-        if ! cp -R "${STAGED_APP}" "${SYNC_NEW_APP}" || [[ ! -x "${SYNC_NEW_APP}/Contents/MacOS/VPNGuardApp" ]]; then
+        if ! cp -R "${STAGED_APP}" "${SYNC_NEW_APP}" || [[ ! -x "${SYNC_NEW_APP}/Contents/MacOS/NukeroApp" ]]; then
             echo "[!] Failed to copy staged app bundle into ${SYNC_NEW_APP}; keeping existing ${TARGET_APP}." >&2
             exit 1
         fi
@@ -389,11 +389,11 @@ if [[ "${NEEDS_FRONTEND_UPDATE}" -eq 1 ]]; then
         fi
         # A running app keeps its launch-time version in memory: left alone, it would compare GitHub
         # releases against that stale version (and could offer a rollback), so restart it as well.
-        if [[ "${RELAUNCH}" -eq 1 ]] || pgrep -x VPNGuardApp >/dev/null 2>&1; then
+        if [[ "${RELAUNCH}" -eq 1 ]] || pgrep -x NukeroApp >/dev/null 2>&1; then
             echo "    ↻ Restarting ${APP_BUNDLE_NAME} so the running app matches the installed bundle..."
-            killall VPNGuardApp 2>/dev/null || true
+            killall NukeroApp 2>/dev/null || true
             sleep 0.5
-            env -u VPNGUARD_THIRD_PARTY_DIR -u VPNGUARD_BUILD_TOOLS_DIR open -a "${TARGET_APP}"
+            env -u NUKERO_THIRD_PARTY_DIR -u NUKERO_BUILD_TOOLS_DIR open -a "${TARGET_APP}"
         fi
         echo "==> Update completed successfully!"
     fi

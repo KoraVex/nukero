@@ -1,4 +1,4 @@
-// Package socks5 implements the loopback SOCKS5 front-end of vpnguard-awg
+// Package socks5 implements the loopback SOCKS5 front-end of nukero-awg
 // (RFC 1928, no authentication): CONNECT and UDP ASSOCIATE. The UDP relay
 // shares the TCP listener's address (127.0.0.1:18088), which is what the PF
 // rules for GID 889 expect.
@@ -18,7 +18,7 @@ import (
 	"syscall"
 	"time"
 
-	"vpnguard.local/awg/internal/upstream"
+	"nukero.local/awg/internal/upstream"
 )
 
 const (

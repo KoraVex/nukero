@@ -25,25 +25,25 @@ jobs:
 
       - name: Validate Bash, PF syntax, and C helper compilation
         run: |
-          bash -n install.sh uninstall.sh update.sh scripts/*.sh src/pf/vpnguard-pf-boot.sh src/browser/vpnguard-browser app/VPNGuardApp/build_app.sh tests/live_test.sh wrappers/claude wrappers/zshrc_snippet.sh
-          pfctl -n -v -f src/pf/vpnguard.pf.conf
-          pfctl -n -v -f src/pf/vpnguard-captive.pf.conf
-          clang -Wall -Wextra -Werror -O2 -arch arm64 -o /tmp/vpnguard-exec src/vpnguard_exec.c
-          clang -Wall -Wextra -Werror -O2 -arch arm64 -o /tmp/vpnguard-gid890-exec src/vpnguard_gid890_exec.c
-          rm -f /tmp/vpnguard-exec /tmp/vpnguard-gid890-exec
+          bash -n install.sh uninstall.sh update.sh scripts/*.sh src/pf/nukero-pf-boot.sh src/browser/nukero-browser app/NukeroApp/build_app.sh tests/live_test.sh wrappers/claude wrappers/zshrc_snippet.sh
+          pfctl -n -v -f src/pf/nukero.pf.conf
+          pfctl -n -v -f src/pf/nukero-captive.pf.conf
+          clang -Wall -Wextra -Werror -O2 -arch arm64 -o /tmp/nukero-exec src/nukero_exec.c
+          clang -Wall -Wextra -Werror -O2 -arch arm64 -o /tmp/nukero-gid890-exec src/nukero_gid890_exec.c
+          rm -f /tmp/nukero-exec /tmp/nukero-gid890-exec
 
       - name: Fetch pinned Go toolchain (build-only; never bundled)
         run: |
           scripts/fetch-build-tools.sh "${RUNNER_TEMP}/build-tools" arm64
-          # Lets fetch-third-party.sh (custom sing-box) and Python tests (vpnguard-awg) reuse the pinned Go toolchain.
-          echo "VPNGUARD_BUILD_TOOLS_DIR=${RUNNER_TEMP}/build-tools" >> "$GITHUB_ENV"
+          # Lets fetch-third-party.sh (custom sing-box) and Python tests (nukero-awg) reuse the pinned Go toolchain.
+          echo "NUKERO_BUILD_TOOLS_DIR=${RUNNER_TEMP}/build-tools" >> "$GITHUB_ENV"
 
       - name: Fetch pinned Xray and build custom minimal sing-box (same binaries the release bundles)
         run: |
           scripts/fetch-third-party.sh "${RUNNER_TEMP}/third_party" arm64
           echo "${RUNNER_TEMP}/third_party" >> "$GITHUB_PATH"
 
-      - name: Vet and test vpnguard-awg (race detector)
+      - name: Vet and test nukero-awg (race detector)
         working-directory: src/awg
         env:
           GOTOOLCHAIN: local
@@ -57,45 +57,45 @@ jobs:
           go vet ./...
           go test -race -count=1 -timeout 600s ./...
           go test -count=1 -timeout 600s ./...
-          # Python tests check that the awg.json they generate passes the real `vpnguard-awg check`.
-          go build -trimpath -o "${RUNNER_TEMP}/vpnguard-awg" ./cmd/vpnguard-awg
-          echo "VPNGUARD_AWG_TEST_BIN=${RUNNER_TEMP}/vpnguard-awg" >> "$GITHUB_ENV"
+          # Python tests check that the awg.json they generate passes the real `nukero-awg check`.
+          go build -trimpath -o "${RUNNER_TEMP}/nukero-awg" ./cmd/nukero-awg
+          echo "NUKERO_AWG_TEST_BIN=${RUNNER_TEMP}/nukero-awg" >> "$GITHUB_ENV"
 
       - name: Run shell and contract tests
         run: python3 -m unittest discover -s tests -v
 
       - name: Run Swift unit and contract tests
-        run: swift test --package-path app/VPNGuardApp
+        run: swift test --package-path app/NukeroApp
 
-      - name: Build VPNGuardApp, vpnguard-netwatch, vpnguard-cli, and vpnguard-probe (Release arm64)
+      - name: Build NukeroApp, nukero-netwatch, nukero-cli, and nukero-probe (Release arm64)
         run: |
-          swift build --package-path app/VPNGuardApp -c release --arch arm64
-          test -x app/VPNGuardApp/.build/release/VPNGuardApp
-          test -x app/VPNGuardApp/.build/release/vpnguard-netwatch
-          test -x app/VPNGuardApp/.build/release/vpnguard-cli
-          test -x app/VPNGuardApp/.build/release/vpnguard-probe
-          app/VPNGuardApp/.build/release/vpnguard-cli --version
+          swift build --package-path app/NukeroApp -c release --arch arm64
+          test -x app/NukeroApp/.build/release/NukeroApp
+          test -x app/NukeroApp/.build/release/nukero-netwatch
+          test -x app/NukeroApp/.build/release/nukero-cli
+          test -x app/NukeroApp/.build/release/nukero-probe
+          app/NukeroApp/.build/release/nukero-cli --version
 
       - name: Enforce Swift core safety invariants (no Process(), try!, fatalError, force cast/unwrap)
         run: |
           python3 -c '
           import os, re, sys
           roots = [
-              "app/VPNGuardApp/Sources/VPNGuardSchema",
-              "app/VPNGuardApp/Sources/CoreRuntime",
-              "app/VPNGuardApp/Sources/NetWatchCore",
-              "app/VPNGuardApp/Sources/SysNetCore",
-              "app/VPNGuardApp/Sources/BypassProbeCore",
-              "app/VPNGuardApp/Sources/StateCore",
-              "app/VPNGuardApp/Sources/RoutingCore",
-              "app/VPNGuardApp/Sources/LanCore",
-              "app/VPNGuardApp/Sources/ServerCore",
-              "app/VPNGuardApp/Sources/LifecycleCore",
-              "app/VPNGuardApp/Sources/SandboxCore",
-              "app/VPNGuardApp/Sources/DiagnosticsCore",
-              "app/VPNGuardApp/Sources/VPNGuardCLI",
-              "app/VPNGuardApp/Sources/VPNGuardNetWatch",
-              "app/VPNGuardApp/Sources/VPNGuardProbe",
+              "app/NukeroApp/Sources/NukeroSchema",
+              "app/NukeroApp/Sources/CoreRuntime",
+              "app/NukeroApp/Sources/NetWatchCore",
+              "app/NukeroApp/Sources/SysNetCore",
+              "app/NukeroApp/Sources/BypassProbeCore",
+              "app/NukeroApp/Sources/StateCore",
+              "app/NukeroApp/Sources/RoutingCore",
+              "app/NukeroApp/Sources/LanCore",
+              "app/NukeroApp/Sources/ServerCore",
+              "app/NukeroApp/Sources/LifecycleCore",
+              "app/NukeroApp/Sources/SandboxCore",
+              "app/NukeroApp/Sources/DiagnosticsCore",
+              "app/NukeroApp/Sources/NukeroCLI",
+              "app/NukeroApp/Sources/NukeroNetWatch",
+              "app/NukeroApp/Sources/NukeroProbe",
           ]
           banned = [
               (re.compile(r"\bProcess\s*\("), "Process() forbidden in *Core/CLI; use BoundedProcess"),

@@ -1,4 +1,4 @@
-# Keeps SHA-pinned GitHub Actions and the vpnguard-awg Go module current: Dependabot opens a reviewed PR per update.
+# Keeps SHA-pinned GitHub Actions and the nukero-awg Go module current: Dependabot opens a reviewed PR per update.
 version: 2
 updates:
   - package-ecosystem: github-actions

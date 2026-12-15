@@ -1,18 +1,18 @@
 #!/bin/bash
-# VPNGuard macOS Installer (Apple Silicon, macOS 14+)
+# Nukero macOS Installer (Apple Silicon, macOS 14+)
 # Downloads the latest signed GitHub Release, verifies SHA-256 and Ed25519 signature,
-# and atomically installs /Applications/VPNGuard.app without sudo.
+# and atomically installs /Applications/Nukero.app without sudo.
 
 set -euo pipefail
 
 # Must stay in sync with GitHubReleaseUpdater.trustedPublicKeysBase64
-VPNGUARD_TRUSTED_PUBKEYS=(
+NUKERO_TRUSTED_PUBKEYS=(
     "0w4BgAN4QL+j4ta+NHSKL29yCpP+f7SLGhz2DhJyJ2E="
     "YqTMaFTozwgea2LGbnksoXbEps8kK0oafdmlut5i/Hg="
 )
 
-VPNGUARD_REPO="KoraVex/vpnguard"
-VPNGUARD_APP_DEST="/Applications/VPNGuard.app"
+NUKERO_REPO="KoraVex/nukero"
+NUKERO_APP_DEST="/Applications/Nukero.app"
 
 usage() {
     cat <<'EOF'
@@ -21,7 +21,7 @@ Usage: install-app.sh [OPTIONS]
 Options:
   --tag <vX.Y.Z>      Install a specific release tag instead of latest
   --skip-signature    Skip Ed25519 signature verification (NOT recommended; relies only on GitHub TLS)
-  --no-open           Do not launch VPNGuard.app after installation
+  --no-open           Do not launch Nukero.app after installation
   -h, --help          Show this help message
 EOF
 }
@@ -46,22 +46,22 @@ EOF
 
     local keys_joined=""
     local key
-    for key in "${VPNGUARD_TRUSTED_PUBKEYS[@]}"; do
+    for key in "${NUKERO_TRUSTED_PUBKEYS[@]}"; do
         keys_joined+="${key},"
     done
     keys_joined="${keys_joined%,}"
 
-    VPNGUARD_ZIP_PATH="${zip_path}" \
-    VPNGUARD_SIG_PATH="${sig_path}" \
-    VPNGUARD_PUBKEYS="${keys_joined}" \
+    NUKERO_ZIP_PATH="${zip_path}" \
+    NUKERO_SIG_PATH="${sig_path}" \
+    NUKERO_PUBKEYS="${keys_joined}" \
     swift -e '
 import Foundation
 import CryptoKit
 
 let env = ProcessInfo.processInfo.environment
-guard let zipPath = env["VPNGUARD_ZIP_PATH"],
-      let sigPath = env["VPNGUARD_SIG_PATH"],
-      let keysRaw = env["VPNGUARD_PUBKEYS"] else {
+guard let zipPath = env["NUKERO_ZIP_PATH"],
+      let sigPath = env["NUKERO_SIG_PATH"],
+      let keysRaw = env["NUKERO_PUBKEYS"] else {
     fputs("ERROR: Missing verification environment variables.\n", stderr)
     exit(1)
 }
@@ -88,14 +88,14 @@ for keyB64 in pubKeys {
 }
 
 if !verified {
-    fputs("ERROR: Ed25519 signature verification FAILED against all trusted VPNGuard keys!\n", stderr)
+    fputs("ERROR: Ed25519 signature verification FAILED against all trusted Nukero keys!\n", stderr)
     exit(1)
 }
 '
 }
 
 resolve_latest_tag() {
-    local latest_url="https://github.com/${VPNGUARD_REPO}/releases/latest"
+    local latest_url="https://github.com/${NUKERO_REPO}/releases/latest"
     local location
     location="$(
         curl -fsSI --proto '=https' --tlsv1.2 --retry 3 "${latest_url}" \
@@ -151,20 +151,20 @@ main() {
     local os_name arch macos_ver macos_major
     os_name="$(uname -s)"
     if [[ "${os_name}" != "Darwin" ]]; then
-        echo "ERROR: VPNGuard requires macOS (detected: ${os_name})." >&2
+        echo "ERROR: Nukero requires macOS (detected: ${os_name})." >&2
         exit 1
     fi
 
     arch="$(uname -m)"
     if [[ "${arch}" != "arm64" ]]; then
-        echo "ERROR: VPNGuard supports Apple Silicon (arm64) only (detected: ${arch})." >&2
+        echo "ERROR: Nukero supports Apple Silicon (arm64) only (detected: ${arch})." >&2
         exit 1
     fi
 
     macos_ver="$(sw_vers -productVersion)"
     macos_major="${macos_ver%%.*}"
     if [[ ! "${macos_major}" =~ ^[0-9]+$ ]] || (( macos_major < 14 )); then
-        echo "ERROR: VPNGuard requires macOS 14.0 (Sonoma) or newer (detected: ${macos_ver})." >&2
+        echo "ERROR: Nukero requires macOS 14.0 (Sonoma) or newer (detected: ${macos_ver})." >&2
         exit 1
     fi
 
@@ -176,19 +176,19 @@ main() {
         fi
         tag="${requested_tag}"
     else
-        echo "Resolving latest VPNGuard release..."
+        echo "Resolving latest Nukero release..."
         tag="$(resolve_latest_tag)"
     fi
 
     local expected_version="${tag#v}"
-    local base_url="https://github.com/${VPNGUARD_REPO}/releases/download/${tag}"
-    local asset_name="VPNGuard-macos-arm64.zip"
+    local base_url="https://github.com/${NUKERO_REPO}/releases/download/${tag}"
+    local asset_name="Nukero-macos-arm64.zip"
 
     local tmpdir
-    tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/vpnguard-install.XXXXXX")"
+    tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/nukero-install.XXXXXX")"
     trap 'rm -rf "${tmpdir:-}"' EXIT
 
-    echo "Downloading VPNGuard ${tag}..."
+    echo "Downloading Nukero ${tag}..."
     curl --proto '=https' --tlsv1.2 --fail --location --retry 3 -sS \
         -o "${tmpdir}/${asset_name}" "${base_url}/${asset_name}"
     curl --proto '=https' --tlsv1.2 --fail --location --retry 3 -sS \
@@ -206,14 +206,14 @@ main() {
         verify_ed25519_signature "${tmpdir}/${asset_name}" "${tmpdir}/${asset_name}.sig"
     fi
 
-    echo "Extracting VPNGuard.app..."
+    echo "Extracting Nukero.app..."
     local extract_dir="${tmpdir}/extracted"
     mkdir -p "${extract_dir}"
     ditto -x -k "${tmpdir}/${asset_name}" "${extract_dir}"
 
-    local staged_app="${extract_dir}/VPNGuard.app"
+    local staged_app="${extract_dir}/Nukero.app"
     if [[ ! -d "${staged_app}" ]]; then
-        echo "ERROR: Archive did not contain VPNGuard.app" >&2
+        echo "ERROR: Archive did not contain Nukero.app" >&2
         exit 1
     fi
 
@@ -226,28 +226,28 @@ main() {
         exit 1
     fi
 
-    if pgrep -x VPNGuardApp >/dev/null 2>&1; then
-        echo "Closing running VPNGuard..."
-        osascript -e 'tell application "VPNGuard" to quit' >/dev/null 2>&1 || true
+    if pgrep -x NukeroApp >/dev/null 2>&1; then
+        echo "Closing running Nukero..."
+        osascript -e 'tell application "Nukero" to quit' >/dev/null 2>&1 || true
         local waited=0
-        while pgrep -x VPNGuardApp >/dev/null 2>&1 && (( waited < 25 )); do
+        while pgrep -x NukeroApp >/dev/null 2>&1 && (( waited < 25 )); do
             sleep 0.2
             waited=$((waited + 1))
         done
     fi
 
-    echo "Installing to ${VPNGUARD_APP_DEST}..."
+    echo "Installing to ${NUKERO_APP_DEST}..."
     local backup_app=""
-    if [[ -e "${VPNGUARD_APP_DEST}" ]]; then
-        backup_app="/Applications/.VPNGuard.app.backup.$$"
+    if [[ -e "${NUKERO_APP_DEST}" ]]; then
+        backup_app="/Applications/.Nukero.app.backup.$$"
         rm -rf "${backup_app}"
-        mv "${VPNGUARD_APP_DEST}" "${backup_app}"
+        mv "${NUKERO_APP_DEST}" "${backup_app}"
     fi
 
-    if ! mv "${staged_app}" "${VPNGUARD_APP_DEST}"; then
-        echo "ERROR: Failed to move VPNGuard.app into /Applications; restoring previous copy..." >&2
+    if ! mv "${staged_app}" "${NUKERO_APP_DEST}"; then
+        echo "ERROR: Failed to move Nukero.app into /Applications; restoring previous copy..." >&2
         if [[ -n "${backup_app}" && -e "${backup_app}" ]]; then
-            mv "${backup_app}" "${VPNGUARD_APP_DEST}" || true
+            mv "${backup_app}" "${NUKERO_APP_DEST}" || true
         fi
         exit 1
     fi
@@ -256,11 +256,11 @@ main() {
         rm -rf "${backup_app}"
     fi
 
-    xattr -dr com.apple.quarantine "${VPNGUARD_APP_DEST}" 2>/dev/null || true
+    xattr -dr com.apple.quarantine "${NUKERO_APP_DEST}" 2>/dev/null || true
 
-    echo "VPNGuard ${tag} installed to ${VPNGUARD_APP_DEST}."
+    echo "Nukero ${tag} installed to ${NUKERO_APP_DEST}."
     if (( no_open == 0 )); then
-        open -a "${VPNGUARD_APP_DEST}"
+        open -a "${NUKERO_APP_DEST}"
     fi
 }
 

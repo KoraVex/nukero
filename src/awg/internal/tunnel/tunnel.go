@@ -20,8 +20,8 @@ import (
 	"github.com/amnezia-vpn/amneziawg-go/v3/device"
 	"github.com/amnezia-vpn/amneziawg-go/v3/tun/netstack"
 
-	"vpnguard.local/awg/internal/config"
-	"vpnguard.local/awg/internal/upstream"
+	"nukero.local/awg/internal/config"
+	"nukero.local/awg/internal/upstream"
 )
 
 // Tunnel is a running device with its in-process network stack.

@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==============================================================================
-# live_test.sh - Боевые тесты переходных состояний VPNGuard
+# live_test.sh - Боевые тесты переходных состояний Nukero
 # ==============================================================================
 set -euo pipefail
 
@@ -11,7 +11,7 @@ C_GREEN='\033[32m'
 C_YELLOW='\033[33m'
 C_CYAN='\033[36m'
 
-EXPECTED_RU_IP="${VPNGUARD_EXPECTED_RU_IP:-}"
+EXPECTED_RU_IP="${NUKERO_EXPECTED_RU_IP:-}"
 
 usage() {
     echo -e "${C_BOLD}Использование:${C_RESET} $0 [watch|crash|browser|traffic|status]"
@@ -28,7 +28,7 @@ usage() {
 cmd_watch() {
     echo -e "${C_BOLD}${C_CYAN}=== 🛰️  Тест 1: Непрерывный монитор IP (Сон и смена Wi-Fi) ===${C_RESET}"
     echo -e "Инструкция: закрой крышку Mac на 2-3 мин или переключи Wi-Fi."
-    echo -e "Критерий: трафик либо OFFLINE, либо не-РФ туннель (опционально VPNGUARD_EXPECTED_RU_IP=<ip>)."
+    echo -e "Критерий: трафик либо OFFLINE, либо не-РФ туннель (опционально NUKERO_EXPECTED_RU_IP=<ip>)."
     echo -e "Для остановки нажми Ctrl+C.\n"
 
     while true; do
@@ -50,7 +50,7 @@ cmd_watch() {
 cmd_crash() {
     echo -e "${C_BOLD}${C_CYAN}=== 💥 Тест 3: Тест краша / зависания sing-box ===${C_RESET}"
     echo -e "1. Отправляем SIGSTOP процессу sing-box..."
-    sudo launchctl kill SIGSTOP system/com.vpnguard.singbox
+    sudo launchctl kill SIGSTOP system/com.nukero.singbox
     echo -e "   ${C_YELLOW}sing-box приостановлен (SIGSTOP)${C_RESET}\n"
 
     echo -e "2. Выполняем curl к https://1.1.1.1 (таймаут 4 сек)..."
@@ -64,7 +64,7 @@ cmd_crash() {
     echo -e "   Время выполнения: ${elapsed} сек. Код выхода: ${curl_exit}"
 
     echo -e "\n3. Отправляем SIGCONT процессу sing-box (возобновление)..."
-    sudo launchctl kill SIGCONT system/com.vpnguard.singbox
+    sudo launchctl kill SIGCONT system/com.nukero.singbox
     echo -e "   ${C_GREEN}sing-box успешно возобновлен (SIGCONT)${C_RESET}\n"
 
     if [[ $curl_exit -ne 0 ]]; then
@@ -86,7 +86,7 @@ cmd_browser() {
 
 cmd_traffic() {
     echo -e "${C_BOLD}${C_CYAN}=== 📊 Тест 5: Проверка маршрутизации через Clash API ===${C_RESET}"
-    SECRET_FILE="/usr/local/etc/vpnguard/api_secret"
+    SECRET_FILE="/usr/local/etc/nukero/api_secret"
     if [[ ! -r "${SECRET_FILE}" || ! -s "${SECRET_FILE}" ]]; then
         echo -e "${C_RED}Не удалось прочитать Clash API secret (${SECRET_FILE})${C_RESET}"
         exit 1
@@ -134,7 +134,7 @@ PY
 cmd_status() {
     echo -e "${C_BOLD}${C_CYAN}=== 🖥️  Тест 2: Проверка готовности Cold Boot (Автозапуск) ===${C_RESET}"
     echo "1. LaunchDaemons (system):"
-    for daemon in com.vpnguard.pf com.vpnguard.xray com.vpnguard.singbox; do
+    for daemon in com.nukero.pf com.nukero.xray com.nukero.singbox; do
         if [[ -f "/Library/LaunchDaemons/${daemon}.plist" ]]; then
             echo -e "   • ${daemon}: ${C_GREEN}УСТАНОВЛЕН (RunAtLoad: true, KeepAlive: true)${C_RESET}"
         else
@@ -143,14 +143,14 @@ cmd_status() {
     done
 
     echo "2. GUI App (LaunchAgent):"
-    PLIST_PATH="${HOME}/Library/LaunchAgents/com.vpnguard.app.plist"
+    PLIST_PATH="${HOME}/Library/LaunchAgents/com.nukero.app.plist"
     if [[ -f "${PLIST_PATH}" ]]; then
-        echo -e "   • VPNGuard.app: ${C_GREEN}АВТОЗАПУСК ВКЛЮЧЕН (${PLIST_PATH})${C_RESET}"
+        echo -e "   • Nukero.app: ${C_GREEN}АВТОЗАПУСК ВКЛЮЧЕН (${PLIST_PATH})${C_RESET}"
     else
-        echo -e "   • VPNGuard.app: ${C_YELLOW}LaunchAgent не включен (включается чекбоксом в приложении)${C_RESET}"
+        echo -e "   • Nukero.app: ${C_YELLOW}LaunchAgent не включен (включается чекбоксом в приложении)${C_RESET}"
     fi
     echo ""
-    vpnguard status
+    nukero status
 }
 
 case "${1:-}" in

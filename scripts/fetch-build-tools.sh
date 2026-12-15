@@ -1,15 +1,15 @@
 #!/bin/bash
-# Download the pinned Go toolchain that builds vpnguard-awg (src/awg), verify the archive against its
+# Download the pinned Go toolchain that builds nukero-awg (src/awg), verify the archive against its
 # pinned SHA-256 (taken from https://go.dev/dl/?mode=json), and lay it out as:
 #
 #   <dest>/go/        (GOROOT: bin/go, src, pkg)
 #   <dest>/VERSIONS   (pinned version + archive hash)
 #
-# The toolchain is a build-time tool only: it lives in a cache (see vpnguard_ensure_build_tools_dir in
+# The toolchain is a build-time tool only: it lives in a cache (see nukero_ensure_build_tools_dir in
 # scripts/backend-common.sh) and is never copied into the app bundle or third_party/.
 #
 # Usage: scripts/fetch-build-tools.sh <dest-dir> [arch]
-#   VPNGUARD_BUILD_TOOLS_ARCHIVE_DIR=<dir>  use an already-downloaded archive from <dir> (offline / tests);
+#   NUKERO_BUILD_TOOLS_ARCHIVE_DIR=<dir>  use an already-downloaded archive from <dir> (offline / tests);
 #                                           it is still verified against the pinned hash.
 # Any download, checksum, extraction, or version mismatch aborts with a non-zero exit code.
 set -euo pipefail
@@ -17,7 +17,7 @@ set -euo pipefail
 GO_VERSION="1.27.5"
 
 DEST="${1:?usage: fetch-build-tools.sh <dest-dir> [arch]}"
-ARCH="${2:-${VPNGUARD_ARCH:-$(uname -m)}}"
+ARCH="${2:-${NUKERO_ARCH:-$(uname -m)}}"
 
 case "${ARCH}" in
     arm64)
@@ -25,19 +25,19 @@ case "${ARCH}" in
         GO_SHA256="fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0"
         ;;
     *)
-        echo "fetch-build-tools: unsupported architecture '${ARCH}' (VPNGuard releases are Apple Silicon only)" >&2
+        echo "fetch-build-tools: unsupported architecture '${ARCH}' (Nukero releases are Apple Silicon only)" >&2
         exit 2
         ;;
 esac
 
 GO_URL="https://go.dev/dl/${GO_ASSET}"
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/vpnguard-build-tools.XXXXXX")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/nukero-build-tools.XXXXXX")"
 trap 'rm -rf "${WORK}" "${DEST}.partial.$$"' EXIT
 
 ARCHIVE="${WORK}/${GO_ASSET}"
-if [[ -n "${VPNGUARD_BUILD_TOOLS_ARCHIVE_DIR:-}" ]]; then
-    cp "${VPNGUARD_BUILD_TOOLS_ARCHIVE_DIR}/${GO_ASSET}" "${ARCHIVE}"
+if [[ -n "${NUKERO_BUILD_TOOLS_ARCHIVE_DIR:-}" ]]; then
+    cp "${NUKERO_BUILD_TOOLS_ARCHIVE_DIR}/${GO_ASSET}" "${ARCHIVE}"
 else
     curl --fail --location --silent --show-error --retry 3 --proto '=https' --tlsv1.2 -o "${ARCHIVE}" "${GO_URL}"
 fi

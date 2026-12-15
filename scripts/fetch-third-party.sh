@@ -1,7 +1,7 @@
 #!/bin/bash
 # Prepare pinned upstream Xray-core (SHA-256 verified binary) and custom minimal sing-box
 # (built reproducibly from Go module verified via GOSUMDB + pinned h1: hash, ADR 0006)
-# for the VPNGuard release bundle:
+# for the Nukero release bundle:
 #
 #   <dest>/sing-box                            (Mach-O, custom minimal tags)
 #   <dest>/xray                                (Mach-O)
@@ -13,7 +13,7 @@
 #   <dest>/VERSIONS                            (pinned versions + hashes + build tags)
 #
 # Usage: scripts/fetch-third-party.sh <dest-dir> [arch]
-#   VPNGUARD_THIRD_PARTY_ARCHIVE_DIR=<dir>  use already-downloaded Xray archive from <dir> (offline / tests);
+#   NUKERO_THIRD_PARTY_ARCHIVE_DIR=<dir>  use already-downloaded Xray archive from <dir> (offline / tests);
 #                                           still verified against the pinned SHA-256.
 # Any download, checksum, build, or architecture mismatch aborts with a non-zero exit code.
 set -euo pipefail
@@ -36,7 +36,7 @@ RULESETS=(
 )
 
 DEST="${1:?usage: fetch-third-party.sh <dest-dir> [arch]}"
-ARCH="${2:-${VPNGUARD_ARCH:-$(uname -m)}}"
+ARCH="${2:-${NUKERO_ARCH:-$(uname -m)}}"
 
 case "${ARCH}" in
     arm64)
@@ -44,7 +44,7 @@ case "${ARCH}" in
         XRAY_SHA256="233f0c66681cd0726f81a6b2b6ed6a5710869e312047b522e46ed53035bebd26"
         ;;
     *)
-        echo "fetch-third-party: unsupported architecture '${ARCH}' (VPNGuard releases are Apple Silicon only)" >&2
+        echo "fetch-third-party: unsupported architecture '${ARCH}' (Nukero releases are Apple Silicon only)" >&2
         exit 2
         ;;
 esac
@@ -56,14 +56,14 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 # shellcheck source=scripts/backend-common.sh
 source "${SCRIPT_DIR}/backend-common.sh"
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/vpnguard-third-party.XXXXXX")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/nukero-third-party.XXXXXX")"
 trap 'rm -rf "${WORK}" "${DEST}.partial.$$"' EXIT
 
 obtain() {
     local asset="$1" url="$2" expected="$3"
     local out="${WORK}/${asset}"
-    if [[ -n "${VPNGUARD_THIRD_PARTY_ARCHIVE_DIR:-}" ]]; then
-        cp "${VPNGUARD_THIRD_PARTY_ARCHIVE_DIR}/${asset}" "${out}"
+    if [[ -n "${NUKERO_THIRD_PARTY_ARCHIVE_DIR:-}" ]]; then
+        cp "${NUKERO_THIRD_PARTY_ARCHIVE_DIR}/${asset}" "${out}"
     else
         curl --fail --location --silent --show-error --retry 3 --proto '=https' --tlsv1.2 -o "${out}" "${url}"
     fi
@@ -116,7 +116,7 @@ Bundled sing-box rule-sets (unmodified binary .srs files, ADR 0007):
   This product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com
 EOF
 
-VPNGUARD_ARCH="${ARCH}" vpnguard_build_singbox \
+NUKERO_ARCH="${ARCH}" nukero_build_singbox \
     "${REPO_ROOT}" \
     "${SINGBOX_VERSION}" \
     "${SINGBOX_MODULE_SUM}" \

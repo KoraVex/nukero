@@ -1,0 +1,148 @@
+#!/bin/bash
+# ==============================================================================
+# nukero-browser - Hardened OAuth Browser Sandbox for Nukero
+# Guarantees zero IP/DNS leaks during OAuth authorization and link clicks.
+# ==============================================================================
+set -euo pipefail
+
+# 1. Enforce GID 888 sandbox jail
+CURRENT_GID=$(id -g)
+if [[ "${CURRENT_GID}" != "888" ]]; then
+    EXEC_HELPER="/usr/local/bin/nukero-exec"
+    if [[ ! -x "${EXEC_HELPER}" ]]; then
+        SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+        EXEC_HELPER="${SCRIPT_DIR}/bin/nukero-exec"
+    fi
+
+    if [[ -x "${EXEC_HELPER}" ]]; then
+        exec "${EXEC_HELPER}" "$0" "$@"
+    else
+        echo "[!] Nukero Browser Error: Not in group 888 and nukero-exec not found!" >&2
+        exit 1
+    fi
+fi
+
+# 2. Proxy configuration & isolated profile directory (root:nukero 0770)
+PROXY_PORT="18089"
+PROFILE_DIR="/var/db/nukero/browser-profile"
+
+if [[ ! -d "${PROFILE_DIR}" || ! -w "${PROFILE_DIR}" ]]; then
+    echo "[!] Nukero Browser Fatal: Isolated profile directory ${PROFILE_DIR} is missing or not writable by GID 888!" >&2
+    echo "[!] Please run 'sudo ./install.sh' to initialize ${PROFILE_DIR} (0770 root:nukero)." >&2
+    exit 1
+fi
+
+# Fail-Closed SingletonLock IPC check: ensure no non-888 browser process holds this profile
+EXISTING_PIDS=$(pgrep -f "user-data-dir=${PROFILE_DIR}" || true)
+if [[ -n "${EXISTING_PIDS}" ]]; then
+    for pid in ${EXISTING_PIDS}; do
+        proc_gid=$(ps -o gid= -p "${pid}" 2>/dev/null | tr -d ' ' || true)
+        if [[ -n "${proc_gid}" && "${proc_gid}" != "888" ]]; then
+            echo "[!] SECURITY ABORT: Browser process PID ${pid} holds ${PROFILE_DIR} outside GID 888 (GID=${proc_gid})!" >&2
+            echo "[!] Close that browser instance and reboot/re-login if your session still holds group 888." >&2
+            exit 1
+        fi
+    done
+fi
+
+# 3. Locate Chromium Mach-O binary in /Applications and ~/Applications (no arbitrary env override for GID 888 safety)
+CHROME_BIN=""
+for app_dir in "/Applications" "${HOME}/Applications"; do
+    for rel in \
+        "Google Chrome.app/Contents/MacOS/Google Chrome" \
+        "Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary" \
+        "Brave Browser.app/Contents/MacOS/Brave Browser" \
+        "Microsoft Edge.app/Contents/MacOS/Microsoft Edge" \
+        "Chromium.app/Contents/MacOS/Chromium" \
+        "Ungoogled Chromium.app/Contents/MacOS/Chromium" \
+        "Vivaldi.app/Contents/MacOS/Vivaldi" \
+        "Arc.app/Contents/MacOS/Arc"; do
+        cand="${app_dir}/${rel}"
+        if [[ -x "${cand}" ]]; then
+            CHROME_BIN="${cand}"
+            break 2
+        fi
+    done
+done
+
+# Strict Fail-Closed: Never fallback to open -a / Safari as it escapes GID 888 sandbox
+if [[ -z "${CHROME_BIN}" ]]; then
+    echo "[!] Nukero Browser Fatal: No Chromium-based browser found in /Applications or ~/Applications!" >&2
+    echo "[!] Fallback to Safari / open is strictly prohibited to prevent IP/DNS leaks." >&2
+    echo "[!] Please install Chrome, Brave, Edge, Arc, Vivaldi, or Chromium (e.g. brew install --cask brave-browser)." >&2
+    exit 1
+fi
+
+# 4. Read validated single RFC1918 IPv4 hosts from gid888_lan_allow.txt (if enabled & safe)
+LAN_ALLOW_PRIMARY="/usr/local/etc/nukero/gid888_lan_allow.txt"
+LAN_ALLOW_FALLBACK="/var/db/nukero/gid888_lan_allow.txt"
+LAN_ALLOW_FILE=""
+if [[ -e "${LAN_ALLOW_PRIMARY}" || -L "${LAN_ALLOW_PRIMARY}" ]]; then
+    LAN_ALLOW_FILE="${LAN_ALLOW_PRIMARY}"
+elif [[ -e "${LAN_ALLOW_FALLBACK}" || -L "${LAN_ALLOW_FALLBACK}" ]]; then
+    LAN_ALLOW_FILE="${LAN_ALLOW_FALLBACK}"
+fi
+
+PROXY_BYPASS_LIST="127.0.0.1;localhost;[::1]"
+HOST_RESOLVER_RULES="MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"
+
+is_strict_rfc1918_ipv4() {
+    local cand="$1"
+    if [[ ! "${cand}" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]]; then
+        return 1
+    fi
+    local o1="${BASH_REMATCH[1]}" o2="${BASH_REMATCH[2]}" o3="${BASH_REMATCH[3]}" o4="${BASH_REMATCH[4]}"
+    local oct
+    for oct in "${o1}" "${o2}" "${o3}" "${o4}"; do
+        if [[ "${oct}" =~ ^0[0-9] ]] || (( 10#${oct} > 255 )); then
+            return 1
+        fi
+    done
+    if (( 10#${o1} == 10 )); then
+        return 0
+    elif (( 10#${o1} == 172 && 10#${o2} >= 16 && 10#${o2} <= 31 )); then
+        return 0
+    elif (( 10#${o1} == 192 && 10#${o2} == 168 )); then
+        return 0
+    fi
+    return 1
+}
+
+if [[ -n "${LAN_ALLOW_FILE}" && -f "${LAN_ALLOW_FILE}" && ! -L "${LAN_ALLOW_FILE}" ]]; then
+    STAT_INFO="$(stat -f '%u %Lp %z' "${LAN_ALLOW_FILE}" 2>/dev/null || true)"
+    if [[ -n "${STAT_INFO}" ]]; then
+        read -r FILE_UID FILE_PERM FILE_SIZE <<< "${STAT_INFO}"
+        if [[ "${FILE_UID}" == "0" ]] && (( (8#${FILE_PERM} & 8#022) == 0 && 10#${FILE_SIZE} > 0 && 10#${FILE_SIZE} <= 4096 )); then
+            SEEN_IPS=";"
+            while IFS= read -r raw_line || [[ -n "${raw_line}" ]]; do
+                trimmed="${raw_line%$'\r'}"
+                trimmed="${trimmed#"${trimmed%%[![:space:]]*}"}"
+                trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+                if [[ -z "${trimmed}" || "${#trimmed}" -ge 64 ]]; then
+                    continue
+                fi
+                if is_strict_rfc1918_ipv4 "${trimmed}"; then
+                    if [[ "${SEEN_IPS}" != *";${trimmed};"* ]]; then
+                        SEEN_IPS="${SEEN_IPS}${trimmed};"
+                        PROXY_BYPASS_LIST="${PROXY_BYPASS_LIST};${trimmed}"
+                        HOST_RESOLVER_RULES="${HOST_RESOLVER_RULES} , EXCLUDE ${trimmed}"
+                    fi
+                fi
+            done < "${LAN_ALLOW_FILE}"
+        fi
+    fi
+fi
+
+HARDENED_FLAGS=(
+    "--proxy-server=http://127.0.0.1:${PROXY_PORT}"
+    "--proxy-bypass-list=${PROXY_BYPASS_LIST}"
+    "--host-resolver-rules=${HOST_RESOLVER_RULES}"
+    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"
+    "--disable-quic"
+    "--lang=en-US"
+    "--user-data-dir=${PROFILE_DIR}"
+    "--no-first-run"
+    "--no-default-browser-check"
+)
+
+exec "${CHROME_BIN}" "${HARDENED_FLAGS[@]}" "$@"

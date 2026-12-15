@@ -1,4 +1,4 @@
-module vpnguard.local/awg
+module nukero.local/awg
 
 go 1.27
 

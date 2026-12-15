@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug, leak, or unexpected behavior in VPNGuard
+description: Report a bug, leak, or unexpected behavior in Nukero
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -7,13 +7,13 @@ body:
     attributes:
       value: |
         > **Security & Privacy:** Never paste real server links (`vless://`, `vpn://`, `trojan://`, `ss://`), `.conf` private keys, or real server IPs here.
-        > For security vulnerabilities, use [Private Vulnerability Reporting](https://github.com/KoraVex/vpnguard/security/advisories/new) instead.
+        > For security vulnerabilities, use [Private Vulnerability Reporting](https://github.com/KoraVex/nukero/security/advisories/new) instead.
 
   - type: input
     id: version
     attributes:
-      label: VPNGuard version
-      description: Shown in the sidebar or via `cat /Applications/VPNGuard.app/Contents/Info.plist`
+      label: Nukero version
+      description: Shown in the sidebar or via `cat /Applications/Nukero.app/Contents/Info.plist`
       placeholder: "e.g. 1.0.0"
     validations:
       required: true
@@ -51,7 +51,7 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. Enable protection in VPNGuard
+        1. Enable protection in Nukero
         2. Switch Wi-Fi network / wake Mac from sleep
         3. Observe ...
     validations:
@@ -61,5 +61,5 @@ body:
     id: diagnostics
     attributes:
       label: Anonymized diagnostics (optional)
-      description: Paste output from **Diagnostics → Export Support Report** or `vpnguard status --json` (ensure no private keys or server addresses remain).
+      description: Paste output from **Diagnostics → Export Support Report** or `nukero status --json` (ensure no private keys or server addresses remain).
       render: text

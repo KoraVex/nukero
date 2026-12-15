@@ -1,22 +1,22 @@
-# ADR 0004 — Протокол `PrivilegedBackendTransport` в `VPNGuardApp`
+# ADR 0004 — Протокол `PrivilegedBackendTransport` в `NukeroApp`
 
 - Статус: принято (Этап 6 пост-миграционных улучшений)
 - Дата: 2026-12-14
 
 ## Контекст
 
-`VPNGuardApp` работает от имени обычного пользователя (ad-hoc подпись) и выполняет привилегированные
-операции через `/usr/bin/sudo -n /usr/local/bin/vpnguard` (`CLIExecutor`), опираясь на строгие
-правила `/etc/sudoers.d/vpnguard`.
+`NukeroApp` работает от имени обычного пользователя (ad-hoc подпись) и выполняет привилегированные
+операции через `/usr/bin/sudo -n /usr/local/bin/nukero` (`CLIExecutor`), опираясь на строгие
+правила `/etc/sudoers.d/nukero`.
 
 В будущем при переходе на Apple Developer ID + нотаризацию привилегированный слой планируется
 перевести на `SMAppService` LaunchDaemon / XPC-помощник без `sudoers`. Чтобы этот переход не
-потребовал переписывать `VPNGuardService`, контроллеры и ViewModel, нужен явный транспортный слой.
+потребовал переписывать `NukeroService`, контроллеры и ViewModel, нужен явный транспортный слой.
 
 ## Решение
 
 1. **Единый протокол `PrivilegedBackendTransport`.**
-   В `VPNGuardApp/Services/PrivilegedBackendTransport.swift` вводится протокол
+   В `NukeroApp/Services/PrivilegedBackendTransport.swift` вводится протокол
    `PrivilegedBackendTransport: Sendable` с описанием вида транспорта
    (`PrivilegedBackendTransportKind`: `.sudoCLI`, `.xpcHelper`) и асинхронным методом
    `execute(arguments:stdinData:timeout:) async -> CLIResult`.
@@ -29,7 +29,7 @@
      `SudoCLIExecutor.shared`; после внедрения Developer ID + `SMAppService` сможет выбирать
      `XPCBackendTransport`).
 3. **Изоляция границ GUI.**
-   `VPNGuardApp` по-прежнему зависит исключительно от `VPNGuardSchema` (контролируется
+   `NukeroApp` по-прежнему зависит исключительно от `NukeroSchema` (контролируется
    `ContractTests`) и никогда не линкует root-таргеты бэкенда.
 
 ## Последствия

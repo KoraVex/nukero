@@ -1,5 +1,5 @@
 #!/bin/bash
-# Generates an Ed25519 release-signing key pair for VPNGuard updates.
+# Generates an Ed25519 release-signing key pair for Nukero updates.
 #
 # Usage: scripts/generate-release-signing-key.sh <private-key-output-file>
 #
@@ -27,11 +27,11 @@ umask 077
 tmp="$(mktemp "${out}.XXXXXX")"
 trap 'rm -f "${tmp}"' EXIT
 
-pub="$(VPNGUARD_KEY_OUT="${tmp}" swift -e '
+pub="$(NUKERO_KEY_OUT="${tmp}" swift -e '
 import CryptoKit
 import Foundation
 let key = Curve25519.Signing.PrivateKey()
-let path = ProcessInfo.processInfo.environment["VPNGUARD_KEY_OUT"]!
+let path = ProcessInfo.processInfo.environment["NUKERO_KEY_OUT"]!
 try key.rawRepresentation.base64EncodedString().write(toFile: path, atomically: false, encoding: .utf8)
 print(key.publicKey.rawRepresentation.base64EncodedString())
 ')"

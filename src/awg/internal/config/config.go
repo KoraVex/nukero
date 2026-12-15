@@ -1,5 +1,5 @@
-// Package config loads and validates the vpnguard-awg daemon configuration
-// (/usr/local/etc/vpnguard/awg.json, written by the Python backend) and turns
+// Package config loads and validates the nukero-awg daemon configuration
+// (/usr/local/etc/nukero/awg.json, written by the Python backend) and turns
 // it into the amneziawg-go UAPI text.
 //
 // Error messages never contain key material or obfuscation values: they name

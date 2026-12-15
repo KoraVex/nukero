@@ -1,5 +1,5 @@
 // Package httpproxy implements the loopback HTTP proxy front-end of
-// vpnguard-awg: CONNECT tunnels and absolute-form http:// requests, both
+// nukero-awg: CONNECT tunnels and absolute-form http:// requests, both
 // dialed inside the tunnel. No caching, no X-Forwarded-*, hop-by-hop and
 // Proxy-* headers are stripped. Destinations are never logged.
 package httpproxy
@@ -17,7 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"vpnguard.local/awg/internal/upstream"
+	"nukero.local/awg/internal/upstream"
 )
 
 // Server is the HTTP proxy.

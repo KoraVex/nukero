@@ -1,5 +1,5 @@
 // Package daemon wires the tunnel and the proxy front-ends together: it is
-// the body of `vpnguard-awg run`, kept importable for end-to-end tests.
+// the body of `nukero-awg run`, kept importable for end-to-end tests.
 package daemon
 
 import (
@@ -11,13 +11,13 @@ import (
 
 	"github.com/amnezia-vpn/amneziawg-go/v3/conn"
 
-	"vpnguard.local/awg/internal/config"
-	"vpnguard.local/awg/internal/httpproxy"
-	"vpnguard.local/awg/internal/roam"
-	"vpnguard.local/awg/internal/socks5"
-	"vpnguard.local/awg/internal/status"
-	"vpnguard.local/awg/internal/tunnel"
-	"vpnguard.local/awg/internal/upstream"
+	"nukero.local/awg/internal/config"
+	"nukero.local/awg/internal/httpproxy"
+	"nukero.local/awg/internal/roam"
+	"nukero.local/awg/internal/socks5"
+	"nukero.local/awg/internal/status"
+	"nukero.local/awg/internal/tunnel"
+	"nukero.local/awg/internal/upstream"
 )
 
 // Limits shared by both front-ends.

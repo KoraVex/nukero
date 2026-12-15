@@ -1,5 +1,5 @@
 /**
- * VPNGuard feedback receiver (ADR 0009).
+ * Nukero feedback receiver (ADR 0009).
  *
  * Deployed by the owner as a Google Apps Script web app (Execute as: Me, Who has access: Anyone).
  * Every accepted record is appended to a sheet of the bound spreadsheet and mailed to the address in
@@ -42,7 +42,7 @@ function doPost(e) {
 }
 
 function doGet() {
-  return reply_(200, 'VPNGuard feedback receiver');
+  return reply_(200, 'Nukero feedback receiver');
 }
 
 function validate_(rec) {
@@ -102,7 +102,7 @@ function notify_(rec) {
   var subject, body;
   if (rec.kind === 'feedback') {
     var stars = new Array(rec.rating + 1).join('\u2605') + new Array(6 - rec.rating).join('\u2606');
-    subject = '[VPNGuard] ' + stars + ' \u2014 \u043e\u0442\u0437\u044b\u0432 v' + rec.appVersion;
+    subject = '[Nukero] ' + stars + ' \u2014 \u043e\u0442\u0437\u044b\u0432 v' + rec.appVersion;
     body = '\u041e\u0446\u0435\u043d\u043a\u0430: ' + stars + ' (' + rec.rating + '/5)\n\n' +
       '\u041a\u043e\u043c\u043c\u0435\u043d\u0442\u0430\u0440\u0438\u0439:\n' + (text_(rec.comment, 4000) || '\u2014') + '\n\n' +
       '\u041f\u043e\u0447\u0442\u0430 \u0434\u043b\u044f \u043e\u0442\u0432\u0435\u0442\u0430: ' + (text_(rec.replyTo, 200) || '\u043d\u0435 \u0443\u043a\u0430\u0437\u0430\u043d\u0430') + '\n\n' +
@@ -110,7 +110,7 @@ function notify_(rec) {
     if (rec.diagnostics) body += '\n\n\u0414\u0438\u0430\u0433\u043d\u043e\u0441\u0442\u0438\u043a\u0430:\n' + text_(rec.diagnostics, 40000);
   } else {
     var c = rec.crash || {};
-    subject = '[VPNGuard] \u043a\u0440\u0430\u0448 ' + text_(c.process, 60) + ' v' + rec.appVersion;
+    subject = '[Nukero] \u043a\u0440\u0430\u0448 ' + text_(c.process, 60) + ' v' + rec.appVersion;
     body = '\u041f\u0440\u043e\u0446\u0435\u0441\u0441: ' + text_(c.process, 60) + '\n\u0412\u0440\u0435\u043c\u044f: ' + text_(c.crashedAt, 40) +
       '\n\u0418\u0441\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435: ' + text_(c.exception, 300) + '\n\n\u041a\u0430\u0434\u0440\u044b:\n' + text_((c.frames || []).join('\n'), MAX_TEXT) +
       '\n\n\u0421\u0432\u043e\u0434\u043a\u0430:\n' + text_(rec.summary, MAX_TEXT);

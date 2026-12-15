@@ -50,7 +50,7 @@ func validConfig() *Config {
 			RekeyAfterTime:         "110-130",
 		},
 		Listen:     Listen{Socks: "127.0.0.1:18088", HTTP: "127.0.0.1:18089"},
-		StatusPath: "/var/db/vpnguard/awg/status.json",
+		StatusPath: "/var/db/nukero/awg/status.json",
 	}
 }
 

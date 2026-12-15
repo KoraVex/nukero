@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"vpnguard.local/awg/internal/config"
-	"vpnguard.local/awg/internal/status"
-	"vpnguard.local/awg/internal/testnet"
+	"nukero.local/awg/internal/config"
+	"nukero.local/awg/internal/status"
+	"nukero.local/awg/internal/testnet"
 )
 
 // harness is a "server" AmneziaWG peer on its own netstack (HTTP, TCP echo,
