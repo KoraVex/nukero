@@ -471,4 +471,42 @@ final class BypassProbeCoreTests: XCTestCase {
         XCTAssertEqual(out0?["settings"]?["vnext"]?.arrayValue?.first?["address"]?.stringValue, "203.0.113.55")
         XCTAssertEqual(out0?["streamSettings"]?["tlsSettings"]?["serverName"]?.stringValue, "implicit-sni.example.com")
     }
+
+    // MARK: - SubscriptionFetcher argv safety (curl --config -)
+
+    func testSubscriptionFetcherPassesURLAndHeadersViaStdinNeverArgv() throws {
+        let box = CaptureBox()
+        let runner = StubCommandRunner { _, args, stdin, _ in
+            box.set(args: args, stdin: String(decoding: stdin ?? Data(), as: UTF8.self))
+            return CommandOutput(
+                status: 0,
+                stdout: "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nhello"
+            )
+        }
+
+        let secretURL = "https://sub.example.com/api/v1/secret-path?token=super-secret-token-123"
+        let res = SubscriptionFetcher.fetch(
+            urlString: secretURL,
+            userAgent: "VPNGuard-Test/1.0",
+            extraHeaders: [("X-HWID", "deadbeef-hwid-value")],
+            runner: runner,
+            resolver: { _ in ["203.0.113.42"] }
+        )
+
+        let fetched = try res.get()
+        XCTAssertEqual(fetched.statusCode, 200)
+        XCTAssertEqual(fetched.body, "hello")
+
+        let joinedArgs = box.args.joined(separator: " ")
+        XCTAssertTrue(box.args.contains("--config"), "curl must read secrets from --config -")
+        XCTAssertFalse(joinedArgs.contains("secret-path"), "URL path must not appear in argv: \(joinedArgs)")
+        XCTAssertFalse(joinedArgs.contains("super-secret-token-123"), "Query token must not appear in argv: \(joinedArgs)")
+        XCTAssertFalse(joinedArgs.contains("https://"), "Full URL must not appear in argv: \(joinedArgs)")
+        XCTAssertFalse(joinedArgs.contains("deadbeef-hwid-value"), "Custom headers must not appear in argv: \(joinedArgs)")
+        XCTAssertFalse(joinedArgs.contains("VPNGuard-Test"), "User-Agent must not appear in argv: \(joinedArgs)")
+
+        XCTAssertTrue(box.stdin.contains("url = \"\(secretURL)\""))
+        XCTAssertTrue(box.stdin.contains("user-agent = \"VPNGuard-Test/1.0\""))
+        XCTAssertTrue(box.stdin.contains("header = \"X-HWID: deadbeef-hwid-value\""))
+    }
 }

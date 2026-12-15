@@ -146,9 +146,35 @@ public enum SubscriptionFetcher {
     public static let maxRedirects: Int = 3
     public static let defaultTimeoutSec: TimeInterval = 15.0
 
+    public static func buildCurlConfig(
+        url: String,
+        userAgent: String,
+        headers: [(String, String)] = []
+    ) -> Data {
+        func quote(_ value: String) -> String {
+            let clean = value
+                .replacingOccurrences(of: "\r", with: "")
+                .replacingOccurrences(of: "\n", with: "")
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"")
+            return "\"\(clean)\""
+        }
+
+        var lines: [String] = []
+        lines.append("user-agent = \(quote(userAgent))")
+        for (name, value) in headers {
+            let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleanName.isEmpty else { continue }
+            lines.append("header = \(quote("\(cleanName): \(value)"))")
+        }
+        lines.append("url = \(quote(url))")
+        return Data((lines.joined(separator: "\n") + "\n").utf8)
+    }
+
     public static func fetch(
         urlString: String,
         userAgent: String = "VPNGuard/\(VPNGuardVersion.current)",
+        extraHeaders: [(String, String)] = [],
         timeout: TimeInterval = defaultTimeoutSec,
         maxRedirects: Int = maxRedirects,
         maxBytes: Int = maxBodyBytes,
@@ -213,11 +239,15 @@ public enum SubscriptionFetcher {
                 "--resolve", "\(host):\(port):\(formattedResolveIP)",
                 "-sS",
                 "-i",
-                "-A", userAgent,
-                url.absoluteString,
+                "--config", "-",
             ]
+            let curlConfig = buildCurlConfig(
+                url: url.absoluteString,
+                userAgent: userAgent,
+                headers: extraHeaders
+            )
 
-            let out = runner.run("/usr/bin/curl", args, timeout: remaining + 2.0)
+            let out = runner.run("/usr/bin/curl", args, stdin: curlConfig, timeout: remaining + 2.0)
             if out.timedOut {
                 return .failure(NSError(
                     domain: "VPNGuard.Subscription",

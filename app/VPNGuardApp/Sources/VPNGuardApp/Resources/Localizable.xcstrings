@@ -10817,6 +10817,38 @@
         }
       }
     },
+    "Обновить список серверов и статус": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh server list and status"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新服务器列表和状态"
+          }
+        }
+      }
+    },
+    "Добавить новый профиль сервера или подписку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a new server profile or subscription"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加新的服务器配置或订阅"
+          }
+        }
+      }
+    },
     "только что": {
       "localizations": {
         "en": {

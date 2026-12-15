@@ -83,31 +83,10 @@ public struct DiagnosticsView: View {
                 title: L("Диагностика и логи"),
                 subtitle: L("16-точечный аудит утечек и санитизированные логи сервисов")
             ) {
-                HStack(spacing: 10) {
-                    SakugaTabs(
-                        items: [
-                            SakugaTabItem(id: SubTab.audit, title: auditTabLabel),
-                            SakugaTabItem(id: SubTab.logs, title: SubTab.logs.title)
-                        ],
-                        selection: $selectedTab
-                    )
-
-                    SakugaButton(L("Отчёт MD"), systemImage: "doc.on.doc", variant: .secondary, impact: .medium) {
-                        vm.copyDiagnosticsMarkdownReport()
-                    }
-                    .help(L("Скопировать сводный диагностический отчёт в Markdown"))
-
-                    SakugaButton(L("Экспорт для поддержки…"), systemImage: "square.and.arrow.up", variant: .primary, impact: .medium) {
-                        isPreparingSupportReport = true
-                        Task {
-                            let text = await vm.prepareSupportReport()
-                            supportReportPreview = text
-                            isPreparingSupportReport = false
-                            showSupportExportSheet = true
-                        }
-                    }
-                    .disabled(isPreparingSupportReport)
-                    .help(L("Предпросмотр и сохранение обезличенного отчёта для поддержки"))
+                ViewThatFits(in: .horizontal) {
+                    diagnosticsHeaderActions(iconOnly: false)
+                        .fixedSize(horizontal: true, vertical: false)
+                    diagnosticsHeaderActions(iconOnly: true)
                 }
             }
 
@@ -153,6 +132,36 @@ public struct DiagnosticsView: View {
         }
         .sheet(isPresented: $showSupportExportSheet) {
             supportExportPreviewSheet
+        }
+    }
+
+    @ViewBuilder
+    private func diagnosticsHeaderActions(iconOnly: Bool) -> some View {
+        HStack(spacing: iconOnly ? 8 : 10) {
+            SakugaTabs(
+                items: [
+                    SakugaTabItem(id: SubTab.audit, title: auditTabLabel),
+                    SakugaTabItem(id: SubTab.logs, title: SubTab.logs.title)
+                ],
+                selection: $selectedTab
+            )
+
+            SakugaButton(L("Отчёт MD"), systemImage: "doc.on.doc", variant: .secondary, impact: .medium, iconOnly: iconOnly) {
+                vm.copyDiagnosticsMarkdownReport()
+            }
+            .help(L("Скопировать сводный диагностический отчёт в Markdown"))
+
+            SakugaButton(L("Экспорт для поддержки…"), systemImage: "square.and.arrow.up", variant: .primary, impact: .medium, iconOnly: iconOnly) {
+                isPreparingSupportReport = true
+                Task {
+                    let text = await vm.prepareSupportReport()
+                    supportReportPreview = text
+                    isPreparingSupportReport = false
+                    showSupportExportSheet = true
+                }
+            }
+            .disabled(isPreparingSupportReport)
+            .help(L("Предпросмотр и сохранение обезличенного отчёта для поддержки"))
         }
     }
 
