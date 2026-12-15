@@ -769,22 +769,6 @@
         }
       }
     },
-    "UDP идёт на сервер внутри зашифрованного VLESS-соединения: собеседник и сайты видят только IP сервера. Если туннель недоступен, UDP блокируется, а не уходит напрямую. Выключите, чтобы отклонять весь UDP вне прямых маршрутов.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "UDP goes to the server inside the encrypted VLESS connection: peers and websites see only the server IP. If the tunnel is down, UDP is blocked rather than sent directly. Turn off to reject all UDP outside direct routes."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "UDP 在加密的 VLESS 连接内发往服务器：对端和网站只能看到服务器 IP。隧道不可用时，UDP 会被阻止，而不会直连发出。关闭后，直连路由之外的所有 UDP 都将被拒绝。"
-          }
-        }
-      }
-    },
     "UDP через туннель": {
       "localizations": {
         "en": {
@@ -3665,22 +3649,6 @@
         }
       }
     },
-    "Исключена": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Excluded"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已排除"
-          }
-        }
-      }
-    },
     "Как в системе": {
       "localizations": {
         "en": {
@@ -4525,22 +4493,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "未选择"
-          }
-        }
-      }
-    },
-    "Не защищено": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not protected"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未受保护"
           }
         }
       }
@@ -10385,22 +10337,6 @@
         }
       }
     },
-    "Утечка РФ": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Russian leak"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "俄罗斯泄漏"
-          }
-        }
-      }
-    },
     "Файл больше 1 МиБ — это не профиль сервера": {
       "localizations": {
         "en": {
@@ -15261,6 +15197,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "此网络没有 IPv6：当前不可能发生 IPv6 泄漏，PF 拦截未经验证"
+          }
+        }
+      }
+    },
+    "Нет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无"
+          }
+        }
+      }
+    },
+    "Сервисы РФ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Russian services"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "俄罗斯服务"
+          }
+        }
+      }
+    },
+    "%@ + сервисы РФ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ + Russian services"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ + 俄罗斯服务"
+          }
+        }
+      }
+    },
+    "Прямые исключения": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct exceptions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直连例外"
+          }
+        }
+      }
+    },
+    "Поставить защиту на паузу?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause protection?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停保护？"
+          }
+        }
+      }
+    },
+    "На время паузы (%@ мин) весь обычный трафик этого Mac пойдёт напрямую, без VPN: сайты и сеть Wi-Fi увидят ваш реальный IP. Используйте паузу только чтобы войти на страницу авторизации. Песочница (GID 888) останется заблокированной, защита вернётся автоматически.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "During the pause (%@ min) all ordinary traffic from this Mac goes directly, without the VPN: websites and the Wi-Fi network will see your real IP. Use the pause only to sign in on a login page. The GID 888 sandbox stays blocked and protection returns automatically."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停期间（%@ 分钟），这台 Mac 的所有普通流量将不经 VPN 直接发送：网站和 Wi-Fi 网络会看到您的真实 IP。仅在需要登录认证页面时使用。GID 888 沙盒仍保持阻断，保护会自动恢复。"
+          }
+        }
+      }
+    },
+    "UDP идёт на сервер внутри зашифрованного соединения: собеседник и сайты видят только IP сервера. Если туннель недоступен, UDP блокируется, а не уходит напрямую. Если выключить, отклоняется только UDP, не подпавший ни под одно правило; UDP по правилам «Прокси» (приложения, домены, IP) по-прежнему идёт через туннель.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UDP goes to the server inside the encrypted connection: the other party and websites see only the server's IP. If the tunnel is unavailable, UDP is blocked rather than sent directly. When turned off, only UDP that matches no rule is rejected; UDP matched by \"Proxy\" rules (apps, domains, IPs) still goes through the tunnel."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UDP 在加密连接内发送到服务器：对方和网站只能看到服务器 IP。隧道不可用时 UDP 会被拦截而不会直连。关闭后，仅拒绝不匹配任何规则的 UDP；匹配“代理”规则（应用、域名、IP）的 UDP 仍走隧道。"
           }
         }
       }

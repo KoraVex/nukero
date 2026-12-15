@@ -49,8 +49,11 @@ public enum CrashReportSummarizer {
         var frames: [String] = []
         let imageNames: [String] = (body["usedImages"] as? [[String: Any]] ?? []).map { ($0["name"] as? String) ?? "?" }
         if let threads = body["threads"] as? [[String: Any]] {
-            let faulting = body["faultingThread"] as? Int ?? threads.firstIndex { ($0["triggered"] as? Bool) == true } ?? 0
-            if threads.indices.contains(faulting), let rawFrames = threads[faulting]["frames"] as? [[String: Any]] {
+            // Only a thread the report names as faulting (or marks `triggered`) is sent; with neither, no
+            // stack at all rather than an arbitrary first thread presented as the crash.
+            let faultingIndex = body["faultingThread"] as? Int ?? threads.firstIndex { ($0["triggered"] as? Bool) == true }
+            if let faulting = faultingIndex, threads.indices.contains(faulting),
+               let rawFrames = threads[faulting]["frames"] as? [[String: Any]] {
                 for frame in rawFrames.prefix(FeedbackLimits.crashFramesMax) {
                     let imageIndex = frame["imageIndex"] as? Int ?? -1
                     let image = imageNames.indices.contains(imageIndex) ? imageNames[imageIndex] : "?"

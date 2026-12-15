@@ -66,7 +66,7 @@ public final class RuleProfilesStore {
                     apps: [],
                     domains: [],
                     ipRules: [],
-                    presets: PresetsConfig(aiServicesProxy: false, ruDirect: false, blockQuic: true, udpProxy: true, blockAds: false),
+                    presets: PresetsConfig(aiServicesProxy: true, ruDirect: false, blockQuic: true, udpProxy: true, blockAds: false),
                     dns: .default
                 ),
                 isBuiltIn: true

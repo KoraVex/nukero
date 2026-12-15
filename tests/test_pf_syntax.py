@@ -39,6 +39,25 @@ class TestPFSyntax(unittest.TestCase):
         self.assertIn("fe80::/10", res.stdout)
         self.assertIn("ipv6-icmp", res.stdout)
 
+    def test_lan_dns_and_dot_are_blocked_before_the_lan_pass(self):
+        """Plain DNS (53) and DNS-over-TLS/QUIC (853) to RFC1918 networks are rejected for everyone
+        before the LAN<->LAN pass; otherwise `from <lan_networks> to <lan_networks>` would let :853 through."""
+        pf_conf_path = os.path.join(PROJECT_ROOT, "src", "pf", "nukero.pf.conf")
+        res = subprocess.run(["pfctl", "-n", "-v", "-f", pf_conf_path], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        lines = [l.strip() for l in res.stdout.splitlines() if l.strip().startswith(("pass", "block"))]
+        lan_pass = next(i for i, l in enumerate(lines)
+                        if l.startswith("pass") and "from <lan_networks> to <lan_networks>" in l)
+        for port in ("53", "853"):
+            blocks = [i for i, l in enumerate(lines)
+                      if l.startswith("block return out quick") and f"port = {port}" in l
+                      and "to <lan_networks>" in l and "inet6" not in l and "group" not in l]
+            self.assertTrue(blocks, f"no LAN block for port {port}: {lines}")
+            self.assertLess(min(blocks), lan_pass, f"port {port} block must precede the LAN pass")
+        with open(pf_conf_path, encoding="utf-8") as f:
+            source = f.read()
+        self.assertIn("to <lan_networks> port { 53, 853 }", source)
+
     def test_coredevice_ula_tunnel_is_private_scoped(self):
         """Xcode <-> iPhone (CoreDevice/remotepairingd) talks over utunN tunnels addressed from
         fd00::/8 (ULA). The pass must stay ULA-to-ULA, off utun99, after sandbox rejects and
