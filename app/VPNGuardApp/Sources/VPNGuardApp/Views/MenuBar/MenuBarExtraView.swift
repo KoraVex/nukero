@@ -11,6 +11,7 @@ public struct MenuBarExtraView: View {
     @State private var offSelectionBannerText: String?
     @State private var popoverContentSize: CGSize = .zero
     @AppStorage("showMenuBarTrafficSpeed") private var showMenuBarTrafficSpeed: Bool = false
+    @AppStorage(SubscriptionAlertNotifier.enabledKey) private var warnAboutSubscriptionExpiry: Bool = true
 
     var onOpenSettings: () -> Void
 
@@ -204,6 +205,8 @@ public struct MenuBarExtraView: View {
                         .disabled(!vm.isProtectionActive || vm.isPauseActive || vm.isTogglingPause || vm.isTogglingPower)
 
                         Toggle(L("Скорость ↑/↓ в строке меню"), isOn: $showMenuBarTrafficSpeed)
+
+                        Toggle(L("Предупреждать об окончании подписки"), isOn: $warnAboutSubscriptionExpiry)
 
                         Toggle(L("Глобальный хоткей (%@)", GlobalHotkeyManager.shared.shortcut.display), isOn: Binding(
                             get: { GlobalHotkeyManager.shared.isEnabled },

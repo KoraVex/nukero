@@ -400,6 +400,8 @@ public struct ServerConfigView: View {
                         subscriptionUsageBar(ui)
                     }
 
+                    subscriptionAlertBanner(sub)
+
                     if let announce = sub.announce, !announce.isEmpty {
                         Text(announce)
                             .font(VGTokens.Typography.caption)
@@ -441,6 +443,37 @@ public struct ServerConfigView: View {
                     }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func subscriptionAlertBanner(_ sub: SubscriptionInfo) -> some View {
+        let state = SubscriptionAlertEvaluator.evaluate(sub.userInfo, now: Date())
+        if !state.isEmpty {
+            let tint = state.isCritical ? VGTokens.Colors.statusDanger : VGTokens.Colors.statusWarning
+            let providerURL = (sub.webPageUrl.flatMap(safeHTTPSURL)) ?? (sub.supportUrl.flatMap(safeHTTPSURL))
+            HStack(spacing: 8) {
+                Image(systemName: state.isCritical ? "exclamationmark.triangle.fill" : "exclamationmark.circle.fill")
+                    .foregroundStyle(tint)
+                    .accessibilityHidden(true)
+                Text(SubscriptionAlertText.message(for: state).joined(separator: " · "))
+                    .font(VGTokens.Typography.captionStrong)
+                    .foregroundStyle(VGTokens.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                if let providerURL {
+                    Button(L("Открыть страницу провайдера")) {
+                        NSWorkspace.shared.open(providerURL)
+                    }
+                    .buttonStyle(.link)
+                    .font(VGTokens.Typography.caption)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(tint.opacity(0.5), lineWidth: 1))
+            .accessibilityElement(children: .combine)
         }
     }
 

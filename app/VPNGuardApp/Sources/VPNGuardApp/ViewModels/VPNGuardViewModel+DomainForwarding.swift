@@ -32,6 +32,9 @@ extension VPNGuardViewModel {
     public var subscriptions: [SubscriptionInfo] {
         serverFailoverController.subscriptions
     }
+    public var activeSubscriptionAlert: (subscription: SubscriptionInfo, state: SubscriptionAlertState)? {
+        serverFailoverController.activeSubscriptionAlert
+    }
     public var refreshingSubscriptionId: String? {
         serverFailoverController.refreshingSubscriptionId
     }
