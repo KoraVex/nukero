@@ -16,65 +16,129 @@ public enum AuditProbe {
         0x00, 0x01, 0x00, 0x01,
     ]
 
+    /// What a direct probe actually learned. "Not sent" and "no route" are never evidence that PF blocked anything.
+    public enum Outcome: String, Sendable {
+        case reached
+        /// The packet left (or the kernel/PF refused it) and nothing answered: refused, reset, EPERM or timeout.
+        case noReply = "noreply"
+        /// The probe could not be sent at all (bad argument, socket/resolve failure).
+        case notSent = "notsent"
+        /// No route / address to reach the destination (e.g. no IPv6 uplink): not attributable to PF.
+        case noRoute = "noroute"
+
+        fileprivate var rank: Int {
+            switch self {
+            case .reached: return 3
+            case .noReply: return 2
+            case .noRoute: return 1
+            case .notSent: return 0
+            }
+        }
+
+        public var exitCode: Int32 {
+            switch self {
+            case .reached: return 0
+            case .noReply: return 1
+            case .notSent: return 3
+            case .noRoute: return 4
+            }
+        }
+    }
+
+    /// Combine several attempts of one logical probe: any success wins, any unsent attempt taints "blocked".
+    public static func combine(_ outcomes: [Outcome]) -> Outcome {
+        if outcomes.contains(.reached) { return .reached }
+        if outcomes.isEmpty { return .notSent }
+        if outcomes.allSatisfy({ $0 == .noReply }) { return .noReply }
+        if outcomes.contains(.notSent) { return .notSent }
+        if outcomes.contains(.noRoute) { return .noRoute }
+        return .notSent
+    }
+
+    private static func classify(errno code: Int32) -> Outcome {
+        switch code {
+        case EPERM, EACCES, ECONNREFUSED, ECONNRESET, ETIMEDOUT, ECONNABORTED:
+            return .noReply
+        case ENETUNREACH, EHOSTUNREACH, EADDRNOTAVAIL, ENETDOWN, EHOSTDOWN:
+            return .noRoute
+        default:
+            return .notSent
+        }
+    }
+
     /// Attempt a direct TCP connect to `host:port` (IPv4 or IPv6) within `timeoutMs`.
-    /// Returns `true` if connected, `false` if blocked/refused/timed out.
-    public static func tcpConnect(host: String, port: Int, timeoutMs: Int32 = 1500) -> Bool {
-        guard (1...65535).contains(port) else { return false }
+    public static func tcpProbe(host: String, port: Int, timeoutMs: Int32 = 1500) -> Outcome {
+        guard (1...65535).contains(port) else { return .notSent }
         var hints = addrinfo()
         hints.ai_family = AF_UNSPEC
         hints.ai_socktype = SOCK_STREAM
         var res: UnsafeMutablePointer<addrinfo>?
         guard getaddrinfo(host, String(port), &hints, &res) == 0, let first = res else {
-            return false
+            return .notSent
         }
         defer { freeaddrinfo(first) }
 
         let clampedMs = max(Int32(50), timeoutMs)
+        var outcomes: [Outcome] = []
         var cursor: UnsafeMutablePointer<addrinfo>? = first
         while let current = cursor {
-            let sock = socket(current.pointee.ai_family, current.pointee.ai_socktype, current.pointee.ai_protocol)
-            if sock >= 0 {
-                var noSigPipe: Int32 = 1
-                _ = setsockopt(sock, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
-                let flags = fcntl(sock, F_GETFL, 0)
-                if flags >= 0 {
-                    _ = fcntl(sock, F_SETFL, flags | O_NONBLOCK)
-                }
-                let rc = connect(sock, current.pointee.ai_addr, current.pointee.ai_addrlen)
-                if rc == 0 {
-                    close(sock)
-                    return true
-                }
-                if errno == EINPROGRESS {
-                    var pfd = pollfd(fd: sock, events: Int16(POLLOUT), revents: 0)
-                    if poll(&pfd, 1, clampedMs) > 0 {
-                        var soErr: Int32 = 0
-                        var len = socklen_t(MemoryLayout<Int32>.size)
-                        if getsockopt(sock, SOL_SOCKET, SO_ERROR, &soErr, &len) == 0 && soErr == 0 {
-                            close(sock)
-                            return true
-                        }
-                    }
-                }
-                close(sock)
-            }
             cursor = current.pointee.ai_next
+            let sock = socket(current.pointee.ai_family, current.pointee.ai_socktype, current.pointee.ai_protocol)
+            guard sock >= 0 else {
+                outcomes.append(.notSent)
+                continue
+            }
+            var noSigPipe: Int32 = 1
+            _ = setsockopt(sock, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
+            let flags = fcntl(sock, F_GETFL, 0)
+            if flags >= 0 {
+                _ = fcntl(sock, F_SETFL, flags | O_NONBLOCK)
+            }
+            let rc = connect(sock, current.pointee.ai_addr, current.pointee.ai_addrlen)
+            if rc == 0 {
+                close(sock)
+                return .reached
+            }
+            if errno == EINPROGRESS {
+                var pfd = pollfd(fd: sock, events: Int16(POLLOUT), revents: 0)
+                if poll(&pfd, 1, clampedMs) > 0 {
+                    var soErr: Int32 = 0
+                    var len = socklen_t(MemoryLayout<Int32>.size)
+                    if getsockopt(sock, SOL_SOCKET, SO_ERROR, &soErr, &len) == 0 {
+                        outcomes.append(soErr == 0 ? .reached : classify(errno: soErr))
+                        if soErr == 0 {
+                            close(sock)
+                            return .reached
+                        }
+                    } else {
+                        outcomes.append(.notSent)
+                    }
+                } else {
+                    outcomes.append(.noReply) // sent, nothing came back within the timeout
+                }
+            } else {
+                outcomes.append(classify(errno: errno))
+            }
+            close(sock)
         }
-        return false
+        return combine(outcomes)
+    }
+
+    public static func tcpConnect(host: String, port: Int, timeoutMs: Int32 = 1500) -> Bool {
+        tcpProbe(host: host, port: port, timeoutMs: timeoutMs) == .reached
     }
 
     /// Attempt a direct UDP DNS query to `ip:port` and wait for any reply within `timeoutMs`.
-    /// Returns `true` if a reply was received, `false` if blocked/timed out.
-    public static func udpDNSQuery(ip: String, port: Int = 53, timeoutMs: Int32 = 1000) -> Bool {
-        guard (1...65535).contains(port) else { return false }
+    public static func udpDNSProbe(ip: String, port: Int = 53, timeoutMs: Int32 = 1000) -> Outcome {
+        guard (1...65535).contains(port) else { return .notSent }
         var addr = sockaddr_in()
         addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         addr.sin_family = sa_family_t(AF_INET)
         addr.sin_port = UInt16(port).bigEndian
-        guard inet_pton(AF_INET, ip, &addr.sin_addr) == 1 else { return false }
+        guard inet_pton(AF_INET, ip, &addr.sin_addr) == 1 else { return .notSent }
 
         let sock = socket(AF_INET, SOCK_DGRAM, 0)
-        guard sock >= 0 else { return false }
+        guard sock >= 0 else { return .notSent }
         defer { close(sock) }
 
         var noSigPipe: Int32 = 1
@@ -82,23 +146,27 @@ public enum AuditProbe {
 
         let sent = withUnsafePointer(to: &addr) { ptr in
             ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { saPtr in
-                dnsQueryBytes.withUnsafeBytes { raw in
+                dnsQueryBytes.withUnsafeBytes { raw -> Int in
                     guard let base = raw.baseAddress else { return -1 }
                     return sendto(sock, base, raw.count, 0, saPtr, socklen_t(MemoryLayout<sockaddr_in>.size))
                 }
             }
         }
-        guard sent > 0 else { return false }
+        guard sent > 0 else { return classify(errno: errno) }
 
         var pfd = pollfd(fd: sock, events: Int16(POLLIN), revents: 0)
-        guard poll(&pfd, 1, max(Int32(50), timeoutMs)) > 0 else { return false }
+        guard poll(&pfd, 1, max(Int32(50), timeoutMs)) > 0 else { return .noReply }
 
         var buf = [UInt8](repeating: 0, count: 512)
         let n = buf.withUnsafeMutableBytes { raw -> Int in
             guard let base = raw.baseAddress else { return -1 }
             return recv(sock, base, raw.count, 0)
         }
-        return n > 0
+        return n > 0 ? .reached : .noReply
+    }
+
+    public static func udpDNSQuery(ip: String, port: Int = 53, timeoutMs: Int32 = 1000) -> Bool {
+        udpDNSProbe(ip: ip, port: port, timeoutMs: timeoutMs) == .reached
     }
 
     /// Snapshot sandbox proxy/browser/TZ environment variables as JSON (for Check 10).
@@ -278,6 +346,12 @@ public enum AuditProbe {
         return (resp.count >= 2 && resp[1] == 0x00, nil)
     }
 
+    /// Print the machine-readable marker the audit parses; a missing marker means "no measurement".
+    private static func emit(_ outcome: Outcome) -> Int32 {
+        print("NUKERO_PROBE=\(outcome.rawValue)")
+        return outcome.exitCode
+    }
+
     /// CLI dispatcher for `nukero-cli audit-probe <mode> [args...]`.
     public static func runCLI(_ args: [String]) -> Int32 {
         guard let mode = args.first else { return 2 }
@@ -286,22 +360,24 @@ public enum AuditProbe {
         case "tcp":
             guard rest.count >= 2, let port = Int(rest[1]) else { return 2 }
             let timeoutMs = rest.count >= 3 ? (Int32(rest[2]) ?? 1500) : 1500
-            return tcpConnect(host: rest[0], port: port, timeoutMs: timeoutMs) ? 0 : 1
+            return emit(tcpProbe(host: rest[0], port: port, timeoutMs: timeoutMs))
         case "happ":
-            let connected = tcpConnect(host: "127.0.0.1", port: 10808, timeoutMs: 500)
-                || tcpConnect(host: "127.0.0.1", port: 10809, timeoutMs: 500)
-            return connected ? 0 : 1
+            return emit(combine([
+                tcpProbe(host: "127.0.0.1", port: 10808, timeoutMs: 500),
+                tcpProbe(host: "127.0.0.1", port: 10809, timeoutMs: 500),
+            ]))
         case "udp-dns":
             guard rest.count >= 1 else { return 2 }
             let port = rest.count >= 2 ? (Int(rest[1]) ?? 53) : 53
             let timeoutMs = rest.count >= 3 ? (Int32(rest[2]) ?? 1000) : 1000
-            return udpDNSQuery(ip: rest[0], port: port, timeoutMs: timeoutMs) ? 0 : 1
+            return emit(udpDNSProbe(ip: rest[0], port: port, timeoutMs: timeoutMs))
         case "lan-dns-pair":
             guard rest.count >= 1 else { return 2 }
             let ip = rest[0]
-            let escaped = udpDNSQuery(ip: ip, port: 53, timeoutMs: 1000)
-                || tcpConnect(host: ip, port: 853, timeoutMs: 1000)
-            return escaped ? 0 : 1
+            return emit(combine([
+                udpDNSProbe(ip: ip, port: 53, timeoutMs: 1000),
+                tcpProbe(host: ip, port: 853, timeoutMs: 1000),
+            ]))
         case "env":
             print(sandboxEnvJSON())
             return 0

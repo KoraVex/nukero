@@ -275,6 +275,12 @@ extension NukeroViewModel {
         await diagnosticsController.runSecurityAudit()
     }
 
+    public var isAcquiringReference: Bool { diagnosticsController.isAcquiringReference }
+
+    public func acquireReferenceIP() async {
+        await diagnosticsController.acquireReferenceIP()
+    }
+
     public func loadDiagnosticsLogs(silent: Bool = false) async {
         await diagnosticsController.loadDiagnosticsLogs(silent: silent)
     }

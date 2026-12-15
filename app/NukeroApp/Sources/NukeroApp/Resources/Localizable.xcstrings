@@ -15120,6 +15120,134 @@
           }
         }
       }
+    },
+    "Не удалось получить эталонный IP": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not obtain the reference IP"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法获取参考 IP"
+          }
+        }
+      }
+    },
+    "Эталонный IP получен (действует до смены сети, до 1 часа)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reference IP obtained (valid until the network changes, up to 1 hour)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已获取参考 IP（网络更换前有效，最长 1 小时）"
+          }
+        }
+      }
+    },
+    "Не удалось получить эталонный IP: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not obtain the reference IP: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法获取参考 IP：%@"
+          }
+        }
+      }
+    },
+    "Без эталонного IP проверки выхода дают UNKNOWN: сравнивать не с чем.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without a reference IP the egress checks report UNKNOWN: there is nothing to compare with."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有参考 IP 时，出口检查结果为 UNKNOWN：没有可比较的对象。"
+          }
+        }
+      }
+    },
+    "Получить эталонный IP": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get reference IP"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "获取参考 IP"
+          }
+        }
+      }
+    },
+    "Получить эталонный IP?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get the reference IP?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "获取参考 IP？"
+          }
+        }
+      }
+    },
+    "Отправить мой реальный IP": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send my real IP"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送我的真实 IP"
+          }
+        }
+      }
+    },
+    "Ваш реальный IP-адрес будет отправлен внешнему сервису api.ipify.org в обход VPN. Он нужен только чтобы проверить, что выход туннеля с ним не совпадает. Адрес хранится в памяти на этом Mac до 1 часа и сбрасывается при смене сети.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your real IP address will be sent to the external service api.ipify.org, bypassing the VPN. It is used only to check that the tunnel exit does not match it. The address is kept on this Mac for up to 1 hour and discarded when the network changes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您的真实 IP 地址将绕过 VPN 发送给外部服务 api.ipify.org，仅用于检查隧道出口与其不同。该地址在此 Mac 上最多保存 1 小时，并在网络更换时丢弃。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

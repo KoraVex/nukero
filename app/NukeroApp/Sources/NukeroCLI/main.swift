@@ -96,6 +96,56 @@ private func writeJSONError(_ message: String) {
 
 // MARK: - Subcommands
 
+/// `nukero reference <acquire --yes --json | clear --json>`: explicit, consented reference (provider) IP.
+/// Not a state mutation (no StateLock): the probe runs in the GID 890 bypass worker and the result
+/// lives only in `/var/run/nukero/reference_ip.json` (0600, valid for the current network, 1 h).
+private func runReference(_ args: [String]) throws -> Int32 {
+    let usage = "Usage: nukero reference <acquire --yes | clear> [--json]"
+    guard let action = args.first, action == "acquire" || action == "clear" else {
+        throw CLIError.usage(usage)
+    }
+    var yes = false
+    var json = false
+    for a in args.dropFirst() {
+        if a == "--yes" { yes = true } else if a == "--json" { json = true } else { throw CLIError.usage(usage) }
+    }
+    func emit(_ obj: [String: JSONValue], code: Int32) throws -> Int32 {
+        if json {
+            try printJSON(.object(obj), pretty: false)
+        } else {
+            print(obj["message"]?.stringValue ?? (code == 0 ? "ok" : "error"))
+        }
+        return code
+    }
+    if action == "clear" {
+        ReferenceIPStore.clear()
+        return try emit(["status": .string("ok"), "message": .string("Reference IP cleared")], code: 0)
+    }
+    guard yes else {
+        return try emit([
+            "status": .string("consent_required"),
+            "message": .string("This sends your REAL IP address to an external service (api.ipify.org). Re-run with --yes to agree."),
+        ], code: 2)
+    }
+    guard geteuid() == 0 else {
+        return try emit(["status": .string("error"), "message": .string("Run with sudo")], code: 1)
+    }
+    let client = BypassProbeClient()
+    do {
+        let rec = try ReferenceIPStore.acquire(
+            fetch: { client.fetchPhysicalEgressIP() },
+            tunnelEgress: { TunnelEgressProbe.currentIP() }
+        )
+        return try emit([
+            "status": .string("ok"),
+            "message": .string("Reference IP obtained (valid for this network, 1 hour)"),
+            "obtainedAt": .double(rec.obtainedAt),
+        ], code: 0)
+    } catch {
+        return try emit(["status": .string("error"), "message": .string("\(error)")], code: 1)
+    }
+}
+
 private func runFailover(_ args: [String]) throws -> Int32 {
     let usage = "Usage: nukero failover [on|off|status|failback on|failback off] [--json]"
     var action = "status"
@@ -1080,7 +1130,7 @@ private func runCLI(arguments: [String]) throws -> Int32 {
         return 0
     case "--help", "-h", "help":
         print("Nukero CLI \(NukeroVersion.current)")
-        print("Usage: nukero <status|test|on|off|pause|dns-sync|resume-if-expired|failover|lan|rules|explain|logs|server|run|shell|watch|internal|--version|--help>")
+        print("Usage: nukero <status|test|on|off|pause|dns-sync|resume-if-expired|failover|lan|reference|rules|explain|logs|server|run|shell|watch|internal|--version|--help>")
         return 0
     case "status":
         return try runStatus(rest)
@@ -1108,6 +1158,8 @@ private func runCLI(arguments: [String]) throws -> Int32 {
         return try runResumeIfExpired(rest)
     case "failover":
         return try runFailover(rest)
+    case "reference":
+        return try runReference(rest)
     case "lan":
         return try runLan(rest)
     case "rules":

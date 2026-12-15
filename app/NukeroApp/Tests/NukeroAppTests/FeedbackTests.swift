@@ -51,6 +51,39 @@ final class FeedbackTests: XCTestCase {
         XCTAssertEqual(FeedbackText.sanitize(String(repeating: "a", count: 50), max: 10).count, 10)
     }
 
+    func testSanitizeMasksPublicIPsButKeepsLocalAndVersions() {
+        let clean = FeedbackText.sanitize(
+            "exit 203.0.113.7 v6 2001:db8::7 lan 192.168.1.5 10.0.0.2 172.19.0.1 lo 127.0.0.1 ::1 fe80::1 ver 1.4.2 at 12:34:56 mac aa:bb:cc:dd:ee:ff",
+            max: 1000
+        )
+        XCTAssertFalse(clean.contains("203.0.113.7"))
+        XCTAssertFalse(clean.contains("2001:db8::7"))
+        for kept in ["192.168.1.5", "10.0.0.2", "172.19.0.1", "127.0.0.1", "::1", "fe80::1", "1.4.2", "12:34:56", "aa:bb:cc:dd:ee:ff"] {
+            XCTAssertTrue(clean.contains(kept), kept)
+        }
+    }
+
+    @MainActor
+    func testNoPublicIPReachesAnySectionOfTheRequestBody() async throws {
+        var captured: URLRequest?
+        let (service, _) = makeService(clock: { self.t0 }) { req in
+            captured = req
+            return Self.ok(req)
+        }
+        service.recordError("tunnel to 203.0.113.7 and 2001:db8::7 failed")
+        let attachment = service.diagnosticsAttachment(supportReport: "relay 203.0.113.7\nexit 2001:db8::7\nlan 192.168.1.5")
+        try await service.sendFeedback(
+            rating: 4,
+            comment: "my ip is 203.0.113.7 / 2001:db8::7",
+            replyTo: "",
+            diagnostics: attachment
+        )
+        let body = String(decoding: try XCTUnwrap(captured?.httpBody), as: UTF8.self)
+        XCTAssertFalse(body.contains("203.0.113.7"), "IPv4 leaked into request body")
+        XCTAssertFalse(body.contains("2001:db8::7"), "IPv6 leaked into request body")
+        XCTAssertTrue(body.contains("192.168.1.5"), "private LAN address is not a leak and stays readable")
+    }
+
     func testReplyToValidation() {
         XCTAssertEqual(FeedbackText.normalizedReplyTo("  user@example.com "), "user@example.com")
         XCTAssertNil(FeedbackText.normalizedReplyTo(""))

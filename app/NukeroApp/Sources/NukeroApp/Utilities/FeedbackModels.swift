@@ -80,7 +80,7 @@ public enum FeedbackText {
     private static let homePathRegex = try? NSRegularExpression(pattern: #"/Users/[^/\s"']+"#)
 
     public static func sanitize(_ text: String, max: Int) -> String {
-        var output = SecretRedactor.redact(text)
+        var output = PublicIPMasker.mask(SecretRedactor.redact(text))
         if let homePathRegex {
             let range = NSRange(output.startIndex..., in: output)
             output = homePathRegex.stringByReplacingMatches(in: output, range: range, withTemplate: "~")

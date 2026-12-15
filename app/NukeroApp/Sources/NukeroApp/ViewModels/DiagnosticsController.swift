@@ -10,6 +10,7 @@ public final class DiagnosticsController {
     public var isRunningAudit: Bool = false
     public var diagnosticsSnapshot: DiagnosticsLogsSnapshot? = nil
     public var isLoadingDiagnostics: Bool = false
+    public var isAcquiringReference: Bool = false
 
     public struct StateSnapshot {
         public let isProtectionActive: Bool
@@ -66,6 +67,20 @@ public final class DiagnosticsController {
             onToast(L("Ошибка запуска аудита: %@", "\(error.localizedDescription)"), true)
         }
         isRunningAudit = false
+    }
+
+    /// Call only after the user confirmed the "real IP leaves the Mac" warning. Re-runs the audit on success.
+    public func acquireReferenceIP() async {
+        guard !isAcquiringReference else { return }
+        isAcquiringReference = true
+        defer { isAcquiringReference = false }
+        do {
+            try await service.acquireReferenceIP()
+            onToast(L("Эталонный IP получен (действует до смены сети, до 1 часа)"), false)
+            await runSecurityAudit()
+        } catch {
+            onToast(L("Не удалось получить эталонный IP: %@", "\(error.localizedDescription)"), true)
+        }
     }
 
     public func loadDiagnosticsLogs(silent: Bool = false) async {
