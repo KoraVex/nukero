@@ -149,10 +149,27 @@ echo -e "    ${C_GREEN}✓ Removed /etc/sudoers.d/nukero${C_RESET}"
 
 # 6. Delete groups and system user
 echo -e "${C_BOLD}[7/7] Removing DirectoryService users and groups (888, 889, 890)...${C_RESET}"
-dscl . -delete /Users/_nukero_proxy 2>/dev/null || true
-dscl . -delete /Groups/nukero 2>/dev/null || true
-dscl . -delete /Groups/nukero-proxy 2>/dev/null || true
-dscl . -delete /Groups/nukero-tun 2>/dev/null || true
-echo -e "    ${C_GREEN}✓ User '_nukero_proxy' and groups 888/889/890 removed${C_RESET}"
+# Newer macOS refuses to delete accounts from a process without Full Disk Access
+# (eDSPermissionError, even as root). Never hide that: a surviving _nukero_proxy keeps UID 489
+# and makes the next install fail.
+DS_LEFTOVERS=()
+for ds_record in /Users/_nukero_proxy /Groups/nukero /Groups/nukero-proxy /Groups/nukero-tun; do
+    if dscl . -read "${ds_record}" RecordName &>/dev/null; then
+        dscl . -delete "${ds_record}" 2>/dev/null || true
+        if dscl . -read "${ds_record}" RecordName &>/dev/null; then
+            DS_LEFTOVERS+=("${ds_record}")
+        fi
+    fi
+done
+if [[ ${#DS_LEFTOVERS[@]} -eq 0 ]]; then
+    echo -e "    ${C_GREEN}✓ User '_nukero_proxy' and groups 888/889/890 removed${C_RESET}"
+else
+    echo -e "    ${C_RED}[!] macOS refused to delete: ${DS_LEFTOVERS[*]}${C_RESET}" >&2
+    echo -e "    ${C_YELLOW}[i] Give Terminal Full Disk Access (System Settings → Privacy & Security), then run:${C_RESET}" >&2
+    for ds_record in "${DS_LEFTOVERS[@]}"; do
+        echo -e "        sudo dscl . -delete ${ds_record}" >&2
+    done
+    exit 1
+fi
 
 echo -e "\n${C_BOLD}${C_GREEN}✓ Nukero has been completely uninstalled.${C_RESET}\n"
