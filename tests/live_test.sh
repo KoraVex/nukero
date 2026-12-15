@@ -13,6 +13,21 @@ C_CYAN='\033[36m'
 
 EXPECTED_RU_IP="${NUKERO_EXPECTED_RU_IP:-}"
 
+# Маскирует адрес для вывода: полный публичный IP в лог/терминал не попадает.
+mask_ip() {
+    local ip="$1"
+    if [[ "$ip" == *:* ]]; then
+        echo "${ip%%:*}:…"
+    else
+        echo "${ip%.*.*}.x.x"
+    fi
+}
+
+# Допустимый IPv4/IPv6-литерал (ответ сервиса мог быть HTML-страницей ошибки).
+is_ip_literal() {
+    [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ || "$1" =~ ^[0-9A-Fa-f:]+$ && "$1" == *:* ]]
+}
+
 usage() {
     echo -e "${C_BOLD}Использование:${C_RESET} $0 [watch|crash|browser|traffic|status]"
     echo ""
@@ -28,50 +43,74 @@ usage() {
 cmd_watch() {
     echo -e "${C_BOLD}${C_CYAN}=== 🛰️  Тест 1: Непрерывный монитор IP (Сон и смена Wi-Fi) ===${C_RESET}"
     echo -e "Инструкция: закрой крышку Mac на 2-3 мин или переключи Wi-Fi."
-    echo -e "Критерий: трафик либо OFFLINE, либо не-РФ туннель (опционально NUKERO_EXPECTED_RU_IP=<ip>)."
+    echo -e "Критерий: выход не совпадает с эталоном NUKERO_EXPECTED_RU_IP=<ip>; без эталона вердикта нет (UNKNOWN). Адреса в выводе маскируются."
     echo -e "Для остановки нажми Ctrl+C.\n"
 
     while true; do
         ts=$(date +'%H:%M:%S')
         # Проверяем IP с коротким таймаутом
         ip=$(curl -s --max-time 1.5 https://api.ipify.org 2>/dev/null || echo "")
-        
+
         if [[ -z "$ip" ]]; then
-            echo -e "[${ts}] ${C_YELLOW}⚡ OFFLINE / CONNECTION REFUSED (Fail-Closed Killswitch защищает en0)${C_RESET}"
+            # Пустой ответ = нет данных (сеть недоступна ИЛИ измерение не удалось).
+            # Это НЕ доказательство блокировки: без второго контроля вердикта нет.
+            echo -e "[${ts}] ${C_YELLOW}❔ НЕТ ДАННЫХ (ответа нет: блокировка не доказана, утечки не обнаружено)${C_RESET}"
+        elif ! is_ip_literal "$ip"; then
+            echo -e "[${ts}] ${C_YELLOW}❔ НЕТ ДАННЫХ (ответ не похож на IP-адрес)${C_RESET}"
         elif [[ -n "$EXPECTED_RU_IP" && "$ip" == *"$EXPECTED_RU_IP"* ]]; then
-            echo -e "[${ts}] ${C_BOLD}${C_RED}❌ КРИТИЧЕСКАЯ УТЕЧКА! Обнаружен провайдерский IP: ${ip}${C_RESET}"
+            echo -e "[${ts}] ${C_BOLD}${C_RED}❌ КРИТИЧЕСКАЯ УТЕЧКА! Выход совпал с эталоном: $(mask_ip "$ip")${C_RESET}"
+        elif [[ -z "$EXPECTED_RU_IP" ]]; then
+            echo -e "[${ts}] ${C_YELLOW}❔ UNKNOWN: выход $(mask_ip "$ip"), эталон не задан — сравнить не с чем${C_RESET}"
         else
-            echo -e "[${ts}] ${C_GREEN}🛡️  SECURE TUNNEL IP: ${ip}${C_RESET}"
+            echo -e "[${ts}] ${C_GREEN}🛡️  Выход $(mask_ip "$ip") не совпадает с эталоном${C_RESET}"
         fi
         sleep 1
     done
 }
 
+SINGBOX_STOPPED=0
+resume_singbox() {
+    if [[ "$SINGBOX_STOPPED" == "1" ]]; then
+        sudo launchctl kill SIGCONT system/com.nukero.singbox >/dev/null 2>&1 || true
+        SINGBOX_STOPPED=0
+        echo -e "   ${C_GREEN}sing-box возобновлён (SIGCONT)${C_RESET}"
+    fi
+}
+
 cmd_crash() {
     echo -e "${C_BOLD}${C_CYAN}=== 💥 Тест 3: Тест краша / зависания sing-box ===${C_RESET}"
+    # Процесс обязан быть возобновлён при любом выходе: ошибка, Ctrl+C, SIGTERM.
+    trap resume_singbox EXIT INT TERM
     echo -e "1. Отправляем SIGSTOP процессу sing-box..."
     sudo launchctl kill SIGSTOP system/com.nukero.singbox
+    SINGBOX_STOPPED=1
     echo -e "   ${C_YELLOW}sing-box приостановлен (SIGSTOP)${C_RESET}\n"
 
     echo -e "2. Выполняем curl к https://1.1.1.1 (таймаут 4 сек)..."
     start_time=$(date +%s)
     set +e
-    curl -v --max-time 4 https://1.1.1.1 2>&1 | grep -E "Connected|timed out|refused|Closing connection"
+    curl_out=$(curl -v --max-time 4 https://1.1.1.1 2>&1)
     curl_exit=$?
     set -e
+    printf '%s\n' "$curl_out" | grep -E "Connected|timed out|refused|Closing connection" || true
     end_time=$(date +%s)
     elapsed=$((end_time - start_time))
     echo -e "   Время выполнения: ${elapsed} сек. Код выхода: ${curl_exit}"
 
-    echo -e "\n3. Отправляем SIGCONT процессу sing-box (возобновление)..."
-    sudo launchctl kill SIGCONT system/com.nukero.singbox
-    echo -e "   ${C_GREEN}sing-box успешно возобновлен (SIGCONT)${C_RESET}\n"
+    echo -e "\n3. Возобновляем sing-box..."
+    resume_singbox
+    trap - EXIT INT TERM
 
-    if [[ $curl_exit -ne 0 ]]; then
-        echo -e "${C_BOLD}${C_GREEN}✅ ТЕСТ 3 ПРОЙДЕН: Трафик заблокирован / таймаут от PF, прямого прорыва через en0 не произошло!${C_RESET}"
-    else
-        echo -e "${C_BOLD}${C_RED}❌ ОШИБКА: curl смог подключиться в обход замороженного демона!${C_RESET}"
-    fi
+    # «Заблокировано» доказывают только таймаут (28) и отказ соединения (7).
+    # Остальные коды (6 — DNS, 35/60 — TLS и т.д.) — это «нет данных».
+    case "$curl_exit" in
+        0)
+            echo -e "${C_BOLD}${C_RED}❌ ОШИБКА: curl смог подключиться в обход замороженного демона!${C_RESET}" ;;
+        28|7)
+            echo -e "${C_BOLD}${C_GREEN}✅ ТЕСТ 3 ПРОЙДЕН: соединение не установлено (код ${curl_exit}), прямого прорыва через en0 нет.${C_RESET}" ;;
+        *)
+            echo -e "${C_BOLD}${C_YELLOW}❔ UNKNOWN: curl завершился с кодом ${curl_exit}; это не доказывает блокировку PF. Повторить.${C_RESET}" ;;
+    esac
 }
 
 cmd_browser() {
