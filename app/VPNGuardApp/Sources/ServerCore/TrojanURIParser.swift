@@ -46,6 +46,7 @@ public enum TrojanURIParser {
             prober: prober
         )
         profile["rawUri"] = .string(trimmed)
+        TLSVerification.applyFlags(stream.tlsOutcome, to: &profile)
         return profile
     }
 }

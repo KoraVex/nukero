@@ -509,7 +509,8 @@ private func runServer(_ args: [String]) throws -> Int32 {
             let sni = s["sni"]?.stringValue ?? ""
             let flow = s["flow"]?.stringValue ?? ""
             let relayName = s["relayServerName"]?.stringValue ?? ""
-            let insecure = s["allowInsecure"]?.boolValue ?? false
+            let pinned = s["tlsPinned"]?.boolValue ?? false
+            let insecureIgnored = s["tlsInsecureIgnored"]?.boolValue ?? false
             print("  \(activeMark) \(name)")
             print("           ID:        \(id)")
             print("           Protocol:  \(proto)")
@@ -518,7 +519,8 @@ private func runServer(_ args: [String]) throws -> Int32 {
             if !sni.isEmpty { print("           SNI:       \(sni)") }
             if !flow.isEmpty { print("           Flow:      \(flow)") }
             if !relayName.isEmpty { print("           Relay:     \(relayName)") }
-            if insecure { print("           Warning:   TLS allowInsecure=true (certificate check disabled)") }
+            if pinned { print("           TLS:       certificate pinned (pinnedPeerCertSha256)") }
+            if insecureIgnored { print("           Warning:   link asked to skip TLS verification; Xray 26 verifies anyway (add pcs=<SHA-256> for a self-signed certificate)") }
             print()
         }
         return 0

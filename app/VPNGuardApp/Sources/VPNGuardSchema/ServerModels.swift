@@ -10,7 +10,10 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
     public let security: String
     public let sni: String?
     public let flow: String?
-    public let allowInsecure: Bool
+    /// The TLS certificate is pinned (`pinnedPeerCertSha256`): even a self-signed one is accepted, only that one.
+    public let tlsPinned: Bool
+    /// The source asked to skip certificate verification; Xray 26 cannot, so it is verified anyway.
+    public let tlsInsecureIgnored: Bool
     public let isActive: Bool
     /// Upstream engine reported by the backend (`xray` / `awg`); nil on older backends.
     public let engine: String?
@@ -58,7 +61,8 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
         case security
         case sni
         case flow
-        case allowInsecure
+        case tlsPinned
+        case tlsInsecureIgnored
         case isActive
         case engine
         case relayServerId
@@ -79,7 +83,8 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
         security: String,
         sni: String? = nil,
         flow: String? = nil,
-        allowInsecure: Bool = false,
+        tlsPinned: Bool = false,
+        tlsInsecureIgnored: Bool = false,
         isActive: Bool = false,
         engine: String? = nil,
         relayServerId: String? = nil,
@@ -99,7 +104,8 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
         self.security = security
         self.sni = sni
         self.flow = flow
-        self.allowInsecure = allowInsecure
+        self.tlsPinned = tlsPinned
+        self.tlsInsecureIgnored = tlsInsecureIgnored
         self.isActive = isActive
         self.engine = engine
         self.relayServerId = relayServerId
@@ -122,7 +128,8 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
         self.security = try container.decode(String.self, forKey: .security)
         self.sni = try container.decodeIfPresent(String.self, forKey: .sni)
         self.flow = try container.decodeIfPresent(String.self, forKey: .flow)
-        self.allowInsecure = try container.decodeIfPresent(Bool.self, forKey: .allowInsecure) ?? false
+        self.tlsPinned = try container.decodeIfPresent(Bool.self, forKey: .tlsPinned) ?? false
+        self.tlsInsecureIgnored = try container.decodeIfPresent(Bool.self, forKey: .tlsInsecureIgnored) ?? false
         self.isActive = try container.decodeIfPresent(Bool.self, forKey: .isActive) ?? false
         self.engine = try container.decodeIfPresent(String.self, forKey: .engine)
         self.relayServerId = try container.decodeIfPresent(String.self, forKey: .relayServerId)
@@ -514,7 +521,10 @@ public struct VlessParsedPreview: Equatable, Sendable {
     public let security: String
     public let sni: String
     public let flow: String
-    public let allowInsecure: Bool
+    /// The link/JSON asked to skip TLS verification (no longer possible with Xray 26).
+    public let insecureRequested: Bool
+    /// The link/JSON pins the server certificate.
+    public let pinned: Bool
 
     public init(
         name: String,
@@ -525,7 +535,8 @@ public struct VlessParsedPreview: Equatable, Sendable {
         security: String,
         sni: String,
         flow: String,
-        allowInsecure: Bool = false
+        insecureRequested: Bool = false,
+        pinned: Bool = false
     ) {
         self.name = name
         self.protocol = `protocol`
@@ -535,6 +546,7 @@ public struct VlessParsedPreview: Equatable, Sendable {
         self.security = security
         self.sni = sni
         self.flow = flow
-        self.allowInsecure = allowInsecure
+        self.insecureRequested = insecureRequested
+        self.pinned = pinned
     }
 }

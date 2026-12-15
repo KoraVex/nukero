@@ -129,7 +129,7 @@ public enum VlessURIParser {
         let resolvedProber = prober ?? BypassProbeClient()
         let resolvedIPs = resolvedProber.resolveHostIPv4(link.host)
 
-        return [
+        var profile: [String: JSONValue] = [
             "id": .string(UUID().uuidString.lowercased()),
             "name": .string(link.remark),
             "protocol": .string("vless"),
@@ -140,9 +140,10 @@ public enum VlessURIParser {
             "security": .string(stream.security),
             "sni": .string(stream.sni),
             "flow": .string(flow),
-            "allowInsecure": .bool(stream.allowInsecure),
             "rawUri": .string(trimmed),
             "xrayConfig": xrayConfig,
         ]
+        TLSVerification.applyFlags(stream.tlsOutcome, to: &profile)
+        return profile
     }
 }

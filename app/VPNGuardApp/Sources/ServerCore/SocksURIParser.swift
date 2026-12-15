@@ -160,7 +160,6 @@ public enum SocksURIParser {
             "security": .string("none"),
             "sni": .string(""),
             "flow": .string(""),
-            "allowInsecure": .bool(false),
             "rawUri": .string(trimmed),
             "xrayConfig": xrayConfig,
         ]

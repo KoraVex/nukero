@@ -1716,7 +1716,7 @@ final class VPNGuardAppTests: XCTestCase {
         XCTAssertEqual(VPNGuardViewModel.rootDomain(from: "sub.example.org.ru"), "example.org.ru")
         XCTAssertEqual(VPNGuardViewModel.rootDomain(from: "mail.ya.ru"), "ya.ru")
 
-        // 3. ServerProfile protocol & allowInsecure + VlessPreviewParser port & allowInsecure checks
+        // 3. ServerProfile protocol & TLS flags + VlessPreviewParser port & insecure/pin checks
         let trojanJson = """
         {
           "id": "srv-1",
@@ -1726,19 +1726,21 @@ final class VPNGuardAppTests: XCTestCase {
           "port": 443,
           "transport": "tcp",
           "security": "tls",
-          "allowInsecure": true,
+          "tlsInsecureIgnored": true,
           "isActive": false
         }
         """
         let decodedSrv = try JSONDecoder().decode(ServerProfile.self, from: Data(trojanJson.utf8))
         XCTAssertEqual(decodedSrv.protocol.uppercased(), "TROJAN")
-        XCTAssertTrue(decodedSrv.allowInsecure)
+        XCTAssertTrue(decodedSrv.tlsInsecureIgnored)
+        XCTAssertFalse(decodedSrv.tlsPinned)
 
         let previewRes = VlessPreviewParser.parse(
             uri: "vless://11111111-1111-4111-8111-111111111111@203.0.113.11:443?security=tls&allowInsecure=1#Warn"
         )
         if case .success(let parsed) = previewRes {
-            XCTAssertTrue(parsed.allowInsecure)
+            XCTAssertTrue(parsed.insecureRequested)
+            XCTAssertFalse(parsed.pinned)
             XCTAssertEqual(parsed.protocol, "vless")
         } else {
             XCTFail("Expected valid VLESS URI preview")

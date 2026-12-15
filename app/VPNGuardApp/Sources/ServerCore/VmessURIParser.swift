@@ -51,6 +51,8 @@ public enum VmessURIParser {
             "sid": get("sid", ""),
             "spx": get("spx", ""),
             "allowInsecure": get("allowInsecure", get("skip-cert-verify", "")),
+            "pcs": get("pcs", get("pinSHA256", "")),
+            "vcn": get("vcn", ""),
         ]
         if net == "grpc" {
             mapped["serviceName"] = get("path", "")
@@ -193,6 +195,7 @@ public enum VmessURIParser {
             prober: prober
         )
         profile["rawUri"] = .string(trimmed)
+        TLSVerification.applyFlags(stream.tlsOutcome, to: &profile)
         return profile
     }
 }

@@ -71,7 +71,9 @@ public enum ServerCommands {
             entry["security"] = .string(s["security"]?.stringValue ?? "none")
             entry["sni"] = .string(s["sni"]?.stringValue ?? "")
             entry["flow"] = .string(s["flow"]?.stringValue ?? "")
-            entry["allowInsecure"] = .bool(ServerProfileBuilder.isServerProfileInsecure(s))
+            let tls = TLSVerification.flags(of: s)
+            entry[TLSVerification.pinnedKey] = .bool(tls.pinned)
+            entry[TLSVerification.insecureIgnoredKey] = .bool(tls.insecureIgnored)
             entry["isActive"] = .bool(s["id"]?.stringValue == activeId)
             entry["engine"] = .string(UpstreamEngineRegistry.engineForServer(.object(s)).rawValue)
             entry["relayServerId"] = relayIdVal
@@ -161,11 +163,10 @@ public enum ServerCommands {
             return .error("Failed to persist server profile: \(error)")
         }
 
-        let isInsecure = ServerProfileBuilder.isServerProfileInsecure(parsed.profile)
         var payload: [String: JSONValue] = [
             "status": .string("ok"),
             "detectedFormat": .string(parsed.detectedFormat),
-            "server": .object(ServerImport.publicServerView(profile: parsed.profile, activeId: activeId, insecure: isInsecure)),
+            "server": .object(ServerImport.publicServerView(profile: parsed.profile, activeId: activeId)),
         ]
         if let container = parsed.container, !container.isEmpty {
             payload["container"] = .string(container)
@@ -173,8 +174,8 @@ public enum ServerCommands {
                 payload["skippedContainers"] = .array(parsed.skippedContainers.map(JSONValue.string))
             }
         }
-        if isInsecure {
-            payload["warning"] = .string("TLS certificate verification is disabled (allowInsecure=true); connection is vulnerable to MITM.")
+        if TLSVerification.flags(of: parsed.profile).insecureIgnored {
+            payload["warning"] = .string(TLSVerification.insecureIgnoredWarning)
         }
         return .ok(.object(payload))
     }

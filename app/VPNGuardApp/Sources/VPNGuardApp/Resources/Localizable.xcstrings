@@ -769,22 +769,6 @@
         }
       }
     },
-    "TLS без проверки (allowInsecure)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "TLS without verification (allowInsecure)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不验证 TLS（allowInsecure）"
-          }
-        }
-      }
-    },
     "UDP идёт на сервер внутри зашифрованного VLESS-соединения: собеседник и сайты видят только IP сервера. Если туннель недоступен, UDP блокируется, а не уходит напрямую. Выключите, чтобы отклонять весь UDP вне прямых маршрутов.": {
       "localizations": {
         "en": {
@@ -1837,22 +1821,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已开启"
-          }
-        }
-      }
-    },
-    "Внимание: allowInsecure=1 отключает проверку TLS-сертификата и делает соединение уязвимым к перехвату (MITM).": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Warning: allowInsecure=1 disables TLS certificate verification and makes the connection vulnerable to interception (MITM)."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "警告：allowInsecure=1 会关闭 TLS 证书验证，使连接容易被拦截（MITM）。"
           }
         }
       }
@@ -8273,22 +8241,6 @@
         }
       }
     },
-    "Проверка TLS-сертификата сервера отключена (allowInsecure=true) — уязвимо к MITM": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server TLS certificate verification is disabled (allowInsecure=true) — vulnerable to MITM"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "服务器 TLS 证书验证已关闭（allowInsecure=true），容易遭受 MITM 攻击"
-          }
-        }
-      }
-    },
     "Проверка и обновление из %@...": {
       "localizations": {
         "en": {
@@ -13325,6 +13277,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接未验证：即使不使用这些设置，服务器也无法访问（%@）。未保存任何内容。可以稍后重试，或不检查直接应用——如果服务器丢弃此类数据包，连接将中断，需要在此处关闭防护。"
+          }
+        }
+      }
+    },
+    "Пин TLS": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TLS pin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TLS 固定"
+          }
+        }
+      }
+    },
+    "Сертификат сервера закреплён по SHA-256: подключение возможно только к серверу с этим сертификатом": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server certificate is pinned by SHA-256: only a server with this certificate is accepted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器证书已按 SHA-256 固定：只接受使用该证书的服务器"
+          }
+        }
+      }
+    },
+    "Ссылка просила отключить проверку TLS-сертификата. Xray 26 так больше не умеет, поэтому сертификат проверяется. Если у сервера самоподписанный сертификат, подключиться не получится — попросите у провайдера ссылку с пином (pcs=…).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The link asked to skip TLS certificate verification. Xray 26 no longer supports that, so the certificate is verified. If the server uses a self-signed certificate, the connection will fail — ask the provider for a link with a pin (pcs=…)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接要求跳过 TLS 证书验证。Xray 26 已不再支持，因此会验证证书。如果服务器使用自签名证书，将无法连接——请向服务商索取带有固定值的链接（pcs=…）。"
+          }
+        }
+      }
+    },
+    "insecure игнорируется: сертификат проверяется": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "insecure ignored: certificate is verified"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已忽略 insecure：证书会被验证"
+          }
+        }
+      }
+    },
+    "Ссылка просит отключить проверку TLS-сертификата (insecure=1). Xray 26 так больше не умеет: сертификат будет проверяться. Если у сервера самоподписанный сертификат, подключиться не получится — нужна ссылка с пином (pcs=…).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The link asks to skip TLS certificate verification (insecure=1). Xray 26 no longer supports that: the certificate will be verified. If the server uses a self-signed certificate, the connection will fail — you need a link with a pin (pcs=…)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接要求跳过 TLS 证书验证（insecure=1）。Xray 26 已不再支持：将验证证书。如果服务器使用自签名证书，将无法连接——需要带有固定值的链接（pcs=…）。"
           }
         }
       }

@@ -2,7 +2,7 @@ import BypassProbeCore
 import Foundation
 import VPNGuardSchema
 
-/// Server profile parsing from Xray JSON (strict port validation, insecure-TLS inspection,
+/// Server profile parsing from Xray JSON (strict port validation, TLS verification normalization,
 /// fail-closed loopback inbounds & zero `freedom`/`direct` outbounds).
 public enum ServerProfileBuilder {
     /// Strictly parse and validate a TCP/UDP port in 1..65535 (rejecting booleans and non-integers).
@@ -31,40 +31,6 @@ public enum ServerProfileBuilder {
             throw ServerCoreError.message("Server port out of range (1..65535): \(portVal)")
         }
         return portVal
-    }
-
-    public static func coerceAllowInsecureFlag(_ raw: JSONValue?) -> Bool {
-        guard let raw else { return false }
-        switch raw {
-        case .bool(let b):
-            return b
-        case .int(let i):
-            return i != 0
-        case .string(let s):
-            let lowered = s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            return lowered == "1" || lowered == "true" || lowered == "yes"
-        default:
-            return false
-        }
-    }
-
-    public static func isServerProfileInsecure(_ server: [String: JSONValue]) -> Bool {
-        if coerceAllowInsecureFlag(server["allowInsecure"]) {
-            return true
-        }
-        if let xc = server["xrayConfig"]?.objectValue,
-           let outbounds = xc["outbounds"]?.arrayValue {
-            for item in outbounds {
-                guard let out = item.objectValue,
-                      let stream = out["streamSettings"]?.objectValue,
-                      (stream["security"]?.stringValue ?? "").lowercased() == "tls",
-                      let tls = stream["tlsSettings"]?.objectValue else { continue }
-                if coerceAllowInsecureFlag(tls["allowInsecure"]) {
-                    return true
-                }
-            }
-        }
-        return false
     }
 
     /// Parse a JSON object containing Xray `outbounds` (or a single outbound dict) into a
@@ -172,24 +138,25 @@ public enum ServerProfileBuilder {
         let transport = stream["network"]?.stringValue ?? "tcp"
         let security = stream["security"]?.stringValue ?? "none"
         var sni = ""
-        var allowInsecure = false
         if security == "reality" {
             sni = stream["realitySettings"]?.objectValue?["serverName"]?.stringValue ?? ""
         } else if security == "tls" {
             if let tlsCfg = stream["tlsSettings"]?.objectValue {
                 sni = tlsCfg["serverName"]?.stringValue ?? ""
-                allowInsecure = coerceAllowInsecureFlag(tlsCfg["allowInsecure"])
             }
         }
 
         proxyOutbound["tag"] = .string("proxy")
 
-        let xrayConfig: JSONValue = .object([
+        var xrayConfigObj: [String: JSONValue] = [
             "log": XrayConfigBuilder.canonicalLogConfig(),
             "inbounds": .array(XrayConfigBuilder.canonicalInbounds()),
             "outbounds": .array([.object(proxyOutbound), XrayConfigBuilder.canonicalBlockOutbound()]),
             "routing": XrayConfigBuilder.canonicalRouting(),
-        ])
+        ]
+        // Xray 26 has no `allowInsecure: true`: strip it (recorded as a flag), canonicalize pins.
+        let tlsOutcome = try TLSVerification.normalize(config: &xrayConfigObj, strict: true)
+        let xrayConfig: JSONValue = .object(xrayConfigObj)
 
         let resolvedProber = prober ?? BypassProbeClient()
         let resolvedIPs = resolvedProber.resolveHostIPv4(host)
@@ -198,7 +165,7 @@ public enum ServerProfileBuilder {
         if proto == "socks" || proto == "http" {
             try SocksURIParser.validateProxyHost(host, resolvedIPs: resolvedIPs)
         }
-        return [
+        var profile: [String: JSONValue] = [
             "id": .string(UUID().uuidString.lowercased()),
             "name": .string(remarks),
             "protocol": .string(proto),
@@ -209,10 +176,11 @@ public enum ServerProfileBuilder {
             "security": .string(security),
             "sni": .string(sni),
             "flow": .string(flow),
-            "allowInsecure": .bool(allowInsecure),
             "rawUri": .string(""),
             "xrayConfig": xrayConfig,
         ]
+        TLSVerification.applyFlags(tlsOutcome, to: &profile)
+        return profile
     }
 
     private static func stringifiedAddress(_ value: JSONValue) -> String {
