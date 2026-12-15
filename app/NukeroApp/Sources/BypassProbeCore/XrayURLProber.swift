@@ -87,7 +87,7 @@ public enum XrayURLProber {
         var lastError: String?
         for _ in 0..<max(1, coldAttempts) {
             // A fresh session per cold attempt: a stuck connection is never reused.
-            let session = URLSession(configuration: cfg)
+            let session = URLSession(configuration: cfg, delegate: NoRedirectDelegate.shared, delegateQueue: nil)
             let cold = performRequest(session: session, url: url, timeout: timeout)
             if let ms = cold.latencyMs {
                 coldMs = ms

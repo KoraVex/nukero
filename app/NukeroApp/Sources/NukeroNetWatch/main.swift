@@ -415,7 +415,7 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost {
             kCFNetworkProxiesHTTPSProxy as String: "127.0.0.1",
             kCFNetworkProxiesHTTPSPort as String: 18089
         ]
-        return URLSession(configuration: config)
+        return URLSession(configuration: config, delegate: NoRedirectDelegate.shared, delegateQueue: nil)
     }()
 
     /// One request, alternating between two endpoints so one provider's hiccup is not an outage.

@@ -508,31 +508,48 @@ public enum ServerCommands {
 
     // MARK: - Ping
 
+    /// Report for the ACTIVE AmneziaWG server, from the daemon's own status file only — never a handshake
+    /// probe (a second handshake with the same key would move the peer's endpoint and break the tunnel).
+    /// `state`: `up` (fresh handshake), `stale` (daemon status known, no recent handshake) or `unknown`
+    /// (daemon not running, status file missing or written by another process).
     public static func activeAWGPing(
         server: [String: JSONValue],
         paths: NukeroPaths = .system,
         runner: CommandRunner = BoundedProcess(),
         now: TimeInterval = Date().timeIntervalSince1970
-    ) -> [String: JSONValue]? {
+    ) -> [String: JSONValue] {
+        let resolved = (server["resolvedIps"]?.arrayValue ?? []).compactMap { $0.stringValue }.filter { !$0.isEmpty }
+        func item(state: String, reachable: Bool, rtt: Int?, error: String?) -> [String: JSONValue] {
+            [
+                "id": .string(server["id"]?.stringValue ?? ""),
+                "name": .string(server["name"]?.stringValue ?? "Unnamed"),
+                "host": .string(server["host"]?.stringValue ?? ""),
+                "ip": resolved.first.map(JSONValue.string) ?? .null,
+                "port": .int(Int64(server["port"]?.intValue ?? 443)),
+                "latencyMs": (reachable && (rtt ?? 0) > 0) ? .int(Int64(rtt ?? 0)) : .null,
+                "reachable": .bool(reachable),
+                "state": .string(state),
+                "error": error.map(JSONValue.string) ?? .null,
+            ]
+        }
         let proc = UpstreamEngineRegistry.getEngineProcessStatus(.amneziaWG, paths: paths, runner: runner)
-        guard proc.running else { return nil }
+        guard proc.running else {
+            return item(state: "unknown", reachable: false, rtt: nil, error: "Unknown: the AmneziaWG daemon is not running")
+        }
         let status = UpstreamEngineRegistry.readAwgStatus(paths: paths)
-        guard UpstreamEngineRegistry.awgStatusBelongsTo(status: status, pid: proc.pid) else { return nil }
+        guard UpstreamEngineRegistry.awgStatusBelongsTo(status: status, pid: proc.pid) else {
+            return item(state: "unknown", reachable: false, rtt: nil,
+                        error: "Unknown: no status from the running AmneziaWG daemon")
+        }
         let isUp = (status?["up"]?.boolValue == true)
         let age = isUp ? UpstreamEngineRegistry.awgHandshakeAgeSec(status: status, now: now) : nil
         let reachable = (age != nil && (age ?? Int.max) < NukeroConstants.awgHandshakeFreshSec)
-        let rtt = status?["handshakeRttMs"]?.intValue
-        let resolved = (server["resolvedIps"]?.arrayValue ?? []).compactMap { $0.stringValue }.filter { !$0.isEmpty }
-        return [
-            "id": .string(server["id"]?.stringValue ?? ""),
-            "name": .string(server["name"]?.stringValue ?? "Unnamed"),
-            "host": .string(server["host"]?.stringValue ?? ""),
-            "ip": resolved.first.map(JSONValue.string) ?? .null,
-            "port": .int(Int64(server["port"]?.intValue ?? 443)),
-            "latencyMs": (reachable && (rtt ?? 0) > 0) ? .int(Int64(rtt ?? 0)) : .null,
-            "reachable": .bool(reachable),
-            "error": reachable ? .null : .string("No recent AmneziaWG handshake"),
-        ]
+        return item(
+            state: reachable ? "up" : "stale",
+            reachable: reachable,
+            rtt: status?["handshakeRttMs"]?.intValue,
+            error: reachable ? nil : "No recent AmneziaWG handshake"
+        )
     }
 
     public static func pingServers(
@@ -570,8 +587,9 @@ public enum ServerCommands {
                 ))
                 continue
             }
-            if sid == activeId, let live = activeAWGPing(server: server, paths: paths, runner: runner, now: now) {
-                byId[sid] = live
+            if sid == activeId {
+                // Invariant: the active AWG server never reaches the handshake probe, whatever the status.
+                byId[sid] = activeAWGPing(server: server, paths: paths, runner: runner, now: now)
                 continue
             }
             var probeServer = server
