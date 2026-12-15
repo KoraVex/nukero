@@ -179,26 +179,4 @@ public enum IPProbes {
             return data
         }
     }
-
-    public static func queryPhysicalIP(
-        timeout: TimeInterval = 2.5,
-        prober: BypassProbing? = nil,
-        runner: CommandRunner = BoundedProcess()
-    ) -> [String: JSONValue]? {
-        let resolvedProber = prober ?? BypassProbeClient(runner: runner)
-        let iface = resolvedProber.physicalDefaultInterface() ?? "en0"
-        let procTimeout = max(5.0, timeout + 2.5)
-        let res = runner.run(
-            curlBin,
-            ["-s", "--interface", iface, "--max-time", String(timeout), "https://ipinfo.io/json"],
-            timeout: procTimeout
-        )
-        let trimmed = res.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard res.succeeded, !trimmed.isEmpty,
-              let parsed = try? JSONValue.parse(string: trimmed),
-              let data = parsed.objectValue else {
-            return nil
-        }
-        return data
-    }
 }

@@ -962,6 +962,18 @@ public final class NukeroService {
         }
     }
 
+    /// Explicit, consented reference (provider) IP for the egress checks. The real address is sent to
+    /// an external service from the GID 890 worker; the UI must show the warning before calling this.
+    public func acquireReferenceIP() async throws {
+        let result = await executor.execute(arguments: ["reference", "acquire", "--yes", "--json"], timeout: 40.0)
+        guard result.isSuccess else {
+            let details = result.stdout.isEmpty ? result.stderr : result.stdout
+            throw NukeroError.commandFailed(
+                Self.sanitizeCLIError(details, fallback: L("Не удалось получить эталонный IP"))
+            )
+        }
+    }
+
     // MARK: - Sanitized Diagnostics & Logs
     public func fetchDiagnosticLogs() async throws -> DiagnosticsLogsSnapshot {
         let result = await executor.execute(arguments: ["logs", "--json"], timeout: 20.0)

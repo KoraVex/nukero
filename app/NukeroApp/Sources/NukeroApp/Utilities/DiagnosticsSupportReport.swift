@@ -135,7 +135,8 @@ public enum DiagnosticsSupportReport {
         if let report = input.auditReport {
             lines.append("## \(report.total)-Point Leak Audit (\(report.passedCount)/\(report.total))")
             for item in report.tests {
-                lines.append("- [\(item.passed ? "x" : " ")] **\(item.name)** — \(item.details)")
+                // Structured status only: free-form details may carry addresses and are never exported.
+                lines.append("- [\(item.passed ? "x" : " ")] **\(item.name)** — \(item.status.rawValue.uppercased())")
             }
             lines.append("")
         }
@@ -206,7 +207,8 @@ public enum DiagnosticsSupportReport {
             output = ssidRegex.stringByReplacingMatches(in: output, options: [], range: range, withTemplate: "$1<redacted-ssid>")
         }
 
-        return output
+        // 4. Final pass: any remaining public IPv4/IPv6 literal, wherever it came from
+        return PublicIPMasker.mask(output)
     }
 
     public static func defaultFilename(date: Date = Date()) -> String {

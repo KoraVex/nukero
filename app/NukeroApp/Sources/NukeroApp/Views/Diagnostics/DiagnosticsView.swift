@@ -37,6 +37,7 @@ public struct DiagnosticsView: View {
     @State private var renderedAttributedLogs: AttributedString = AttributedString()
     @State private var renderTask: Task<Void, Never>? = nil
     @State private var showSupportExportSheet: Bool = false
+    @State private var showReferenceConsent: Bool = false
     @State private var supportReportPreview: String = ""
     @State private var isPreparingSupportReport: Bool = false
 
@@ -351,6 +352,34 @@ public struct DiagnosticsView: View {
                 Task { await vm.runSecurityAudit() }
             }
             .disabled(vm.isRunningAudit)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L("Без эталонного IP проверки выхода дают UNKNOWN: сравнивать не с чем."))
+                    .font(VGTokens.Typography.caption)
+                    .foregroundStyle(VGTokens.Colors.textSecondary)
+                SakugaButton(
+                    vm.isAcquiringReference ? L("Выполняется…") : L("Получить эталонный IP"),
+                    systemImage: "network",
+                    variant: .secondary,
+                    impact: .medium,
+                    isLoading: vm.isAcquiringReference
+                ) {
+                    showReferenceConsent = true
+                }
+                .disabled(vm.isAcquiringReference || vm.isRunningAudit)
+            }
+            .confirmationDialog(
+                L("Получить эталонный IP?"),
+                isPresented: $showReferenceConsent,
+                titleVisibility: .visible
+            ) {
+                Button(L("Отправить мой реальный IP")) {
+                    Task { await vm.acquireReferenceIP() }
+                }
+                Button(L("Отмена"), role: .cancel) {}
+            } message: {
+                Text(L("Ваш реальный IP-адрес будет отправлен внешнему сервису api.ipify.org в обход VPN. Он нужен только чтобы проверить, что выход туннеля с ним не совпадает. Адрес хранится в памяти на этом Mac до 1 часа и сбрасывается при смене сети."))
+            }
         }
     }
 

@@ -956,6 +956,26 @@ final class NukeroAppTests: XCTestCase {
         XCTAssertTrue(report.contains("<redacted-ssid>"))
     }
 
+    func testSupportReportExportsAuditStatusesNotDetails() throws {
+        let status = try JSONDecoder().decode(SystemStatus.self, from: Data(#"{"isProtectionOn":true,"pfEnabled":true,"pfRulesCount":1,"pfBlockedPackets":0,"xrayRunning":{"running":true,"pid":1},"singboxRunning":{"running":true,"pid":2},"utunInterface":"utun99"}"#.utf8))
+        let items = [
+            AuditTestItem(id: 11, name: "11. Egress", passed: false, status: .unknown,
+                          details: "Exit 203.0.113.7 / 2001:db8::7 observed"),
+            AuditTestItem(id: 6, name: "6. Direct IPv4", passed: true, status: .pass, details: "BLOCKED 198.51.100.9"),
+        ]
+        let audit = AuditReport(passed: false, total: 2, passedCount: 1, degradedCount: 0, unknownCount: 1, failedCount: 0, tests: items)
+        let report = DiagnosticsSupportReport.build(.init(
+            appVersion: "1", macOSVersion: "15", architecture: "arm64", transportKind: "sudoCLI",
+            generatedAt: "2026-12-14T12:00:00Z", isProtectionActive: true, status: status,
+            servers: [], auditReport: audit, logsSnapshot: nil
+        ))
+        for forbidden in ["203.0.113.7", "2001:db8::7", "198.51.100.9", "observed"] {
+            XCTAssertFalse(report.contains(forbidden), forbidden)
+        }
+        XCTAssertTrue(report.contains("UNKNOWN"))
+        XCTAssertTrue(report.contains("PASS"))
+    }
+
     func testUserFacingReleaseNotesStripsBoilerplateAndGeneratedTail() {
         let body = """
         ### Добавлено

@@ -219,6 +219,7 @@ sudo ./install.sh
 | `sudo nukero rules get` | Вывод текущего `rules.json`. |
 | `sudo nukero rules apply [--stdin \| <path>]` | Валидация и атомарное применение `rules.json` с откатом на `.bak`. |
 | `sudo nukero lan status [--json]` | Статус опционального LAN allowlist (`GID 888`), активная таблица PF и `default_gateway`. |
+| `sudo nukero reference acquire --yes [--json]` / `reference clear` | Явный эталон: ваш реальный IPv4 запрашивается у `api.ipify.org` через воркер GID 890 (адрес уходит внешнему сервису, поэтому нужен `--yes`). Хранится в `/var/run/nukero/reference_ip.json` (`0600`), до 1 часа, сбрасывается при смене сети. Без эталона проверки выхода (11, 12) дают `UNKNOWN`; автоматически он не запрашивается. |
 | `sudo nukero lan discover [--json]` | Read-only поиск локальных RFC1918 Wi-Fi устройств (ARP + QU mDNS `224.0.0.251:5353` + OUI + порты `5555/8008/8009/22/80/443`, до `/24`). |
 | `sudo nukero lan apply [--stdin \| <path>]` | Валидация RFC1918 IPv4, атомарное обновление `lan_allow.json` / `gid888_lan_allow.txt`, `pfctl -T replace`/`-T flush` и `pfctl -k` с откатом. |
 | `sudo nukero server list [--json]` | Список настроенных upstream-профилей. |

@@ -739,6 +739,7 @@ Defaults:%admin env_reset
     /usr/local/bin/nukero rules apply --stdin, \
     /usr/local/bin/nukero lan status --json, \
     /usr/local/bin/nukero lan discover --json, \
+    /usr/local/bin/nukero reference acquire --yes --json, \
     /usr/local/bin/nukero lan apply --stdin, \
     /usr/local/bin/nukero server list, \
     /usr/local/bin/nukero server list --json, \

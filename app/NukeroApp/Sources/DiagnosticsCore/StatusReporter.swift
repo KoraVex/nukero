@@ -241,18 +241,12 @@ public enum StatusReporter {
 
         // 1. Physical Interface Check
         lines.append("[1] Physical Network Interface (en0):")
-        if let physInfo = IPProbes.queryPhysicalIP(prober: prober, runner: runner) {
-            let country = physInfo["country"]?.stringValue ?? "Unknown"
-            let ip = physInfo["ip"]?.stringValue ?? "Unknown"
-            let org = physInfo["org"]?.stringValue ?? "Unknown"
-            let city = physInfo["city"]?.stringValue ?? "Unknown"
-            lines.append("    • Physical IP:    \(ip)")
-            lines.append("    • Location:       \(city), \(country) (\(org))")
-            if country == "RU" {
-                lines.append("    • Direct Route:   Exposes Russian IP for direct RU services (.ru, ya.ru)")
-            }
+        // No automatic outside request: the real address is shown only if the user has explicitly
+        // obtained a (still valid) reference with `nukero reference acquire --yes`.
+        if let ip = ReferenceIPStore.currentIP(paths: paths, runner: runner) {
+            lines.append("    • Physical IP:    \(ip) (reference obtained on request, valid for this network only)")
         } else {
-            lines.append("    • Physical IP:    Direct queries blocked by PF Fail-Closed killswitch (Airtight)")
+            lines.append("    • Physical IP:    not obtained (no automatic query; run 'nukero reference acquire --yes' to compare egress)")
         }
 
         // 2. Upstream engine daemon

@@ -219,6 +219,20 @@ public struct BypassProbeClient: BypassProbing, Sendable {
         return rawResults.compactMap(ProbeServerResult.fromJSONValue)
     }
 
+    /// The IPv4 address an external service sees on the physical interface. Explicit user action only:
+    /// the real address leaves the Mac. Runs in the GID 890 worker with `IP_BOUND_IF` semantics.
+    public func fetchPhysicalEgressIP(timeout: TimeInterval = 8.0) -> String? {
+        guard let iface = physicalDefaultInterface() else { return nil }
+        let req: JSONValue = .object([
+            "op": .string("physicalEgressIP"),
+            "iface": .string(iface),
+            "timeout": .double(timeout),
+        ])
+        guard let resp = invokeWorker(request: req, timeout: timeout + 6.0),
+              resp["ok"]?.boolValue == true else { return nil }
+        return resp["ip"]?.stringValue
+    }
+
     /// Return cached `resolvedIps` or literal IPv4 host without any blocking DNS call; else `nil`.
     public static func resolveServerProbeIP(_ server: [String: JSONValue]) -> String? {
         if let resolved = server["resolvedIps"]?.arrayValue {

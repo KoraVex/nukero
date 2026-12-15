@@ -52,6 +52,7 @@ public struct NukeroPaths: Equatable, Sendable {
     public let deviceIdPath: String
     public let failoverStatePath: String
     public let needsReconnectPath: String
+    public let referenceIPPath: String
     public let awgStatusDir: String
     public let awgStatusPath: String
 
@@ -94,6 +95,7 @@ public struct NukeroPaths: Equatable, Sendable {
         self.pauseWatcherPidFile = (runDir as NSString).appendingPathComponent("pause_watcher.pid")
         self.failoverStatePath = (runDir as NSString).appendingPathComponent("failover_state.json")
         self.needsReconnectPath = (runDir as NSString).appendingPathComponent("needs_reconnect")
+        self.referenceIPPath = (runDir as NSString).appendingPathComponent("reference_ip.json")
 
         self.etcDir = etcDir
         self.rulesetsDir = rulesetsDir

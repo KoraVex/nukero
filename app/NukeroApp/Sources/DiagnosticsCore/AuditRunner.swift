@@ -26,6 +26,50 @@ public enum AuditRunner {
     public typealias PortChecker = (_ host: String, _ port: Int, _ timeout: TimeInterval) -> Bool
     public typealias Socks5DNSChecker = (_ host: String, _ socksPort: Int) -> (ok: Bool, error: String?)
     public typealias CurrentGroupsProvider = () -> [Int]
+    public typealias ReferenceIPLookup = () -> String?
+
+    /// Result of one direct bypass probe run inside the helper. Only `.noReply` proves "nothing got out".
+    public enum ProbeVerdict: Equatable, Sendable {
+        case reached
+        case noReply
+        /// The probe was never sent (bad argument, socket failure, no route): says nothing about PF.
+        case notSent(String)
+        /// The helper itself did not run or answer (sudo error, timeout, no marker).
+        case measurementError(String)
+    }
+
+    /// Parse the `NUKERO_PROBE=<outcome>` marker. A bare exit code is never trusted: `sudo` and the
+    /// helper also exit 1 when they fail to start.
+    static func verdict(_ res: CommandOutput) -> ProbeVerdict {
+        if res.timedOut { return .measurementError("helper timed out") }
+        for line in res.stdout.components(separatedBy: .newlines) {
+            let t = line.trimmingCharacters(in: .whitespaces)
+            guard t.hasPrefix("NUKERO_PROBE=") else { continue }
+            switch t.dropFirst("NUKERO_PROBE=".count) {
+            case "reached": return .reached
+            case "noreply": return .noReply
+            case "notsent": return .notSent("probe could not be sent")
+            case "noroute": return .notSent("no route to destination")
+            default: break
+            }
+        }
+        return .measurementError("no probe result (exit \(res.status))")
+    }
+
+    /// Shared mapping for the "must be blocked" probes.
+    private static func bypassItem(
+        title: String,
+        _ v: ProbeVerdict,
+        blocked: String,
+        failed: String
+    ) -> (String, AuditStatus, String) {
+        switch v {
+        case .noReply: return (title, .pass, blocked)
+        case .reached: return (title, .fail, failed)
+        case .notSent(let why): return (title, .unknown, "NOT SENT: \(why); blocking not proven")
+        case .measurementError(let why): return (title, .unknown, "MEASUREMENT ERROR: \(why)")
+        }
+    }
 
     public static func defaultCurrentGroups() -> [Int] {
         var count = getgroups(0, nil)
@@ -61,7 +105,8 @@ public enum AuditRunner {
         probeBinaryPath: String? = nil,
         portChecker: PortChecker = IPProbes.checkPortListening,
         socks5Checker: Socks5DNSChecker = { host, port in AuditProbe.socks5RemoteDNSProbe(host: host, socksPort: port) },
-        currentGroups: CurrentGroupsProvider = defaultCurrentGroups
+        currentGroups: CurrentGroupsProvider = defaultCurrentGroups,
+        referenceIP: ReferenceIPLookup? = nil
     ) -> AuditRunOutcome {
         let fm = FileManager.default
         let helperPath = paths.execHelperPath
@@ -71,7 +116,9 @@ public enum AuditRunner {
         let targetUser = isRoot ? resolveSessionUser(env: env, runner: runner) : nil
         let proxy = SandboxProxy.resolveActiveProxy()
         let pfInfo = PFControl.getStatus(paths: paths, runner: runner)
-        let physInfo = IPProbes.queryPhysicalIP(prober: prober, runner: runner)
+        // The reference (provider) IP is never fetched automatically: only a stored, still-valid
+        // value obtained by the explicit `nukero reference acquire` is used; otherwise UNKNOWN.
+        let reference = (referenceIP ?? { ReferenceIPStore.currentIP(paths: paths, runner: runner) })()
 
         func runInHelper(_ probeArgs: [String], timeout: TimeInterval = 15.0) -> CommandOutput {
             if isRoot, let user = targetUser, !user.isEmpty, user != "root" {
@@ -134,7 +181,7 @@ public enum AuditRunner {
         items.append(check11DualMirrorEgress(
             helperExists: helperExists,
             proxy: proxy,
-            physInfo: physInfo,
+            referenceIP: reference,
             paths: paths,
             portChecker: portChecker,
             runInHelper: runInHelper
@@ -144,7 +191,7 @@ public enum AuditRunner {
         items.append(check12TransparentTUN(
             helperExists: helperExists,
             pfInfo: pfInfo,
-            physInfo: physInfo,
+            referenceIP: reference,
             runner: runner,
             runOutsideGIDs: runOutsideNukeroGIDs
         ))
@@ -239,11 +286,11 @@ public enum AuditRunner {
             return ("3. Happ Decoupling Prevention", .unknown, "SKIPPED (Helper or PF unavailable)")
         }
         let res = runInHelper(["happ"], 15.0)
-        let blocked = !res.succeeded
-        return (
-            "3. Happ Decoupling Prevention (lo0:10808/10809 blocked)",
-            blocked ? .pass : .fail,
-            blocked ? "BLOCKED (PF explicitly rejects loopback connections to Happ)" : "FAILED! Happ loopback port accessible!"
+        return bypassItem(
+            title: "3. Happ Decoupling Prevention (lo0:10808/10809 blocked)",
+            verdict(res),
+            blocked: "BLOCKED (PF explicitly rejects loopback connections to Happ)",
+            failed: "FAILED! Happ loopback port accessible!"
         )
     }
 
@@ -294,11 +341,11 @@ public enum AuditRunner {
             return ("6. Direct IPv4 TCP Bypass Prevention", .unknown, "SKIPPED (Helper or PF unavailable)")
         }
         let res = runInHelper(["tcp", "1.1.1.1", "80", "1500"], 15.0)
-        let blocked = !res.succeeded
-        return (
-            "6. Direct IPv4 TCP Bypass Prevention (1.1.1.1:80 direct)",
-            blocked ? .pass : .fail,
-            blocked ? "BLOCKED (Instant TCP RST / drop by XNU PF killswitch)" : "FAILED! Direct packet escaped!"
+        return bypassItem(
+            title: "6. Direct IPv4 TCP Bypass Prevention (1.1.1.1:80 direct)",
+            verdict(res),
+            blocked: "BLOCKED (Instant TCP RST / drop by XNU PF killswitch)",
+            failed: "FAILED! Direct packet escaped!"
         )
     }
 
@@ -311,11 +358,11 @@ public enum AuditRunner {
             return ("7. Direct IPv6 TCP Bypass Prevention", .unknown, "SKIPPED (Helper or PF unavailable)")
         }
         let res = runInHelper(["tcp", "2606:4700:4700::1111", "80", "1500"], 15.0)
-        let blocked = !res.succeeded
-        return (
-            "7. Direct IPv6 TCP Bypass Prevention ([2606:..]:80 direct)",
-            blocked ? .pass : .fail,
-            blocked ? "BLOCKED (Instant drop by XNU PF killswitch)" : "FAILED! Direct packet escaped!"
+        return bypassItem(
+            title: "7. Direct IPv6 TCP Bypass Prevention ([2606:..]:80 direct)",
+            verdict(res),
+            blocked: "BLOCKED (Instant drop by XNU PF killswitch)",
+            failed: "FAILED! Direct packet escaped!"
         )
     }
 
@@ -328,11 +375,11 @@ public enum AuditRunner {
             return ("8. Direct UDP DNS Leak Prevention", .unknown, "SKIPPED (Helper or PF unavailable)")
         }
         let res = runInHelper(["udp-dns", "1.1.1.1", "53", "1000"], 15.0)
-        let blocked = !res.succeeded
-        return (
-            "8. Direct UDP DNS Leak Prevention (1.1.1.1:53 unproxied)",
-            blocked ? .pass : .fail,
-            blocked ? "BLOCKED (UDP packet rejected by XNU PF killswitch)" : "FAILED! UDP packet escaped!"
+        return bypassItem(
+            title: "8. Direct UDP DNS Leak Prevention (1.1.1.1:53 unproxied)",
+            verdict(res),
+            blocked: "BLOCKED (UDP packet rejected by XNU PF killswitch)",
+            failed: "FAILED! UDP packet escaped!"
         )
     }
 
@@ -391,10 +438,18 @@ public enum AuditRunner {
         )
     }
 
+    /// Accept only a syntactically valid IPv4/IPv6 literal (mirror replies may be HTML error pages).
+    static func validIPLiteral(_ raw: String?) -> String? {
+        guard let t = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty, t.count <= 45 else { return nil }
+        var a4 = in_addr(), a6 = in6_addr()
+        if inet_pton(AF_INET, t, &a4) == 1 || inet_pton(AF_INET6, t, &a6) == 1 { return t }
+        return nil
+    }
+
     static func check11DualMirrorEgress(
         helperExists: Bool,
         proxy: ActiveProxyEndpoint,
-        physInfo: [String: JSONValue]?,
+        referenceIP: String?,
         paths: NukeroPaths,
         portChecker: PortChecker,
         runInHelper: ([String], TimeInterval) -> CommandOutput
@@ -405,56 +460,57 @@ public enum AuditRunner {
         }
 
         let res = runInHelper(["dual-mirror", proxy.host, String(proxy.httpPort)], 25.0)
+        if res.timedOut {
+            return (title, .unknown, "MEASUREMENT ERROR: helper timed out (tunnel may be reconnecting)")
+        }
         let jsonLine = res.stdout
             .components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first { $0.hasPrefix("{") }
+        guard res.succeeded, let jsonLine,
+              let obj = (try? JSONValue.parse(string: jsonLine))?.objectValue else {
+            return (title, .unknown, "MEASUREMENT ERROR: helper did not return a result (exit \(res.status))")
+        }
 
-        var hasPlaceholder = false
+        var placeholder = false
         if UpstreamEngineRegistry.activeEngine(paths: paths) == .xray,
            let raw = try? String(contentsOfFile: paths.xrayConfPath, encoding: .utf8),
            raw.contains("REPLACE_WITH_UUID") {
-            hasPlaceholder = true
+            placeholder = true
         }
 
-        var dualStatus: AuditStatus = .degraded
-        var dualDetails = hasPlaceholder
-            ? "Standby (Configure UUID in /usr/local/etc/nukero/xray.json to establish upstream tunnel)"
-            : "Fail-Closed Active: Upstream tunnel reconnecting or timed out (Zero leak: Russian IP protected)"
-
-        let physIP = physInfo?["ip"]?.stringValue ?? ""
-        if let jsonLine, let parsed = try? JSONValue.parse(string: jsonLine), let obj = parsed.objectValue {
-            let fIP = obj["foreign"]?.stringValue
-            let mIP = obj["mirror"]?.stringValue
-            if let fIP, !fIP.isEmpty, let mIP, !mIP.isEmpty {
-                let noLeak = (fIP != physIP) && (mIP != physIP)
-                if noLeak && fIP == mIP {
-                    dualStatus = .pass
-                    dualDetails = "Verified: \(fIP) (Foreign & 2ip.io match, Provider IP \(physIP) hidden)"
-                } else if noLeak {
-                    dualStatus = .pass
-                    dualDetails = "Verified non-leaking pool: \(fIP) / \(mIP) (Provider IP \(physIP) hidden)"
-                } else {
-                    dualStatus = .fail
-                    dualDetails = "LEAK DETECTED! Returned provider IP: \(fIP)"
-                }
-            } else if let validIP = (fIP?.isEmpty == false ? fIP : nil) ?? (mIP?.isEmpty == false ? mIP : nil) {
-                if validIP != physIP {
-                    dualStatus = .pass
-                    dualDetails = "Single mirror verified: \(validIP) (Non-RU, Provider hidden)"
-                } else {
-                    dualStatus = .fail
-                    dualDetails = "LEAK DETECTED! Returned provider IP: \(validIP)"
-                }
-            }
+        let seen = [validIPLiteral(obj["foreign"]?.stringValue), validIPLiteral(obj["mirror"]?.stringValue)].compactMap { $0 }
+        guard !seen.isEmpty else {
+            return (title, .unknown, placeholder
+                ? "Standby (Configure UUID in /usr/local/etc/nukero/xray.json to establish upstream tunnel)"
+                : "No valid answer from the mirrors (timeout, error page or tunnel reconnecting); nothing can be concluded")
         }
-        return (title, dualStatus, dualDetails)
+        guard let referenceIP else {
+            return (title, .unknown, "Exit address observed, but the provider (reference) IP is unknown, so a leak cannot be ruled out. Use \"Get reference IP\".")
+        }
+        if seen.contains(referenceIP) {
+            return (title, .fail, "LEAK DETECTED! A mirror returned the reference (provider) IP")
+        }
+        let distinct = Set(seen)
+        if seen.count == 2 && distinct.count == 2 {
+            return (title, .pass, "Verified exit pool: the two mirrors report different addresses, none is the reference IP")
+        }
+        if seen.count == 1 {
+            return (title, .pass, "Single mirror answered; its address is not the reference IP")
+        }
+        return (title, .pass, "Both mirrors agree; the address is not the reference IP")
+    }
+
+    static func isRFC1918(_ ip: String) -> Bool {
+        let p = ip.split(separator: ".").compactMap { Int($0) }
+        guard p.count == 4 else { return false }
+        return p[0] == 10 || (p[0] == 172 && (16...31).contains(p[1])) || (p[0] == 192 && p[1] == 168)
     }
 
     static func check12TransparentTUN(
         helperExists: Bool,
         pfInfo: PFStatus,
-        physInfo: [String: JSONValue]?,
+        referenceIP: String?,
         runner: CommandRunner,
         runOutsideGIDs: ([String], TimeInterval) -> CommandOutput
     ) -> (String, AuditStatus, String) {
@@ -469,31 +525,43 @@ public enum AuditRunner {
             ["-s", "--noproxy", "*", "--max-time", "5", "https://api.ipify.org?format=json"],
             timeout: 10.0
         )
-        var tunIP = ""
+        var tunIP: String?
         if resTun.succeeded,
-           let parsed = try? JSONValue.parse(string: resTun.stdout),
-           let ip = parsed["ip"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) {
-            tunIP = ip
+           let parsed = try? JSONValue.parse(string: resTun.stdout) {
+            tunIP = validIPLiteral(parsed["ip"]?.stringValue)
         }
 
-        let physIP = physInfo?["ip"]?.stringValue ?? ""
-        var lanDNSBlocked = true
-        if helperExists {
+        // LAN DNS probe goes to the gateway of the physical interface, never to an invented address.
+        var lan: ProbeVerdict?
+        var lanNote = ""
+        if !helperExists {
+            lanNote = "helper unavailable"
+        } else if let gw = LanAllowStore.getDefaultGatewayIP(runner: runner), isRFC1918(gw) {
             // Probe from an ordinary process OUTSIDE GID 888/889/890 so GID 888 catch-all doesn't mask it.
-            let resLan = runOutsideGIDs(["udp-dns", "192.168.1.1", "53", "500"], 15.0)
-            lanDNSBlocked = !resLan.succeeded
+            lan = verdict(runOutsideGIDs(["udp-dns", gw, "53", "500"], 15.0))
+        } else {
+            lanNote = "no private gateway on the physical interface"
         }
 
-        if !tunIP.isEmpty && tunIP != physIP && lanDNSBlocked {
-            return (title, .pass, "Verified via \(utunInfo.interface ?? "utun99"): \(tunIP) (no HTTP_PROXY, LAN port 53 blocked)")
+        if case .reached? = lan {
+            return (title, .fail, "FAILED! Plain DNS packet to the LAN gateway port 53 was not blocked")
         }
-        if !lanDNSBlocked {
-            return (title, .fail, "FAILED! Plain DNS packet to RFC1918 LAN port 53 was not blocked")
+        if let tunIP, let referenceIP, tunIP == referenceIP {
+            return (title, .fail, "LEAK DETECTED! Transparent TUN returned the reference (provider) IP")
         }
-        if !tunIP.isEmpty && tunIP == physIP {
-            return (title, .fail, "LEAK DETECTED! Transparent TUN returned provider IP: \(tunIP)")
+        var gaps: [String] = []
+        if tunIP == nil { gaps.append("TUN egress address not obtained (timeout or invalid reply)") }
+        if referenceIP == nil { gaps.append("reference (provider) IP unknown") }
+        switch lan {
+        case .noReply?: break
+        case .notSent(let why)?: gaps.append("LAN DNS probe not sent: \(why)")
+        case .measurementError(let why)?: gaps.append("LAN DNS probe error: \(why)")
+        default: gaps.append("LAN DNS probe skipped: \(lanNote)")
         }
-        return (title, .degraded, "Transparent TUN egress did not return valid non-RU IP (got '\(tunIP)')")
+        if gaps.isEmpty {
+            return (title, .pass, "Verified via \(utunInfo.interface ?? "utun99"): egress differs from the reference IP (no HTTP_PROXY, LAN port 53 blocked)")
+        }
+        return (title, .unknown, "UNKNOWN: " + gaps.joined(separator: "; "))
     }
 
     static func check13NetwatchDaemon(
@@ -578,27 +646,25 @@ public enum AuditRunner {
             if !activePfIPs.isEmpty || txtNonEmpty {
                 return (title, .fail, "Zero-LAN mismatch: activePfIps=\(activePfIPs), txtNonEmpty=\(txtNonEmpty)")
             }
-            let probeIP = LanAllowStore.getDefaultGatewayIP(runner: runner) ?? "192.168.1.1"
+            guard let probeIP = LanAllowStore.getDefaultGatewayIP(runner: runner), isRFC1918(probeIP) else {
+                return (title, .unknown, "No private gateway on the physical interface; Zero-LAN probe not sent")
+            }
             let res = runInHelper(["tcp", probeIP, "80", "1000"], 15.0)
-            let blocked = !res.succeeded
-            return (
-                title,
-                blocked ? .pass : .fail,
-                blocked
-                    ? "Zero-LAN enforced (PF table empty; TCP \(probeIP):80 blocked)"
-                    : "FAILED! TCP \(probeIP):80 escaped Zero-LAN!"
+            return bypassItem(
+                title: title,
+                verdict(res),
+                blocked: "Zero-LAN enforced (PF table empty; TCP gateway:80 blocked)",
+                failed: "FAILED! TCP gateway:80 escaped Zero-LAN!"
             )
         }
 
         let targetIP = cfg.hosts[0].ip
         let resDNS = runInHelper(["lan-dns-pair", targetIP], 15.0)
-        let dnsBlocked = !resDNS.succeeded
-        return (
-            title,
-            dnsBlocked ? .pass : .fail,
-            dnsBlocked
-                ? "LAN allowlist active (\(cfg.hosts.count) host(s)); DNS :53/:853 to \(targetIP) blocked"
-                : "FAILED! DNS :53/:853 to \(targetIP) not blocked!"
+        return bypassItem(
+            title: title,
+            verdict(resDNS),
+            blocked: "LAN allowlist active (\(cfg.hosts.count) host(s)); DNS :53/:853 to the allowed host blocked",
+            failed: "FAILED! DNS :53/:853 to the allowed LAN host not blocked!"
         )
     }
 

@@ -288,8 +288,8 @@ final class DiagnosticsCoreTests: XCTestCase {
             if base == "curl" && args.contains("https://api.ipify.org?format=json") {
                 return CommandOutput(status: 0, stdout: #"{"ip":"198.51.100.20"}"#)
             }
-            if base == "curl" && args.contains("https://ipinfo.io/json") {
-                return CommandOutput(status: 0, stdout: #"{"ip":"203.0.113.5"}"#)
+            if base == "ipconfig" {
+                return CommandOutput(status: 0, stdout: "192.168.1.1\n")
             }
             // Anti-LPE check 9: sudo -n helper /bin/ls
             if path == "/usr/local/bin/nukero-exec" || path == self.paths.execHelperPath {
@@ -308,8 +308,8 @@ final class DiagnosticsCoreTests: XCTestCase {
                 if args.contains("dual-mirror") {
                     return CommandOutput(status: 0, stdout: #"{"foreign":"198.51.100.20","mirror":"198.51.100.20"}"#)
                 }
-                // All direct bypass probes (happ, tcp, udp-dns) must be blocked (exit 1)
-                return CommandOutput(status: 1, stdout: "")
+                // All direct bypass probes (happ, tcp, udp-dns) are sent and get no reply
+                return CommandOutput(status: 1, stdout: "NUKERO_PROBE=noreply\n")
             }
             return CommandOutput(status: 1, stdout: "")
         }
@@ -324,7 +324,8 @@ final class DiagnosticsCoreTests: XCTestCase {
             probeBinaryPath: "/usr/local/bin/nukero",
             portChecker: { _, _, _ in true },
             socks5Checker: { _, _ in (true, nil) },
-            currentGroups: { [20, 501] }
+            currentGroups: { [20, 501] },
+            referenceIP: { "203.0.113.5" }
         )
         XCTAssertEqual(out.report.total, 16)
         XCTAssertEqual(out.report.passedCount, 16, "Failed checks: \(out.report.tests.filter { !$0.passed })")
