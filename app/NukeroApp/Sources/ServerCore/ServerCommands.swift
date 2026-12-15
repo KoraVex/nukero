@@ -199,13 +199,7 @@ public enum ServerCommands {
     /// Current values of every field an automatic switch was decided on (same definitions as netwatch).
     public static func currentActivationState(paths: NukeroPaths = .system, store: [String: JSONValue]) -> ActivationExpectation {
         let desiredRaw = (try? String(contentsOfFile: paths.desiredStatePath, encoding: .utf8)) ?? ""
-        var paused = FileManager.default.fileExists(atPath: paths.pauseTokenFile)
-        if !paused,
-           let raw = try? String(contentsOfFile: paths.pauseUntilFile, encoding: .utf8),
-           let ts = TimeInterval(raw.trimmingCharacters(in: .whitespacesAndNewlines)),
-           ts > Date().timeIntervalSince1970 {
-            paused = true
-        }
+        let paused = PauseStateStore.isPauseInEffect(paths: paths)
         let active = store["activeId"]?.stringValue
         let preferred = RelayEndpointResolver.effectivePreferredId(store: store)
         let enabledRaw = FileManager.default.contents(atPath: paths.failoverSettingsPath)
