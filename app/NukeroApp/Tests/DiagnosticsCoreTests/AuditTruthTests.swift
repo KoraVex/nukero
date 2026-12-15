@@ -63,6 +63,42 @@ final class AuditTruthTests: XCTestCase {
         }
     }
 
+    func testCheck7WithoutIPv6RouteExplainsWhatWasAndWasNotProven() {
+        let pf = PFStatus(anchorLoaded: true)
+        let r = AuditRunner.check07DirectIPv6(
+            helperExists: true, pfInfo: pf,
+            runInHelper: { _, _ in CommandOutput(status: 4, stdout: "NUKERO_PROBE=noroute\n") })
+        XCTAssertEqual(r.1, .unknown)
+        XCTAssertEqual(r.2, AuditRunner.ipv6UnavailableDetails)
+        XCTAssertTrue(r.2.lowercased().contains("no ipv6"))
+        XCTAssertTrue(r.2.lowercased().contains("not verified"))
+        // other checks keep the generic wording
+        let r6 = AuditRunner.check06DirectIPv4(
+            helperExists: true, pfInfo: pf,
+            runInHelper: { _, _ in CommandOutput(status: 4, stdout: "NUKERO_PROBE=noroute\n") })
+        XCTAssertNotEqual(r6.2, AuditRunner.ipv6UnavailableDetails)
+    }
+
+    func testCheck12ReportsLanBarrierEvenWithoutReference() {
+        let r = c12(tunIP: "198.51.100.20", reference: nil, gateway: "192.168.1.1", lan: lanBlocked)
+        XCTAssertEqual(r.1, .unknown)
+        XCTAssertTrue(r.2.contains("LAN DNS barrier: BLOCKED"), r.2)
+        let bad = c12(tunIP: "198.51.100.20", reference: nil, gateway: "192.168.1.1",
+                      lan: CommandOutput(status: 0, stdout: "NUKERO_PROBE=reached\n"))
+        XCTAssertEqual(bad.1, .fail)
+        XCTAssertTrue(bad.2.contains("LAN DNS barrier: FAILED"), bad.2)
+    }
+
+    func testReportItemCarriesLocalizationKeyForIPv6Note() throws {
+        let item = AuditTestItem(id: 7, name: "7", passed: false, status: .unknown,
+                                 details: AuditRunner.ipv6UnavailableDetails, detailsKey: "ipv6-unavailable")
+        let data = try JSONEncoder().encode(item)
+        XCTAssertEqual(try JSONDecoder().decode(AuditTestItem.self, from: data).detailsKey, "ipv6-unavailable")
+        // old payloads without the key still decode
+        let legacy = #"{"id":1,"name":"a","passed":true,"status":"pass","details":"d"}"#
+        XCTAssertNil(try JSONDecoder().decode(AuditTestItem.self, from: Data(legacy.utf8)).detailsKey)
+    }
+
     func testAuditProbeOutcomeMarkers() {
         // Unroutable literal on an invalid port is "not sent", never "no reply".
         XCTAssertEqual(AuditProbe.tcpProbe(host: "127.0.0.1", port: 0, timeoutMs: 100), .notSent)

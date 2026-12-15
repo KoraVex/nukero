@@ -15248,6 +15248,22 @@
           }
         }
       }
+    },
+    "В этой сети нет IPv6: утечка по IPv6 сейчас невозможна, блокировка PF не проверена": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No IPv6 in this network: an IPv6 leak is currently impossible, PF blocking was not verified"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此网络没有 IPv6：当前不可能发生 IPv6 泄漏，PF 拦截未经验证"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
