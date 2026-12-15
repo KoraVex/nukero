@@ -100,6 +100,9 @@ public struct MainContainerView: View {
             .sheet(isPresented: $showingOnboarding) {
                 OnboardingView(vm: vm)
             }
+            .sheet(isPresented: $vm.showingFeedbackSheet) {
+                FeedbackSheet(vm: vm) { vm.showingFeedbackSheet = false }
+            }
         }
     }
 
@@ -290,6 +293,22 @@ public struct MainContainerView: View {
                 } message: {
                     Text(L("Язык интерфейса сменится после перезапуска приложения. Защита при этом не прерывается."))
                 }
+
+                Button {
+                    vm.showingFeedbackSheet = true
+                } label: {
+                    HStack(spacing: VGPrimitives.Space.s6) {
+                        Image(systemName: "star.bubble")
+                            .font(VGTokens.Typography.caption)
+                            .accessibilityHidden(true)
+                        Text(L("Оценить и написать отзыв"))
+                            .font(VGTokens.Typography.caption)
+                        Spacer()
+                    }
+                    .foregroundStyle(VGTokens.Colors.textSecondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
 
                 let hasUpdate = releaseUpdater.isUpdateAvailable || releaseUpdater.backendSyncNeeded || vm.repoBackendUpdateNeeded || (vm.updateCheckResult?.updateAvailable == true)
                 Button {

@@ -123,6 +123,30 @@ final class ContractTests: XCTestCase {
         XCTAssertTrue(violations.isEmpty, "Core safety violations:\n\(violations.joined(separator: "\n"))")
     }
 
+    /// ADR 0009: the feedback receiver is pinned in one file and no personal mailbox is ever in the code.
+    func testFeedbackReceiverIsPinnedAndNoMailboxInSources() throws {
+        let repoRoot = packageRoot.deletingLastPathComponent().deletingLastPathComponent()
+        let roots = [packageRoot.appendingPathComponent("Sources"), repoRoot.appendingPathComponent("services")]
+        let mailbox = try NSRegularExpression(pattern: #"[A-Za-z0-9._%+-]+@(?:gmail|googlemail|yandex|mail|icloud)\.(?:com|ru)"#)
+        var receiverFiles: Set<String> = []
+        var mailboxHits: [String] = []
+        let fm = FileManager.default
+        for root in roots {
+            guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: nil) else { continue }
+            for case let fileURL as URL in enumerator where ["swift", "gs", "md"].contains(fileURL.pathExtension) {
+                let text = try String(contentsOf: fileURL, encoding: .utf8)
+                if fileURL.pathExtension == "swift", text.contains("script.google.com") {
+                    receiverFiles.insert(fileURL.lastPathComponent)
+                }
+                if mailbox.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil {
+                    mailboxHits.append(fileURL.lastPathComponent)
+                }
+            }
+        }
+        XCTAssertEqual(receiverFiles, ["FeedbackModels.swift"], "only FeedbackEndpoint may name the feedback receiver")
+        XCTAssertTrue(mailboxHits.isEmpty, "personal mailbox in sources: \(mailboxHits)")
+    }
+
     func testNetWatchDoesNotSpawnCLIProcess() throws {
         let netwatchMain = packageRoot.appendingPathComponent("Sources/VPNGuardNetWatch/main.swift")
         let source = try String(contentsOf: netwatchMain, encoding: .utf8)
