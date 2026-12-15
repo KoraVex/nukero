@@ -11,7 +11,19 @@ import XCTest
 private final class RecordingProber: BypassProbing, @unchecked Sendable {
     var body: String
     var headerCalls: [[(String, String)]] = []
+    /// URL-test outcome by probe-id suffix (`antidpi-candidate` / `antidpi-baseline`); absent → no result.
+    var reachableBySuffix: [String: Bool] = [:]
+    var pingedBatches: [[[String: JSONValue]]] = []
     init(body: String) { self.body = body }
+    func pingServersViaGID890(servers: [[String: JSONValue]], timeout: TimeInterval) -> [ProbeServerResult] {
+        pingedBatches.append(servers)
+        return servers.compactMap { srv in
+            let id = srv["id"]?.stringValue ?? ""
+            guard let suffix = id.split(separator: "#").last, let ok = reachableBySuffix[String(suffix)] else { return nil }
+            return ProbeServerResult(id: id, name: "", host: "", ip: nil, port: 443,
+                                     latencyMs: ok ? 80 : nil, reachable: ok, error: ok ? nil : "timeout")
+        }
+    }
     func resolveHostIPv4(_ host: String) -> [String] { ["203.0.113.10"] }
     func physicalDefaultInterface() -> String? { "en0" }
     func fetchSubscriptionViaUnprivilegedWorker(
@@ -126,6 +138,13 @@ final class AuditRemainderTests: XCTestCase {
         XCTAssertThrowsError(try Hysteria2URIParser.parse("hy2://auth@203.0.113.77:1000-2000,3000-4000", prober: p))
         XCTAssertThrowsError(try Hysteria2URIParser.parse("hy2://auth@203.0.113.77:1000-50000", prober: p))
         XCTAssertThrowsError(try Hysteria2URIParser.parse("hy2://auth@203.0.113.77:443,444", prober: p))
+        // Garbage ranges never reach PF: inverted, empty, full-span, out of bounds — in the authority and in mport.
+        for bad in ["30000-20000", "20000-20000", "1-65535", "0-100", "65000-65536", "443,30000-20000", "20000-", "-20000"] {
+            XCTAssertThrowsError(try Hysteria2URIParser.parse("hy2://auth@203.0.113.77:\(bad)?sni=hy2.example.com", prober: p), bad)
+        }
+        for bad in ["30000-20000", "1-65535", "0-100", "abc"] {
+            XCTAssertThrowsError(try Hysteria2URIParser.parse("hy2://auth@203.0.113.77:443?mport=\(bad)&sni=hy2.example.com", prober: p), bad)
+        }
     }
 
     // MARK: - Orphan lifecycle
@@ -260,6 +279,7 @@ final class AuditRemainderTests: XCTestCase {
         let alphaId = try XCTUnwrap(servers().first { $0["name"]?.stringValue == "Alpha" }?["id"]?.stringValue)
         let betaId = try XCTUnwrap(servers().first { $0["name"]?.stringValue == "Beta" }?["id"]?.stringValue)
         try setActive(betaId) // Alpha is not live: no daemon reconnect in a unit test
+        prober.reachableBySuffix = ["antidpi-candidate": true, "antidpi-baseline": true]
 
         let req = JSONValue.object(["id": .string(alphaId), "antiDpi": .object(["tlsFragment": fragment])])
         let out = ServerCommands.updateServer(
@@ -277,6 +297,109 @@ final class AuditRemainderTests: XCTestCase {
         let refreshed = try XCTUnwrap(servers().first { $0["id"]?.stringValue == alphaId })
         XCTAssertEqual(AntiDPI.info(for: refreshed).tlsFragment, .recommended)
         XCTAssertEqual(refreshed["sni"]?.stringValue, "z.example.com")
+    }
+
+    // MARK: - Anti-DPI connectivity preflight (review point 4)
+
+    private func setAntiDpi(_ id: String, _ antiDpi: [String: JSONValue], force: Bool = false, prober: RecordingProber) throws -> ServerCommands.CommandOutput {
+        var obj: [String: JSONValue] = ["id": .string(id), "antiDpi": .object(antiDpi)]
+        if force { obj["force"] = .bool(true) }
+        return ServerCommands.updateServer(
+            rawJSON: String(decoding: try JSONValue.object(obj).encodeData(pretty: false, sortedKeys: true), as: UTF8.self),
+            paths: paths, runner: AcceptAllRunner(), prober: prober
+        )
+    }
+
+    private func twoServers(_ prober: RecordingProber) throws -> (alpha: String, beta: String) {
+        _ = try importSub("\(alpha)\n\(beta)", prober: prober)
+        let a = try XCTUnwrap(servers().first { $0["name"]?.stringValue == "Alpha" }?["id"]?.stringValue)
+        let b = try XCTUnwrap(servers().first { $0["name"]?.stringValue == "Beta" }?["id"]?.stringValue)
+        try setActive(b)
+        return (a, b)
+    }
+
+    func testPreflightVerdictTable() {
+        func r(_ ok: Bool) -> ProbeServerResult {
+            ProbeServerResult(id: "x", name: "", host: "", ip: nil, port: 443, latencyMs: nil, reachable: ok, error: ok ? nil : "timeout")
+        }
+        XCTAssertEqual(ServerCommands.antiDPIPreflightVerdict(candidate: r(true), baseline: r(false)), .passed,
+                       "masks that unblock a censored server must be accepted")
+        XCTAssertEqual(ServerCommands.antiDPIPreflightVerdict(candidate: r(true), baseline: r(true)), .passed)
+        guard case .rejected = ServerCommands.antiDPIPreflightVerdict(candidate: r(false), baseline: r(true)) else {
+            return XCTFail("server answers without the masks but not with them: must reject")
+        }
+        guard case .unverified = ServerCommands.antiDPIPreflightVerdict(candidate: r(false), baseline: r(false)) else {
+            return XCTFail("nothing gets through: unverified")
+        }
+        guard case .unverified = ServerCommands.antiDPIPreflightVerdict(candidate: nil, baseline: nil) else {
+            return XCTFail("no probe results: unverified, never silently passed")
+        }
+    }
+
+    func testMaskTheServerDropsIsRejectedAndNothingIsSaved() throws {
+        let prober = RecordingProber(body: "")
+        let ids = try twoServers(prober)
+        prober.reachableBySuffix = ["antidpi-candidate": false, "antidpi-baseline": true]
+        let before = servers().first { $0["id"]?.stringValue == ids.alpha }
+
+        let out = try setAntiDpi(ids.alpha, ["tlsFragment": fragment], prober: prober)
+        XCTAssertTrue(out.isError)
+        XCTAssertTrue("\(out.payload)".contains("does not answer with these anti-DPI settings"), "\(out.payload)")
+        XCTAssertEqual(servers().first { $0["id"]?.stringValue == ids.alpha }, before)
+
+        // Both probes ran in the same batch, as ephemeral Xray outbounds; only the candidate carries the mask.
+        let batch = try XCTUnwrap(prober.pingedBatches.last)
+        let cand = try XCTUnwrap(batch.first { $0["id"]?.stringValue?.hasSuffix("antidpi-candidate") == true })
+        let base = try XCTUnwrap(batch.first { $0["id"]?.stringValue?.hasSuffix("antidpi-baseline") == true })
+        XCTAssertNil(cand["useLocalProxyPort"]); XCTAssertNil(base["useLocalProxyPort"])
+        XCTAssertEqual(cand["xrayProbeOutbounds"]?.arrayValue?.first?["streamSettings"]?["finalmask"]?["tcp"]?.arrayValue?.first?["type"]?.stringValue, "fragment")
+        XCTAssertNil(base["xrayProbeOutbounds"]?.arrayValue?.first?["streamSettings"]?["finalmask"])
+    }
+
+    func testUnverifiableChangeNeedsExplicitForce() throws {
+        let prober = RecordingProber(body: "")
+        let ids = try twoServers(prober)
+        prober.reachableBySuffix = [:] // offline: no results at all
+
+        let out = try setAntiDpi(ids.alpha, ["tlsFragment": fragment], prober: prober)
+        XCTAssertFalse(out.isError)
+        XCTAssertEqual(out.payload["status"]?.stringValue, "unverified")
+        XCTAssertNotNil(out.payload["reason"]?.stringValue)
+        XCTAssertNil(AntiDPI.info(for: try XCTUnwrap(servers().first { $0["id"]?.stringValue == ids.alpha })).tlsFragment)
+
+        let pings = prober.pingedBatches.count
+        let forced = try setAntiDpi(ids.alpha, ["tlsFragment": fragment], force: true, prober: prober)
+        XCTAssertEqual(forced.payload["status"]?.stringValue, "ok", "\(forced.payload)")
+        XCTAssertEqual(prober.pingedBatches.count, pings, "force skips the probe")
+        XCTAssertEqual(AntiDPI.info(for: try XCTUnwrap(servers().first { $0["id"]?.stringValue == ids.alpha })).tlsFragment, .recommended)
+
+        // The way back is never gated: turning the mask off works offline, without probing.
+        let off = try setAntiDpi(ids.alpha, ["tlsFragment": .null], prober: prober)
+        XCTAssertEqual(off.payload["status"]?.stringValue, "ok", "\(off.payload)")
+        XCTAssertEqual(prober.pingedBatches.count, pings)
+        XCTAssertNil(AntiDPI.info(for: try XCTUnwrap(servers().first { $0["id"]?.stringValue == ids.alpha })).tlsFragment)
+    }
+
+    func testForceMustBeABoolean() throws {
+        let prober = RecordingProber(body: "")
+        let ids = try twoServers(prober)
+        let raw = #"{"id":"\#(ids.alpha)","antiDpi":{"tlsFragment":null},"force":"yes"}"#
+        let out = ServerCommands.updateServer(rawJSON: raw, paths: paths, runner: AcceptAllRunner(), prober: prober)
+        XCTAssertTrue(out.isError, "a non-boolean force must not be read as an anti-DPI request")
+    }
+
+    /// Probes must test what the daemon runs: in a chain the exit's mask is dropped and its
+    /// TLS Fragment moves to `relay-entry` (`buildChainedConfig`), so the probe outbounds must too.
+    func testChainProbeOutboundsMirrorTheRuntimeConfig() throws {
+        let p = RecordingProber(body: "")
+        var exit = try VlessURIParser.parse(alpha.replacingOccurrences(of: "#Alpha", with: "&fragment=tlshello,100-200,10-20#Alpha"), prober: p)
+        let relay = try VlessURIParser.parse(beta, prober: p)
+        exit["relayServerId"] = relay["id"]
+        let outs = XrayConfigBuilder.extractProbeOutbounds(server: exit, egressServer: relay)
+        XCTAssertEqual(outs.count, 2)
+        XCTAssertNil(outs[0]["streamSettings"]?["finalmask"])
+        XCTAssertEqual(outs[1]["tag"]?.stringValue, XrayConfigBuilder.relayEntryTag)
+        XCTAssertEqual(outs[1]["streamSettings"]?["finalmask"]?["tcp"]?.arrayValue?.first?["type"]?.stringValue, "fragment")
     }
 
     func testChainedConfigKeepsFinalmaskOnlyOnTheVisibleHop() throws {

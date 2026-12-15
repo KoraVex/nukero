@@ -235,22 +235,27 @@ public enum XrayConfigBuilder {
 
     /// Extracts normalized proxy outbound(s) for ephemeral `XrayURLProber` URL-testing:
     /// returns `[singleOutbound]` for direct Xray profiles or `[exitOutbound, relayEntryOutbound]`
-    /// for 2-hop `relayServerId` chains. Returns empty if `xrayConfig` is missing/invalid.
+    /// for 2-hop `relayServerId` chains. Returns empty if `xrayConfig` is missing/invalid or the
+    /// chain cannot run. A chain is taken from `buildChainedConfig`, the exact config the daemon
+    /// runs, so the probe sees the same anti-DPI placement (exit mask dropped, TLS Fragment moved
+    /// to `relay-entry`) instead of the raw profiles.
     public static func extractProbeOutbounds(
         server: [String: JSONValue],
         egressServer: [String: JSONValue]
     ) -> [[String: JSONValue]] {
         guard var exitCfg = server["xrayConfig"]?.objectValue else { return [] }
+        if egressServer["id"]?.stringValue != server["id"]?.stringValue,
+           let relayCfg = egressServer["xrayConfig"]?.objectValue {
+            guard let chained = try? buildChainedConfig(exitConfig: exitCfg, relayConfig: relayCfg),
+                  let outs = chained["outbounds"]?.arrayValue?.compactMap({ $0.objectValue }),
+                  let exitOut = outs.first(where: { $0["tag"]?.stringValue != relayEntryTag }),
+                  let relayOut = outs.first(where: { $0["tag"]?.stringValue == relayEntryTag }) else {
+                return []
+            }
+            return [exitOut, relayOut]
+        }
         normalizeXhttpXmux(&exitCfg)
         guard let exitOut = try? extractPrimaryProxyOutbound(exitCfg) else { return [] }
-
-        if egressServer["id"]?.stringValue != server["id"]?.stringValue,
-           var relayCfg = egressServer["xrayConfig"]?.objectValue {
-            normalizeXhttpXmux(&relayCfg)
-            if let relayOut = try? extractPrimaryProxyOutbound(relayCfg) {
-                return [exitOut, relayOut]
-            }
-        }
         return [exitOut]
     }
 

@@ -679,7 +679,8 @@ public final class VPNGuardService {
     public func setServerAntiDPI(
         id: String,
         tlsFragment: AntiDPIChange<TLSFragmentSettings>,
-        udpNoise: AntiDPIChange<UDPNoiseSettings>
+        udpNoise: AntiDPIChange<UDPNoiseSettings>,
+        skipConnectivityCheck: Bool = false
     ) async throws -> SetAntiDPIResponse {
         let trimmedId = id.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedId.isEmpty else {
@@ -699,7 +700,9 @@ public final class VPNGuardService {
         guard !override.isEmpty else {
             throw VPNGuardError.invalidConfig(L("Нет изменений"))
         }
-        let payload = try JSONSerialization.data(withJSONObject: ["id": trimmedId, "antiDpi": override])
+        var request: [String: Any] = ["id": trimmedId, "antiDpi": override]
+        if skipConnectivityCheck { request["force"] = true }
+        let payload = try JSONSerialization.data(withJSONObject: request)
         let result = await executor.execute(arguments: ["server", "update", "--stdin"], stdinData: payload, timeout: 60.0)
         guard result.isSuccess else {
             let errorDetails = result.stderr.isEmpty ? result.stdout : result.stderr
@@ -710,7 +713,8 @@ public final class VPNGuardService {
         }
         guard let outData = result.stdout.data(using: .utf8),
               let response = try? jsonDecoder.decode(SetAntiDPIResponse.self, from: outData),
-              response.serverId != nil else {
+              response.serverId != nil,
+              response.status == "ok" || response.isUnverified else {
             throw VPNGuardError.backendOutdated
         }
         return response

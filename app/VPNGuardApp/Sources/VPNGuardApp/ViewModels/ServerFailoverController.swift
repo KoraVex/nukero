@@ -395,16 +395,25 @@ public final class ServerFailoverController {
     public func setServerAntiDPI(
         id: String,
         tlsFragment: AntiDPIChange<TLSFragmentSettings>,
-        udpNoise: AntiDPIChange<UDPNoiseSettings>
-    ) async -> Bool {
-        guard !isUpdatingServer else { return false }
+        udpNoise: AntiDPIChange<UDPNoiseSettings>,
+        skipConnectivityCheck: Bool = false
+    ) async -> AntiDPIApplyOutcome {
+        guard !isUpdatingServer else { return .failed }
         isUpdatingServer = true
         defer { isUpdatingServer = false }
 
         let opEpoch = onAdvanceEpoch()
         do {
-            let response = try await service.setServerAntiDPI(id: id, tlsFragment: tlsFragment, udpNoise: udpNoise)
-            guard opEpoch == onCurrentEpoch() else { return false }
+            let response = try await service.setServerAntiDPI(
+                id: id,
+                tlsFragment: tlsFragment,
+                udpNoise: udpNoise,
+                skipConnectivityCheck: skipConnectivityCheck
+            )
+            guard opEpoch == onCurrentEpoch() else { return .failed }
+            if response.isUnverified {
+                return .unverified(reason: response.reason ?? "")
+            }
             onToast(
                 response.activated == true
                     ? L("Защита от DPI изменена и применена")
@@ -415,12 +424,12 @@ public final class ServerFailoverController {
             if response.activated == true {
                 await onRefreshStatus(false, opEpoch)
             }
-            return true
+            return .applied
         } catch {
-            guard opEpoch == onCurrentEpoch() else { return false }
+            guard opEpoch == onCurrentEpoch() else { return .failed }
             onToast(L("Ошибка настройки защиты от DPI: %@", "\(error.localizedDescription)"), true)
             await loadServers()
-            return false
+            return .failed
         }
     }
 

@@ -221,9 +221,15 @@ extension VPNGuardViewModel {
     public func setServerAntiDPI(
         id: String,
         tlsFragment: AntiDPIChange<TLSFragmentSettings>,
-        udpNoise: AntiDPIChange<UDPNoiseSettings>
-    ) async -> Bool {
-        await serverFailoverController.setServerAntiDPI(id: id, tlsFragment: tlsFragment, udpNoise: udpNoise)
+        udpNoise: AntiDPIChange<UDPNoiseSettings>,
+        skipConnectivityCheck: Bool = false
+    ) async -> AntiDPIApplyOutcome {
+        await serverFailoverController.setServerAntiDPI(
+            id: id,
+            tlsFragment: tlsFragment,
+            udpNoise: udpNoise,
+            skipConnectivityCheck: skipConnectivityCheck
+        )
     }
 
     public func activateServer(id: String) async -> Bool {

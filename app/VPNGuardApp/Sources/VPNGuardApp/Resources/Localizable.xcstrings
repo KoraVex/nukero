@@ -13280,6 +13280,54 @@
           }
         }
       }
+    },
+    "Применить без проверки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply without check"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不检查直接应用"
+          }
+        }
+      }
+    },
+    "Перед сохранением VPNGuard проверяет связь с сервером с новыми настройками. Если сервер отвечает без них, но не отвечает с ними, настройки не сохраняются. Отключение защиты применяется без проверки.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before saving, VPNGuard tests the connection to the server with the new settings. If the server answers without them but not with them, the settings are not saved. Turning protection off is applied without a check."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存前，VPNGuard 会使用新设置测试与服务器的连接。如果服务器在不使用这些设置时有响应、使用时却无响应，则不会保存设置。关闭防护无需检查即可应用。"
+          }
+        }
+      }
+    },
+    "Связь не проверена: сервер недоступен и без этих настроек (%@). Ничего не сохранено. Можно повторить позже или применить без проверки — если сервер отбросит такие пакеты, соединение пропадёт, и защиту нужно будет отключить здесь же.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection not verified: the server is unreachable even without these settings (%@). Nothing was saved. Try again later or apply without a check — if the server drops such packets, the connection will stop and you will need to turn protection off here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接未验证：即使不使用这些设置，服务器也无法访问（%@）。未保存任何内容。可以稍后重试，或不检查直接应用——如果服务器丢弃此类数据包，连接将中断，需要在此处关闭防护。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
