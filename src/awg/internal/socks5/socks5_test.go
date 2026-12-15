@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"vpnguard.local/awg/internal/testnet"
-	"vpnguard.local/awg/internal/upstream"
+	"nukero.local/awg/internal/testnet"
+	"nukero.local/awg/internal/upstream"
 )
 
 func startServer(t *testing.T, hosts map[string][]string, idle time.Duration) (*Server, string) {

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.nukero.xray</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/local/libexec/nukero-xray</string>
+        <string>run</string>
+        <string>-c</string>
+        <string>/usr/local/etc/nukero/xray.json</string>
+    </array>
+
+    <key>UserName</key>
+    <string>_nukero_proxy</string>
+
+    <key>GroupName</key>
+    <string>nukero-proxy</string>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>ExitTimeOut</key>
+    <integer>5</integer>
+
+    <key>StandardOutPath</key>
+    <string>/var/log/nukero-xray.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>/var/log/nukero-xray.log</string>
+</dict>
+</plist>

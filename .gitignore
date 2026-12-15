@@ -1,4 +1,4 @@
-# VPNGuard gitignore
+# Nukero gitignore
 # Credentials and sensitive configuration
 src/xray/xray.json
 src/servers.json
@@ -16,8 +16,8 @@ api_secret
 *.log
 
 # Compiled artifacts and caches
-bin/vpnguard-xray
-bin/vpnguard-exec
+bin/nukero-xray
+bin/nukero-exec
 __pycache__/
 *.py[cod]
 *$py.class
@@ -32,7 +32,7 @@ DerivedData/
 xcuserdata/
 *.xcuserdata
 *.xcresult
-app/VPNGuardApp/VPNGuard.app/
+app/NukeroApp/Nukero.app/
 *.app/
 
 # IDEs & coverage
@@ -46,13 +46,13 @@ coverage/
 *.bak
 *.tmp
 AUDIT_REPORT.md
-VPNGuard-*.zip
-VPNGuard-*.zip.sha256
-VPNGuard-*.zip.sig
+Nukero-*.zip
+Nukero-*.zip.sha256
+Nukero-*.zip.sig
 
 # Pinned upstream binaries and Go build tools
 /third_party/
 /build-tools/
 
-# vpnguard-awg built in place by hand (release builds go to libexec/)
-/src/awg/vpnguard-awg
+# nukero-awg built in place by hand (release builds go to libexec/)
+/src/awg/nukero-awg

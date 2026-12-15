@@ -19,7 +19,7 @@ class TestFetchThirdParty(unittest.TestCase):
     def run_script(self, *args, archive_dir=None):
         env = dict(os.environ)
         if archive_dir:
-            env["VPNGUARD_THIRD_PARTY_ARCHIVE_DIR"] = archive_dir
+            env["NUKERO_THIRD_PARTY_ARCHIVE_DIR"] = archive_dir
         return subprocess.run(["/bin/bash", SCRIPT, *args], capture_output=True, text=True, env=env, timeout=60)
 
     def test_tampered_archive_is_rejected_and_nothing_is_written(self):
@@ -64,13 +64,13 @@ class TestFetchThirdParty(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(PROJECT_ROOT, "scripts", "fetch-rulesets.sh")))
 
     def test_custom_singbox_build_is_byte_reproducible(self):
-        explicit = os.environ.get("VPNGUARD_BUILD_TOOLS_DIR")
+        explicit = os.environ.get("NUKERO_BUILD_TOOLS_DIR")
         if explicit and os.access(os.path.join(explicit, "go", "bin", "go"), os.X_OK):
             tools = explicit
         else:
             with open(BUILD_TOOLS_SCRIPT, "rb") as f:
                 pin = hashlib.sha256(f.read()).hexdigest()[:16]
-            candidate = os.path.expanduser(f"~/Library/Caches/VPNGuard/build-tools/{platform.machine()}-{pin}")
+            candidate = os.path.expanduser(f"~/Library/Caches/Nukero/build-tools/{platform.machine()}-{pin}")
             tools = candidate if os.access(os.path.join(candidate, "go", "bin", "go"), os.X_OK) else None
         if not tools:
             self.skipTest("pinned Go toolchain not cached")
@@ -90,10 +90,10 @@ class TestFetchThirdParty(unittest.TestCase):
             notic = os.path.join(tmp, "sing-box.THIRD_PARTY.txt")
             cmd = (
                 'set -e; source "$1"; '
-                'vpnguard_build_singbox "$2" "$3" "$4" "$5" "$6" "$8" "$9"; '
-                'vpnguard_build_singbox "$2" "$3" "$4" "$5" "$7"'
+                'nukero_build_singbox "$2" "$3" "$4" "$5" "$6" "$8" "$9"; '
+                'nukero_build_singbox "$2" "$3" "$4" "$5" "$7"'
             )
-            env = dict(os.environ, VPNGUARD_BUILD_TOOLS_DIR=tools, VPNGUARD_ARCH="arm64")
+            env = dict(os.environ, NUKERO_BUILD_TOOLS_DIR=tools, NUKERO_ARCH="arm64")
             res = subprocess.run(
                 ["/bin/bash", "-c", cmd, "sb", BACKEND_COMMON, PROJECT_ROOT, ver, mod_sum, tags, b1, b2, lic, notic],
                 capture_output=True, text=True, env=env, timeout=300
@@ -111,7 +111,7 @@ class TestThirdPartyPinsReachUsers(unittest.TestCase):
     """Bumping only a sing-box/Xray pin must change backend.sha256, or installed users are never offered it."""
 
     def backend_hash(self, root):
-        cmd = 'source "$1/scripts/backend-common.sh" && vpnguard_compute_backend_hash "$2"'
+        cmd = 'source "$1/scripts/backend-common.sh" && nukero_compute_backend_hash "$2"'
         res = subprocess.run(["/bin/bash", "-c", cmd, "_", PROJECT_ROOT, root],
                              capture_output=True, text=True, timeout=60)
         self.assertEqual(res.returncode, 0, res.stderr)
@@ -124,11 +124,11 @@ class TestThirdPartyPinsReachUsers(unittest.TestCase):
                 shutil.copytree(os.path.join(PROJECT_ROOT, name), os.path.join(tmp, name),
                                 ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
             shutil.copy2(os.path.join(PROJECT_ROOT, "install.sh"), tmp)
-            swift_dst = os.path.join(tmp, "app", "VPNGuardApp")
+            swift_dst = os.path.join(tmp, "app", "NukeroApp")
             os.makedirs(swift_dst, exist_ok=True)
-            shutil.copy2(os.path.join(PROJECT_ROOT, "app", "VPNGuardApp", "Package.swift"), swift_dst)
+            shutil.copy2(os.path.join(PROJECT_ROOT, "app", "NukeroApp", "Package.swift"), swift_dst)
             shutil.copytree(
-                os.path.join(PROJECT_ROOT, "app", "VPNGuardApp", "Sources"),
+                os.path.join(PROJECT_ROOT, "app", "NukeroApp", "Sources"),
                 os.path.join(swift_dst, "Sources"),
             )
             before = self.backend_hash(tmp)
@@ -144,9 +144,9 @@ class TestThirdPartyPinsReachUsers(unittest.TestCase):
 
     def test_ensure_third_party_rejects_stale_env_dir_and_update_sh_strips_it(self):
         with tempfile.TemporaryDirectory() as empty_dir:
-            env = dict(os.environ, VPNGUARD_THIRD_PARTY_DIR=empty_dir)
+            env = dict(os.environ, NUKERO_THIRD_PARTY_DIR=empty_dir)
             res = subprocess.run(
-                ["/bin/bash", "-c", 'source "$1" && vpnguard_ensure_third_party_dir "$2"', "_", BACKEND_COMMON, PROJECT_ROOT],
+                ["/bin/bash", "-c", 'source "$1" && nukero_ensure_third_party_dir "$2"', "_", BACKEND_COMMON, PROJECT_ROOT],
                 capture_output=True, text=True, env=env, timeout=15
             )
             self.assertNotEqual(res.returncode, 0)
@@ -154,8 +154,8 @@ class TestThirdPartyPinsReachUsers(unittest.TestCase):
 
         with open(os.path.join(PROJECT_ROOT, "update.sh")) as f:
             update_body = f.read()
-        self.assertIn("unset VPNGUARD_BUILD_TOOLS_DIR VPNGUARD_THIRD_PARTY_DIR", update_body)
-        self.assertIn("env -u VPNGUARD_THIRD_PARTY_DIR -u VPNGUARD_BUILD_TOOLS_DIR open -a", update_body)
+        self.assertIn("unset NUKERO_BUILD_TOOLS_DIR NUKERO_THIRD_PARTY_DIR", update_body)
+        self.assertIn("env -u NUKERO_THIRD_PARTY_DIR -u NUKERO_BUILD_TOOLS_DIR open -a", update_body)
 
 
 if __name__ == "__main__":

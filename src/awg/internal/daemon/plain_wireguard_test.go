@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"vpnguard.local/awg/internal/config"
-	"vpnguard.local/awg/internal/testnet"
+	"nukero.local/awg/internal/config"
+	"nukero.local/awg/internal/testnet"
 )
 
 // A plain WireGuard profile (every obfuscation field empty) must carry traffic

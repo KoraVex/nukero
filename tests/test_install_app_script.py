@@ -12,9 +12,9 @@ SCRIPT = os.path.join(PROJECT_ROOT, "scripts", "install-app.sh")
 UPDATER_SWIFT = os.path.join(
     PROJECT_ROOT,
     "app",
-    "VPNGuardApp",
+    "NukeroApp",
     "Sources",
-    "VPNGuardApp",
+    "NukeroApp",
     "Services",
     "GitHubReleaseUpdater.swift",
 )
@@ -48,7 +48,7 @@ class TestInstallAppScript(unittest.TestCase):
         expected_keys = [primary.group(1)] + re.findall(r'"([A-Za-z0-9+/=]{40,})"', backup_block.group(1))
 
         script_src = read(SCRIPT)
-        script_block = re.search(r'VPNGUARD_TRUSTED_PUBKEYS=\((.*?)\)', script_src, re.DOTALL)
+        script_block = re.search(r'NUKERO_TRUSTED_PUBKEYS=\((.*?)\)', script_src, re.DOTALL)
         self.assertIsNotNone(script_block)
         actual_keys = re.findall(r'"([A-Za-z0-9+/=]{40,})"', script_block.group(1))
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/fetch-build-tools.sh pins the Go toolchain that builds vpnguard-awg; it is a build tool only."""
+"""scripts/fetch-build-tools.sh pins the Go toolchain that builds nukero-awg; it is a build tool only."""
 import os
 import re
 import shutil
@@ -22,7 +22,7 @@ class TestFetchBuildTools(unittest.TestCase):
     def run_script(self, *args, archive_dir=None):
         env = dict(os.environ)
         if archive_dir:
-            env["VPNGUARD_BUILD_TOOLS_ARCHIVE_DIR"] = archive_dir
+            env["NUKERO_BUILD_TOOLS_ARCHIVE_DIR"] = archive_dir
         return subprocess.run(["/bin/bash", SCRIPT, *args], capture_output=True, text=True, env=env, timeout=60)
 
     def pinned_version(self):
@@ -43,7 +43,7 @@ class TestFetchBuildTools(unittest.TestCase):
     def test_go_mod_toolchain_matches_the_pin(self):
         mod = read(GO_MOD)
         self.assertIn(f"toolchain go{self.pinned_version()}", mod)
-        self.assertRegex(mod, r"(?m)^module vpnguard\.local/awg$")
+        self.assertRegex(mod, r"(?m)^module nukero\.local/awg$")
         # Only the official upstream (plus golang.org/x modules it already pulls in, used by tests) as
         # direct dependencies: no own third-party libraries.
         self.assertRegex(mod, r"github\.com/amnezia-vpn/amneziawg-go/v3 v3\.1\.20261116\b")
@@ -73,10 +73,10 @@ class TestFetchBuildTools(unittest.TestCase):
 class TestToolchainStaysOutOfTheBundle(unittest.TestCase):
     def test_cache_is_separate_from_third_party(self):
         body = read(BACKEND_COMMON)
-        self.assertIn("Library/Caches/VPNGuard/build-tools/", body)
+        self.assertIn("Library/Caches/Nukero/build-tools/", body)
         # third_party/ is rsynced into the bundle wholesale: the toolchain must never land there.
         self.assertNotIn("third_party/go", body)
-        self.assertIn("VPNGUARD_BUILD_TOOLS_DIR", body)
+        self.assertIn("NUKERO_BUILD_TOOLS_DIR", body)
 
     def test_build_is_pinned_and_hermetic(self):
         body = read(BACKEND_COMMON)
@@ -93,13 +93,13 @@ class TestToolchainStaysOutOfTheBundle(unittest.TestCase):
             self.assertIn(needle, body)
         self.assertNotIn("GOSUMDB=off", body)
         self.assertNotIn("GONOSUMCHECK", body)
-        self.assertIn('vpnguard_build_awg "${repo_root}" "${dest_dir}/libexec/vpnguard-awg"', body)
+        self.assertIn('nukero_build_awg "${repo_root}" "${dest_dir}/libexec/nukero-awg"', body)
 
     def test_awg_binary_is_excluded_from_hash_and_copies(self):
         body = read(BACKEND_COMMON)
-        self.assertIn("! -name 'vpnguard-awg'", body)
-        self.assertIn("--exclude='/src/awg/vpnguard-awg'", body)
-        self.assertIn("--exclude='vpnguard-awg'", body)
+        self.assertIn("! -name 'nukero-awg'", body)
+        self.assertIn("--exclude='/src/awg/nukero-awg'", body)
+        self.assertIn("--exclude='nukero-awg'", body)
 
     def test_ci_and_release_use_the_same_script_not_setup_go(self):
         for wf in ("ci.yml", "release.yml"):
@@ -109,8 +109,8 @@ class TestToolchainStaysOutOfTheBundle(unittest.TestCase):
             self.assertIn("go test -race", text, wf)
             self.assertIn("go vet ./...", text, wf)
         release = read(os.path.join(PROJECT_ROOT, ".github", "workflows", "release.yml"))
-        self.assertIn("libexec/vpnguard-awg", release)
-        self.assertIn("VPNGUARD_BUILD_TOOLS_DIR", release)
+        self.assertIn("libexec/nukero-awg", release)
+        self.assertIn("NUKERO_BUILD_TOOLS_DIR", release)
 
     def test_dependabot_watches_the_go_module(self):
         text = read(os.path.join(PROJECT_ROOT, ".github", "dependabot.yml"))
@@ -121,7 +121,7 @@ class TestBuildToolsPinReachesUsers(unittest.TestCase):
     """Bumping only the Go pin (or the awg sources) must change backend.sha256 so users get the rebuilt engine."""
 
     def backend_hash(self, root):
-        cmd = 'source "$1/scripts/backend-common.sh" && vpnguard_compute_backend_hash "$2"'
+        cmd = 'source "$1/scripts/backend-common.sh" && nukero_compute_backend_hash "$2"'
         res = subprocess.run(["/bin/bash", "-c", cmd, "_", PROJECT_ROOT, root],
                              capture_output=True, text=True, timeout=60)
         self.assertEqual(res.returncode, 0, res.stderr)
@@ -133,17 +133,17 @@ class TestBuildToolsPinReachesUsers(unittest.TestCase):
                 shutil.copytree(os.path.join(PROJECT_ROOT, name), os.path.join(tmp, name),
                                 ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
             shutil.copy2(os.path.join(PROJECT_ROOT, "install.sh"), tmp)
-            swift_dst = os.path.join(tmp, "app", "VPNGuardApp")
+            swift_dst = os.path.join(tmp, "app", "NukeroApp")
             os.makedirs(swift_dst, exist_ok=True)
-            shutil.copy2(os.path.join(PROJECT_ROOT, "app", "VPNGuardApp", "Package.swift"), swift_dst)
+            shutil.copy2(os.path.join(PROJECT_ROOT, "app", "NukeroApp", "Package.swift"), swift_dst)
             shutil.copytree(
-                os.path.join(PROJECT_ROOT, "app", "VPNGuardApp", "Sources"),
+                os.path.join(PROJECT_ROOT, "app", "NukeroApp", "Sources"),
                 os.path.join(swift_dst, "Sources"),
             )
             before = self.backend_hash(tmp)
             self.assertEqual(before, self.backend_hash(PROJECT_ROOT))
             # A built binary next to the sources is not part of the hash.
-            with open(os.path.join(tmp, "src", "awg", "vpnguard-awg"), "wb") as f:
+            with open(os.path.join(tmp, "src", "awg", "nukero-awg"), "wb") as f:
                 f.write(b"\xcf\xfa\xed\xfe binary")
             self.assertEqual(before, self.backend_hash(tmp))
             # Editing Go unit tests must NOT change backend.sha256.
@@ -151,7 +151,7 @@ class TestBuildToolsPinReachesUsers(unittest.TestCase):
                 f.write("\n// go test comment\n")
             self.assertEqual(before, self.backend_hash(tmp))
             # Editing GUI-only Swift sources must NOT change backend.sha256.
-            with open(os.path.join(swift_dst, "Sources", "VPNGuardApp", "App", "VPNGuardApp.swift"), "a") as f:
+            with open(os.path.join(swift_dst, "Sources", "NukeroApp", "App", "NukeroApp.swift"), "a") as f:
                 f.write("\n// ui comment\n")
             self.assertEqual(before, self.backend_hash(tmp))
             # Editing a Swift backend target MUST change backend.sha256.
@@ -175,7 +175,7 @@ class TestBuildToolsPinReachesUsers(unittest.TestCase):
 
 
 class TestAwgLicenseNotices(unittest.TestCase):
-    """The shipped vpnguard-awg links MIT/Apache/BSD code: its notices travel in the bundle."""
+    """The shipped nukero-awg links MIT/Apache/BSD code: its notices travel in the bundle."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="vg-awg-notices-")
@@ -205,10 +205,10 @@ class TestAwgLicenseNotices(unittest.TestCase):
     def write_notices(self, lines):
         with open(self.module_list, "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
-        out = os.path.join(self.tmp, "out", "LICENSES", "vpnguard-awg.THIRD_PARTY.txt")
+        out = os.path.join(self.tmp, "out", "LICENSES", "nukero-awg.THIRD_PARTY.txt")
         cmd = (
             f'source "{BACKEND_COMMON}" && '
-            f'vpnguard_write_awg_notices "{PROJECT_ROOT}" "{self.tools}" arm64 "{out}"'
+            f'nukero_write_awg_notices "{PROJECT_ROOT}" "{self.tools}" arm64 "{out}"'
         )
         res = subprocess.run(["/bin/bash", "-c", cmd], capture_output=True, text=True, timeout=60)
         return res, out
@@ -244,27 +244,27 @@ class TestAwgLicenseNotices(unittest.TestCase):
 
     def test_staging_ships_the_notices_in_third_party_licenses(self):
         body = read(BACKEND_COMMON)
-        self.assertIn('"${dest_dir}/third_party/LICENSES/vpnguard-awg.THIRD_PARTY.txt"', body)
+        self.assertIn('"${dest_dir}/third_party/LICENSES/nukero-awg.THIRD_PARTY.txt"', body)
         release = read(os.path.join(PROJECT_ROOT, ".github", "workflows", "release.yml"))
-        self.assertIn("third_party/LICENSES/vpnguard-awg.THIRD_PARTY.txt", release)
+        self.assertIn("third_party/LICENSES/nukero-awg.THIRD_PARTY.txt", release)
 
 
 def _cached_build_tools():
-    """The pinned Go toolchain if it is already on disk (CI sets VPNGUARD_BUILD_TOOLS_DIR); never downloads."""
-    explicit = os.environ.get("VPNGUARD_BUILD_TOOLS_DIR")
+    """The pinned Go toolchain if it is already on disk (CI sets NUKERO_BUILD_TOOLS_DIR); never downloads."""
+    explicit = os.environ.get("NUKERO_BUILD_TOOLS_DIR")
     if explicit:
         return explicit if os.access(os.path.join(explicit, "go", "bin", "go"), os.X_OK) else None
     import hashlib
     import platform
     with open(SCRIPT, "rb") as f:
         pin = hashlib.sha256(f.read()).hexdigest()[:16]
-    cache = os.path.expanduser(f"~/Library/Caches/VPNGuard/build-tools/{platform.machine()}-{pin}")
+    cache = os.path.expanduser(f"~/Library/Caches/Nukero/build-tools/{platform.machine()}-{pin}")
     return cache if os.access(os.path.join(cache, "go", "bin", "go"), os.X_OK) else None
 
 
 class TestBuildAwgPaths(unittest.TestCase):
-    """The release assembles the bundle with relative paths (dist/VPNGuard.app/...): 3.3.0's first
-    build put vpnguard-awg under src/awg/dist instead, and the bundle check failed."""
+    """The release assembles the bundle with relative paths (dist/Nukero.app/...): 3.3.0's first
+    build put nukero-awg under src/awg/dist instead, and the bundle check failed."""
 
     def test_relative_output_lands_in_the_callers_directory(self):
         tools = _cached_build_tools()
@@ -275,14 +275,14 @@ class TestBuildAwgPaths(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             script = (
                 'set -e; source "$1"; cd "$3"; '
-                'vpnguard_build_awg "$2" rel/libexec/vpnguard-awg rel/LICENSES/notices.txt'
+                'nukero_build_awg "$2" rel/libexec/nukero-awg rel/LICENSES/notices.txt'
             )
-            env = dict(os.environ, VPNGUARD_BUILD_TOOLS_DIR=tools, VPNGUARD_ARCH="arm64")
+            env = dict(os.environ, NUKERO_BUILD_TOOLS_DIR=tools, NUKERO_ARCH="arm64")
             result = subprocess.run(["/bin/bash", "-c", script, "build", BACKEND_COMMON, PROJECT_ROOT, tmp],
                                     capture_output=True, text=True, env=env, timeout=600)
             try:
                 self.assertEqual(result.returncode, 0, result.stderr[-2000:])
-                self.assertTrue(os.access(os.path.join(tmp, "rel", "libexec", "vpnguard-awg"), os.X_OK))
+                self.assertTrue(os.access(os.path.join(tmp, "rel", "libexec", "nukero-awg"), os.X_OK))
                 self.assertGreater(os.path.getsize(os.path.join(tmp, "rel", "LICENSES", "notices.txt")), 0)
                 self.assertFalse(os.path.exists(stray), "binary built under src/awg instead of the caller's dir")
             finally:

@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==============================================================================
-# claude wrapper - Runs Claude Code inside VPNGuard fail-closed sandbox
+# claude wrapper - Runs Claude Code inside Nukero fail-closed sandbox
 # ==============================================================================
 set -euo pipefail
 
@@ -35,12 +35,12 @@ if [[ -z "${REAL_CLAUDE}" ]]; then
     exit 1
 fi
 
-# If vpnguard CLI is installed
-if command -v vpnguard &>/dev/null; then
-    exec vpnguard run "${REAL_CLAUDE}" "$@"
-elif [[ -x /usr/local/bin/vpnguard ]]; then
-    exec /usr/local/bin/vpnguard run "${REAL_CLAUDE}" "$@"
+# If nukero CLI is installed
+if command -v nukero &>/dev/null; then
+    exec nukero run "${REAL_CLAUDE}" "$@"
+elif [[ -x /usr/local/bin/nukero ]]; then
+    exec /usr/local/bin/nukero run "${REAL_CLAUDE}" "$@"
 else
-    echo "[!] Error: vpnguard CLI is not installed (/usr/local/bin/vpnguard)" >&2
+    echo "[!] Error: nukero CLI is not installed (/usr/local/bin/nukero)" >&2
     exit 1
 fi

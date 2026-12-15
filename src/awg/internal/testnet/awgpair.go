@@ -21,7 +21,7 @@ import (
 	"github.com/amnezia-vpn/amneziawg-go/v3/tun/netstack"
 	"golang.org/x/net/dns/dnsmessage"
 
-	"vpnguard.local/awg/internal/config"
+	"nukero.local/awg/internal/config"
 )
 
 // Addresses and sizes of the synthetic AmneziaWG server.
@@ -165,7 +165,7 @@ func startServices(t testing.TB, snet *netstack.Net) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	chunk := bytes.Repeat([]byte("vpnguard"), 8192)
+	chunk := bytes.Repeat([]byte("nukero"), 8192)
 	go http.Serve(hl, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/bulk" {
 			w.Header().Set("Content-Length", strconv.Itoa(BulkBytes))

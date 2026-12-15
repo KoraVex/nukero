@@ -13,7 +13,7 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 
 class TestPFSyntax(unittest.TestCase):
     def test_pf_conf_syntax(self):
-        pf_conf_path = os.path.join(PROJECT_ROOT, "src", "pf", "vpnguard.pf.conf")
+        pf_conf_path = os.path.join(PROJECT_ROOT, "src", "pf", "nukero.pf.conf")
         self.assertTrue(os.path.exists(pf_conf_path), f"File not found: {pf_conf_path}")
 
         res = subprocess.run(
@@ -43,7 +43,7 @@ class TestPFSyntax(unittest.TestCase):
         """Xcode <-> iPhone (CoreDevice/remotepairingd) talks over utunN tunnels addressed from
         fd00::/8 (ULA). The pass must stay ULA-to-ULA, off utun99, after sandbox rejects and
         ULA DNS rejects, before the kill-switch; public IPv6 stays blocked."""
-        pf_conf_path = os.path.join(PROJECT_ROOT, "src", "pf", "vpnguard.pf.conf")
+        pf_conf_path = os.path.join(PROJECT_ROOT, "src", "pf", "nukero.pf.conf")
         res = subprocess.run(["pfctl", "-n", "-v", "-f", pf_conf_path], capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
         lines = [l.strip() for l in res.stdout.splitlines() if l.strip().startswith(("pass", "block", "anchor"))]
@@ -75,7 +75,7 @@ class TestPFSyntax(unittest.TestCase):
     def test_apple_continuity_link_local_ipv6_is_scoped(self):
         """AirDrop/Continuity link-local IPv6 pass must stay link-scoped, after sandbox
         rejects, after link-local DNS rejects, and before the global IPv6 kill-switch."""
-        pf_conf_path = os.path.join(PROJECT_ROOT, "src", "pf", "vpnguard.pf.conf")
+        pf_conf_path = os.path.join(PROJECT_ROOT, "src", "pf", "nukero.pf.conf")
         res = subprocess.run(["pfctl", "-n", "-v", "-f", pf_conf_path], capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
         lines = [l.strip() for l in res.stdout.splitlines() if l.strip().startswith(("pass", "block", "anchor"))]
@@ -124,7 +124,7 @@ class TestPFSyntax(unittest.TestCase):
                 )
 
     def test_captive_pf_conf_syntax(self):
-        captive_path = os.path.join(PROJECT_ROOT, "src", "pf", "vpnguard-captive.pf.conf")
+        captive_path = os.path.join(PROJECT_ROOT, "src", "pf", "nukero-captive.pf.conf")
         self.assertTrue(os.path.exists(captive_path), f"File not found: {captive_path}")
 
         res = subprocess.run(
@@ -143,13 +143,13 @@ class TestPFSyntax(unittest.TestCase):
         self.assertIn("pass out quick all", res.stdout)
 
     def test_hysteria2_port_range_egress_rule_parses(self):
-        """ADR 0008: the `vpnguard/egress` rule for Hysteria 2 port hopping (UDP range + dial port
+        """ADR 0008: the `nukero/egress` rule for Hysteria 2 port hopping (UDP range + dial port
         outside it) must be valid PF syntax, exactly as `PFEgress.rule` emits it."""
         rule = (
             "pass out quick proto udp from any to { 203.0.113.77 } port 20000:20500 group 889 keep state (if-bound)\n"
             "pass out quick proto udp from any to { 203.0.113.77 } port 443 group 889 keep state (if-bound)\n"
         )
-        swift_src = os.path.join(PROJECT_ROOT, "app", "VPNGuardApp", "Sources", "SysNetCore", "PFEgress.swift")
+        swift_src = os.path.join(PROJECT_ROOT, "app", "NukeroApp", "Sources", "SysNetCore", "PFEgress.swift")
         with open(swift_src, encoding="utf-8") as f:
             text = f.read()
         self.assertIn("port \\(validated.start):\\(validated.end) group 889 keep state (if-bound)", text,

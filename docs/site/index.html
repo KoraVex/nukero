@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VPNGuard — Fail-Closed VPN Kill-Switch for macOS</title>
+  <title>Nukero — Fail-Closed VPN Kill-Switch for macOS</title>
   <meta name="description" content="Fail-Closed PF Kill-Switch, sing-box TUN, Xray-core &amp; AmneziaWG 3.1 for macOS Apple Silicon.">
   <style>
     :root {
@@ -255,11 +255,11 @@
   <div class="wrap">
     <header>
       <div class="brand">
-        <span>VPNGuard</span>
+        <span>Nukero</span>
         <span class="badge" id="version-badge">macOS 14+ · Apple Silicon</span>
       </div>
       <div class="nav-actions">
-        <a class="ghost-link" href="https://github.com/KoraVex/vpnguard">GitHub</a>
+        <a class="ghost-link" href="https://github.com/KoraVex/nukero">GitHub</a>
         <button class="lang-btn" id="lang-toggle" type="button">EN</button>
       </div>
     </header>
@@ -277,10 +277,10 @@
 
       <div class="cta-row">
         <a class="btn-primary" id="download-btn"
-           href="https://github.com/KoraVex/vpnguard/releases/latest/download/VPNGuard-macos-arm64.zip"
-           data-ru="Скачать VPNGuard для Mac (Apple Silicon)"
-           data-en="Download VPNGuard for Mac (Apple Silicon)">
-          Скачать VPNGuard для Mac (Apple Silicon)
+           href="https://github.com/KoraVex/nukero/releases/latest/download/Nukero-macos-arm64.zip"
+           data-ru="Скачать Nukero для Mac (Apple Silicon)"
+           data-en="Download Nukero for Mac (Apple Silicon)">
+          Скачать Nukero для Mac (Apple Silicon)
         </a>
         <span class="meta-note"
               data-ru="Бесплатно · Открытый код (MIT) · macOS 14+ arm64"
@@ -295,14 +295,14 @@
                 data-en="One-command install (no sudo)">Установка в 1 команду (без sudo)</span>
         </div>
         <div class="cmd-row">
-          <pre id="install-cmd">curl -fsSL https://github.com/KoraVex/vpnguard/releases/latest/download/install-app.sh | bash</pre>
+          <pre id="install-cmd">curl -fsSL https://github.com/KoraVex/nukero/releases/latest/download/install-app.sh | bash</pre>
           <button class="copy-btn" id="copy-btn" type="button"
                   data-ru="Скопировать" data-en="Copy">Скопировать</button>
         </div>
         <p class="install-note"
-           data-ru="Скрипт скачивает последний релиз с GitHub, проверяет контрольную сумму SHA-256 и подпись Ed25519, переносит VPNGuard.app в «Программы» и снимает карантин Gatekeeper."
-           data-en="The script downloads the latest GitHub Release, verifies its SHA-256 checksum and Ed25519 signature, installs VPNGuard.app into /Applications, and clears Gatekeeper quarantine.">
-          Скрипт скачивает последний релиз с GitHub, проверяет контрольную сумму SHA-256 и подпись Ed25519, переносит VPNGuard.app в «Программы» и снимает карантин Gatekeeper.
+           data-ru="Скрипт скачивает последний релиз с GitHub, проверяет контрольную сумму SHA-256 и подпись Ed25519, переносит Nukero.app в «Программы» и снимает карантин Gatekeeper."
+           data-en="The script downloads the latest GitHub Release, verifies its SHA-256 checksum and Ed25519 signature, installs Nukero.app into /Applications, and clears Gatekeeper quarantine.">
+          Скрипт скачивает последний релиз с GitHub, проверяет контрольную сумму SHA-256 и подпись Ed25519, переносит Nukero.app в «Программы» и снимает карантин Gatekeeper.
         </p>
       </div>
     </section>
@@ -324,9 +324,9 @@
       </div>
       <div class="card">
         <h2 data-ru="Автопереключение в фоне" data-en="Headless Auto-Failover">Автопереключение в фоне</h2>
-        <p data-ru="Служба vpnguard-netwatch сама чинит туннель и переключается на запасной сервер при обрыве или пробуждении — даже когда окно закрыто."
-           data-en="The vpnguard-netwatch daemon repairs the tunnel and fails over to a healthy server on drops or wake — even when the GUI is closed.">
-          Служба vpnguard-netwatch сама чинит туннель и переключается на запасной сервер при обрыве или пробуждении — даже когда окно закрыто.
+        <p data-ru="Служба nukero-netwatch сама чинит туннель и переключается на запасной сервер при обрыве или пробуждении — даже когда окно закрыто."
+           data-en="The nukero-netwatch daemon repairs the tunnel and fails over to a healthy server on drops or wake — even when the GUI is closed.">
+          Служба nukero-netwatch сама чинит туннель и переключается на запасной сервер при обрыве или пробуждении — даже когда окно закрыто.
         </p>
       </div>
       <div class="card">
@@ -341,9 +341,9 @@
     <section class="manual-box">
       <h2 data-ru="Ручная установка из ZIP-архива" data-en="Manual installation from ZIP">Ручная установка из ZIP-архива</h2>
       <ol>
-        <li data-ru="Скачайте VPNGuard-macos-arm64.zip, распакуйте и перетащите VPNGuard.app в папку «Программы»."
-            data-en="Download VPNGuard-macos-arm64.zip, extract it, and drag VPNGuard.app into /Applications.">
-          Скачайте VPNGuard-macos-arm64.zip, распакуйте и перетащите VPNGuard.app в папку «Программы».
+        <li data-ru="Скачайте Nukero-macos-arm64.zip, распакуйте и перетащите Nukero.app в папку «Программы»."
+            data-en="Download Nukero-macos-arm64.zip, extract it, and drag Nukero.app into /Applications.">
+          Скачайте Nukero-macos-arm64.zip, распакуйте и перетащите Nukero.app в папку «Программы».
         </li>
         <li data-ru="Так как сборка подписана ad-hoc (без Apple Developer ID), при первом запуске откройте Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть»."
             data-en="Because the build is ad-hoc signed (no Apple Developer ID), on first launch open System Settings → Privacy &amp; Security → Open Anyway.">
@@ -357,11 +357,11 @@
     </section>
 
     <footer>
-      <span>VPNGuard · MIT License</span>
+      <span>Nukero · MIT License</span>
       <span>
-        <a href="https://github.com/KoraVex/vpnguard/releases">Releases</a> ·
-        <a href="https://github.com/KoraVex/vpnguard/blob/main/CHANGELOG.md">Changelog</a> ·
-        <a href="https://github.com/KoraVex/vpnguard/blob/main/ARCHITECTURE.md">Architecture</a>
+        <a href="https://github.com/KoraVex/nukero/releases">Releases</a> ·
+        <a href="https://github.com/KoraVex/nukero/blob/main/CHANGELOG.md">Changelog</a> ·
+        <a href="https://github.com/KoraVex/nukero/blob/main/ARCHITECTURE.md">Architecture</a>
       </span>
     </footer>
   </div>
@@ -404,7 +404,7 @@
 
       // Optional: fetch latest tag to display version and pin the installer URL; silent fallback on error/rate-limit.
       if (window.fetch) {
-        fetch("https://api.github.com/repos/KoraVex/vpnguard/releases/latest", {
+        fetch("https://api.github.com/repos/KoraVex/nukero/releases/latest", {
           headers: { Accept: "application/vnd.github+json" }
         })
           .then(function (r) { return r.ok ? r.json() : null; })
@@ -412,7 +412,7 @@
             if (!data || !data.tag_name || !/^v[0-9]+\.[0-9]+\.[0-9]+/.test(data.tag_name)) return;
             badge.textContent = data.tag_name + " · macOS 14+ arm64";
             cmdEl.textContent =
-              "curl -fsSL https://github.com/KoraVex/vpnguard/releases/download/" +
+              "curl -fsSL https://github.com/KoraVex/nukero/releases/download/" +
               data.tag_name + "/install-app.sh | bash";
           })
           .catch(function () {});

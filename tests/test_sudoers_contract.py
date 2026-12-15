@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Contract: every sudo'd vpnguard command issued by VPNGuardService.swift has an exact sudoers rule."""
+"""Contract: every sudo'd nukero command issued by NukeroService.swift has an exact sudoers rule."""
 import os
 import re
 import unittest
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-SERVICE = os.path.join(PROJECT_ROOT, "app", "VPNGuardApp", "Sources", "VPNGuardApp", "Services", "VPNGuardService.swift")
+SERVICE = os.path.join(PROJECT_ROOT, "app", "NukeroApp", "Sources", "NukeroApp", "Services", "NukeroService.swift")
 INSTALL = os.path.join(PROJECT_ROOT, "install.sh")
-CLI = "/usr/local/bin/vpnguard"
+CLI = "/usr/local/bin/nukero"
 
 
 def _sudoers_commands():
@@ -87,7 +87,7 @@ class TestSudoersContract(unittest.TestCase):
 
     def test_sudoers_has_zero_wildcards(self):
         _, block = _sudoers_commands()
-        self.assertNotIn("*", block.replace("# VPNGuard administrative maintenance rules (strict exact-match, zero wildcards)", ""))
+        self.assertNotIn("*", block.replace("# Nukero administrative maintenance rules (strict exact-match, zero wildcards)", ""))
 
     def test_internal_commands_never_in_sudoers(self):
         sudoers, _ = _sudoers_commands()
@@ -115,7 +115,7 @@ class TestSudoersContract(unittest.TestCase):
     def test_sudoers_written_atomically_via_mktemp_and_visudo(self):
         with open(INSTALL, encoding="utf-8") as f:
             text = f.read()
-        self.assertIn('SUDOERS_TMP="$(mktemp "/etc/sudoers.d/.vpnguard.tmp.XXXXXX")"', text)
+        self.assertIn('SUDOERS_TMP="$(mktemp "/etc/sudoers.d/.nukero.tmp.XXXXXX")"', text)
         self.assertIn('chmod 440 "${SUDOERS_TMP}"', text)
         self.assertIn('if visudo -cf "${SUDOERS_TMP}"', text)
         self.assertIn('mv -f "${SUDOERS_TMP}" "${SUDOERS_FILE}"', text)

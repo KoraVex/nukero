@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>ru</string>
+        <string>en</string>
+        <string>zh-Hans</string>
+    </array>
+    <key>CFBundleExecutable</key>
+    <string>NukeroApp</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.nukero.app</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>Nukero</string>
+    <key>CFBundleDisplayName</key>
+    <string>Nukero</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>3.0.1</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSSupportsAutomaticGraphicsSwitching</key>
+    <true/>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>Nukero использует доступ к папке рабочего стола для проверки и запуска локальных обновлений из репозитория разработки.</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>Nukero использует доступ к папке документов для проверки и запуска локальных обновлений из репозитория разработки.</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>Nukero использует доступ к папке загрузок для проверки и запуска локальных обновлений.</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>CFBundleURLName</key>
+            <string>com.nukero.url</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>nukero</string>
+            </array>
+        </dict>
+    </array>
+</dict>
+</plist>

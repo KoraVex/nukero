@@ -1,7 +1,7 @@
-"""Contract for the PF bootstrap lock in src/pf/vpnguard-pf-boot.sh.
+"""Contract for the PF bootstrap lock in src/pf/nukero-pf-boot.sh.
 
-launchd (RunAtLoad), install.sh, `vpnguard on/off` and the captive pause can start the script at the
-same moment; concurrent `pfctl -a vpnguard -f` loads fail (seen as a failed install) and concurrent
+launchd (RunAtLoad), install.sh, `nukero on/off` and the captive pause can start the script at the
+same moment; concurrent `pfctl -a nukero -f` loads fail (seen as a failed install) and concurrent
 `pfctl -E` leaks a PF reference token. The script re-executes itself under `lockf`; these tests pin
 the parts of that design a later edit could silently undo.
 """
@@ -11,9 +11,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SCRIPT = ROOT / "src" / "pf" / "vpnguard-pf-boot.sh"
+SCRIPT = ROOT / "src" / "pf" / "nukero-pf-boot.sh"
 SWIFT_CALLERS = [
-    ROOT / "app" / "VPNGuardApp" / "Sources" / "LifecycleCore" / "LifecycleController.swift",
+    ROOT / "app" / "NukeroApp" / "Sources" / "LifecycleCore" / "LifecycleController.swift",
 ]
 
 
@@ -60,12 +60,12 @@ class TestPfBootLock(unittest.TestCase):
                 self.assertGreater(no, end, f"pfctl at line {no} runs before the lock: {line}")
 
     def test_no_state_locked_cli_call_while_holding_the_pf_lock(self):
-        # `vpnguard on` holds the CLI state lock while it runs this script; the script must not take the
-        # state lock (any `vpnguard` subcommand) while holding the PF lock, or the lock order inverts.
+        # `nukero on` holds the CLI state lock while it runs this script; the script must not take the
+        # state lock (any `nukero` subcommand) while holding the PF lock, or the lock order inverts.
         _, end = self._dispatch_block()
         for no, line in self.lines:
             if no > end:
-                self.assertNotIn("/usr/local/bin/vpnguard", line, f"line {no} calls the CLI under the PF lock")
+                self.assertNotIn("/usr/local/bin/nukero", line, f"line {no} calls the CLI under the PF lock")
 
     def test_swift_lifecycle_pf_boot_calls_bound_timeout_and_avoid_reentrant_dns_sync(self):
         match = re.search(r"^PF_LOCK_WAIT_SEC=(\d+)$", self.text, re.M)
@@ -85,7 +85,7 @@ class TestPfBootLock(unittest.TestCase):
         self.assertGreaterEqual(len(swift_timeouts), 3, "expected Swift LifecycleCore on, off, and captive callers")
         self.assertTrue(saw_on_no_dns_sync, "expected Swift LifecycleCore on caller with --no-dns-sync")
         for timeout in swift_timeouts:
-            self.assertLess(wait, timeout, "a Swift caller would time out while vpnguard-pf-boot.sh waits for the lock")
+            self.assertLess(wait, timeout, "a Swift caller would time out while nukero-pf-boot.sh waits for the lock")
 
 
 if __name__ == "__main__":

@@ -6,11 +6,11 @@
 ## Контекст
 
 1. В Xray 26.11.9 устарел механизм `fragment`/`noises` внутри `freedom`-outbound (`This feature "fragment" in Freedom is deprecated... migrated to "streamSettings.finalmask.tcp"`). Ослаблять инвариант «в `xray.json` нет `freedom`/`direct`» не требуется.
-2. Xray 26.11.9 нативно поддерживает Hysteria 2 (`protocol: "hysteria"` + `streamSettings.network: "hysteria"`), обфускацию Salamander (`finalmask.udp[].type = "salamander"`) и port hopping (`finalmask.udp[].type = "udphop"`). Отдельный движок `vpnguard-hy2` и тег `with_quic` в `sing-box` не нужны.
+2. Xray 26.11.9 нативно поддерживает Hysteria 2 (`protocol: "hysteria"` + `streamSettings.network: "hysteria"`), обфускацию Salamander (`finalmask.udp[].type = "salamander"`) и port hopping (`finalmask.udp[].type = "udphop"`). Отдельный движок `nukero-hy2` и тег `with_quic` в `sing-box` не нужны.
 
 ## Подтверждённая схема Xray 26.11.9 (Шаг 0 — live spike)
 
-Проверено позитивными и негативными тестами против `/usr/local/libexec/vpnguard-xray run -test -c stdin:`:
+Проверено позитивными и негативными тестами против `/usr/local/libexec/nukero-xray run -test -c stdin:`:
 
 1. **TCP TLS Fragment (`streamSettings.finalmask.tcp`):**
    ```json
@@ -53,7 +53,7 @@
    - Port hopping (`mport=start-end`): `finalmask.udp` элемент `{"type": "udphop", "settings": {"mode": "intervalremote", "interval": "15-30", "remotePorts": "<start>-<end>"}}`.
    - Hysteria 2 как exit-узел в 2-hop за TCP-релеем не поддерживается в первой версии (явная ошибка в `buildChainedConfig`).
 
-4. **PF `vpnguard/egress` для Hysteria 2 с port hopping:**
+4. **PF `nukero/egress` для Hysteria 2 с port hopping:**
    - При наличии `portRange` у активного Hy2-сервера `PFEgress` генерирует UDP-правило диапазона:
      `pass out quick proto udp from any to { <relay IPs> } port <start>:<end> group 889 keep state (if-bound)`
    - Жёсткая валидация: `1 <= start < end <= 65535`, ширина диапазона `end - start <= 10000` портов, IP-адреса всегда запиннены.
@@ -71,4 +71,4 @@
 ## Последствия
 
 - Инвариант «ноль `freedom`/`direct` в `xray.json`» полностью сохранён.
-- Единый источник истины для PF `vpnguard/egress`, `active_server.json` и `server sync-pf` — `RelayEndpointResolver`.
+- Единый источник истины для PF `nukero/egress`, `active_server.json` и `server sync-pf` — `RelayEndpointResolver`.

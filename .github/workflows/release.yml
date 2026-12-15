@@ -1,4 +1,4 @@
-name: Release VPNGuard macOS
+name: Release Nukero macOS
 
 on:
   push:
@@ -31,14 +31,14 @@ jobs:
           persist-credentials: false
 
       - name: Run Swift unit tests
-        working-directory: app/VPNGuardApp
+        working-directory: app/NukeroApp
         run: swift test
 
-      - name: Fetch pinned Go toolchain (SHA-256 verified; builds vpnguard-awg and custom sing-box, never bundled)
+      - name: Fetch pinned Go toolchain (SHA-256 verified; builds nukero-awg and custom sing-box, never bundled)
         run: |
           scripts/fetch-build-tools.sh "${RUNNER_TEMP}/build-tools" arm64
           cat "${RUNNER_TEMP}/build-tools/VERSIONS"
-          echo "VPNGUARD_BUILD_TOOLS_DIR=${RUNNER_TEMP}/build-tools" >> "$GITHUB_ENV"
+          echo "NUKERO_BUILD_TOOLS_DIR=${RUNNER_TEMP}/build-tools" >> "$GITHUB_ENV"
 
       - name: Fetch pinned Xray and build custom minimal sing-box (SHA-256 + GOSUMDB verified)
         run: |
@@ -46,7 +46,7 @@ jobs:
           cat "${RUNNER_TEMP}/third_party/VERSIONS"
           echo "${RUNNER_TEMP}/third_party" >> "$GITHUB_PATH"
 
-      - name: Vet and test vpnguard-awg (race detector)
+      - name: Vet and test nukero-awg (race detector)
         working-directory: src/awg
         env:
           GOTOOLCHAIN: local
@@ -60,12 +60,12 @@ jobs:
 
       - name: Validate Bash, PF syntax, and C helper compilation
         run: |
-          bash -n install.sh uninstall.sh update.sh scripts/*.sh src/pf/vpnguard-pf-boot.sh src/browser/vpnguard-browser app/VPNGuardApp/build_app.sh
-          pfctl -n -v -f src/pf/vpnguard.pf.conf
-          pfctl -n -v -f src/pf/vpnguard-captive.pf.conf
-          clang -Wall -Wextra -Werror -O2 -arch arm64 -o /tmp/vpnguard-exec src/vpnguard_exec.c
-          clang -Wall -Wextra -Werror -O2 -arch arm64 -o /tmp/vpnguard-gid890-exec src/vpnguard_gid890_exec.c
-          rm -f /tmp/vpnguard-exec /tmp/vpnguard-gid890-exec
+          bash -n install.sh uninstall.sh update.sh scripts/*.sh src/pf/nukero-pf-boot.sh src/browser/nukero-browser app/NukeroApp/build_app.sh
+          pfctl -n -v -f src/pf/nukero.pf.conf
+          pfctl -n -v -f src/pf/nukero-captive.pf.conf
+          clang -Wall -Wextra -Werror -O2 -arch arm64 -o /tmp/nukero-exec src/nukero_exec.c
+          clang -Wall -Wextra -Werror -O2 -arch arm64 -o /tmp/nukero-gid890-exec src/nukero_gid890_exec.c
+          rm -f /tmp/nukero-exec /tmp/nukero-gid890-exec
 
       - name: Run shell and contract tests (live-daemon tests self-skip)
         run: python3 -m unittest discover -s tests -v
@@ -93,37 +93,37 @@ jobs:
           echo "version=${ACTUAL_VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
-      - name: Build VPNGuard.app (Release arm64) with bundled backend
+      - name: Build Nukero.app (Release arm64) with bundled backend
         env:
-          VPNGUARD_ARCH: arm64
-          VPNGUARD_THIRD_PARTY_DIR: ${{ runner.temp }}/third_party
-          VPNGUARD_BUILD_TOOLS_DIR: ${{ runner.temp }}/build-tools
-        working-directory: app/VPNGuardApp
+          NUKERO_ARCH: arm64
+          NUKERO_THIRD_PARTY_DIR: ${{ runner.temp }}/third_party
+          NUKERO_BUILD_TOOLS_DIR: ${{ runner.temp }}/build-tools
+        working-directory: app/NukeroApp
         run: |
           REPO_ROOT="$(cd ../.. && pwd)"
           source "${REPO_ROOT}/scripts/frontend-common.sh"
           swift build -c release --arch arm64
           mkdir -p dist
-          vpnguard_assemble_app_bundle "${REPO_ROOT}" ".build/release" "dist/VPNGuard.app" "${{ steps.ver.outputs.version }}"
+          nukero_assemble_app_bundle "${REPO_ROOT}" ".build/release" "dist/Nukero.app" "${{ steps.ver.outputs.version }}"
 
       - name: Verify assembled bundle
-        working-directory: app/VPNGuardApp/dist
+        working-directory: app/NukeroApp/dist
         run: |
-          APP=VPNGuard.app
+          APP=Nukero.app
           BACKEND="${APP}/Contents/Resources/backend"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "${APP}/Contents/Info.plist")" = "${{ steps.ver.outputs.version }}"
-          test "$(lipo -archs "${APP}/Contents/MacOS/VPNGuardApp")" = "arm64"
-          for f in install.sh backend.sha256 libexec/vpnguard-exec libexec/vpnguard-gid890-exec libexec/vpnguard-netwatch libexec/vpnguard-cli libexec/vpnguard-probe libexec/vpnguard-awg third_party/sing-box third_party/xray third_party/LICENSES/sing-box.LICENSE third_party/LICENSES/sing-box.THIRD_PARTY.txt third_party/LICENSES/Xray-core.LICENSE third_party/LICENSES/vpnguard-awg.THIRD_PARTY.txt third_party/LICENSES/rulesets.NOTICE.txt third_party/rulesets/geosite-ru.srs third_party/rulesets/geoip-ru.srs third_party/rulesets/geosite-category-ads-all.srs; do
+          test "$(lipo -archs "${APP}/Contents/MacOS/NukeroApp")" = "arm64"
+          for f in install.sh backend.sha256 libexec/nukero-exec libexec/nukero-gid890-exec libexec/nukero-netwatch libexec/nukero-cli libexec/nukero-probe libexec/nukero-awg third_party/sing-box third_party/xray third_party/LICENSES/sing-box.LICENSE third_party/LICENSES/sing-box.THIRD_PARTY.txt third_party/LICENSES/Xray-core.LICENSE third_party/LICENSES/nukero-awg.THIRD_PARTY.txt third_party/LICENSES/rulesets.NOTICE.txt third_party/rulesets/geosite-ru.srs third_party/rulesets/geoip-ru.srs third_party/rulesets/geosite-category-ads-all.srs; do
             test -e "${BACKEND}/${f}" || { echo "::error::missing ${BACKEND}/${f}"; exit 1; }
           done
           test ! -e "${BACKEND}/third_party/python" || { echo "::error::CPython leaked into the bundle"; exit 1; }
-          test ! -u "${BACKEND}/libexec/vpnguard-gid890-exec" || { echo "::error::vpnguard-gid890-exec must NOT have setuid bit"; exit 1; }
-          "${BACKEND}/libexec/vpnguard-cli" --version
-          printf '{"op":"probeServers","servers":[]}\n' | "${BACKEND}/libexec/vpnguard-probe" | grep -q '"ok":true'
+          test ! -u "${BACKEND}/libexec/nukero-gid890-exec" || { echo "::error::nukero-gid890-exec must NOT have setuid bit"; exit 1; }
+          "${BACKEND}/libexec/nukero-cli" --version
+          printf '{"op":"probeServers","servers":[]}\n' | "${BACKEND}/libexec/nukero-probe" | grep -q '"ok":true'
           "${BACKEND}/third_party/sing-box" version | head -n 1
           "${BACKEND}/third_party/xray" version | head -n 1
-          AWG="${BACKEND}/libexec/vpnguard-awg"
-          file -b "${AWG}" | grep -q 'Mach-O 64-bit executable arm64' || { echo "::error::vpnguard-awg is not an arm64 Mach-O"; exit 1; }
+          AWG="${BACKEND}/libexec/nukero-awg"
+          file -b "${AWG}" | grep -q 'Mach-O 64-bit executable arm64' || { echo "::error::nukero-awg is not an arm64 Mach-O"; exit 1; }
           test "$(lipo -archs "${AWG}")" = "arm64"
           "${AWG}" version | tee "${RUNNER_TEMP}/awg-version.txt"
           test ! -e "${BACKEND}/third_party/go" || { echo "::error::Go toolchain leaked into the bundle"; exit 1; }
@@ -131,15 +131,15 @@ jobs:
           codesign --verify --deep --strict "${APP}"
 
       - name: Package ZIP via ditto and compute SHA-256
-        working-directory: app/VPNGuardApp/dist
+        working-directory: app/NukeroApp/dist
         run: |
-          ditto -c -k --sequesterRsrc --keepParent VPNGuard.app VPNGuard-macos-arm64.zip
-          shasum -a 256 VPNGuard-macos-arm64.zip > VPNGuard-macos-arm64.zip.sha256
+          ditto -c -k --sequesterRsrc --keepParent Nukero.app Nukero-macos-arm64.zip
+          shasum -a 256 Nukero-macos-arm64.zip > Nukero-macos-arm64.zip.sha256
 
       - name: Sign ZIP with Ed25519
         env:
           RELEASE_SIGNING_PRIVATE_KEY: ${{ secrets.RELEASE_SIGNING_PRIVATE_KEY }}
-        working-directory: app/VPNGuardApp/dist
+        working-directory: app/NukeroApp/dist
         run: |
           if [[ -z "${RELEASE_SIGNING_PRIVATE_KEY:-}" ]]; then
             echo "::error::RELEASE_SIGNING_PRIVATE_KEY secret is not set; refusing to publish unsigned release." >&2
@@ -151,13 +151,13 @@ jobs:
           let keyB64 = ProcessInfo.processInfo.environment["RELEASE_SIGNING_PRIVATE_KEY"]!.trimmingCharacters(in: .whitespacesAndNewlines)
           guard let keyData = Data(base64Encoded: keyB64) else { fatalError("Invalid base64 key") }
           let privKey = try Curve25519.Signing.PrivateKey(rawRepresentation: keyData)
-          let zipData = try Data(contentsOf: URL(fileURLWithPath: "VPNGuard-macos-arm64.zip"))
+          let zipData = try Data(contentsOf: URL(fileURLWithPath: "Nukero-macos-arm64.zip"))
           let sig = try privKey.signature(for: zipData)
-          try sig.base64EncodedString().write(toFile: "VPNGuard-macos-arm64.zip.sig", atomically: true, encoding: .utf8)
+          try sig.base64EncodedString().write(toFile: "Nukero-macos-arm64.zip.sig", atomically: true, encoding: .utf8)
           '
-          test -s VPNGuard-macos-arm64.zip.sha256
-          test -s VPNGuard-macos-arm64.zip.sig
-          echo "Created Ed25519 signature VPNGuard-macos-arm64.zip.sig"
+          test -s Nukero-macos-arm64.zip.sha256
+          test -s Nukero-macos-arm64.zip.sig
+          echo "Created Ed25519 signature Nukero-macos-arm64.zip.sig"
 
       - name: Write release notes
         env:
@@ -178,12 +178,12 @@ jobs:
             cat "${RUNNER_TEMP}/changelog-section.md"
             echo
             echo "### Установка (macOS 14+, Apple Silicon)"
-            echo "**В 1 команду (рекомендуется):** проверяет SHA-256 и подпись Ed25519, ставит \`/Applications/VPNGuard.app\` без \`sudo\`:"
+            echo "**В 1 команду (рекомендуется):** проверяет SHA-256 и подпись Ed25519, ставит \`/Applications/Nukero.app\` без \`sudo\`:"
             echo '```bash'
-            echo "curl -fsSL https://github.com/KoraVex/vpnguard/releases/download/${TAG}/install-app.sh | bash"
+            echo "curl -fsSL https://github.com/KoraVex/nukero/releases/download/${TAG}/install-app.sh | bash"
             echo '```'
-            echo "**Вручную:** скачайте \`VPNGuard-macos-arm64.zip\`, распакуйте в «Программы». Так как сборка подписана ad-hoc (без Apple Developer ID), откройте **Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть»** (или выполните \`xattr -dr com.apple.quarantine /Applications/VPNGuard.app\`)."
-            echo "Затем откройте VPNGuard и нажмите «Установить (Touch ID)» — установятся Kill-Switch, туннель и нативная консольная утилита без внешних зависимостей."
+            echo "**Вручную:** скачайте \`Nukero-macos-arm64.zip\`, распакуйте в «Программы». Так как сборка подписана ad-hoc (без Apple Developer ID), откройте **Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть»** (или выполните \`xattr -dr com.apple.quarantine /Applications/Nukero.app\`)."
+            echo "Затем откройте Nukero и нажмите «Установить (Touch ID)» — установятся Kill-Switch, туннель и нативная консольная утилита без внешних зависимостей."
             echo
             echo "Дальнейшие обновления приходят внутри приложения: архив проверяется подписью Ed25519 и SHA-256. Пользователи 3.0.x обновятся кнопкой «Обновление…» в приложении."
             echo
@@ -207,15 +207,15 @@ jobs:
           fi
           PRERELEASE=()
           [[ "${TAG}" == *-* ]] && PRERELEASE=(--prerelease)
-          DIST=app/VPNGuardApp/dist
+          DIST=app/NukeroApp/dist
           gh release create "${TAG}" \
             --repo "${GITHUB_REPOSITORY}" \
             --target "${GITHUB_SHA}" \
-            --title "VPNGuard ${TAG}" \
+            --title "Nukero ${TAG}" \
             --notes-file "${RUNNER_TEMP}/release-notes.md" \
             --generate-notes \
             "${PRERELEASE[@]}" \
-            "${DIST}/VPNGuard-macos-arm64.zip" \
-            "${DIST}/VPNGuard-macos-arm64.zip.sha256" \
-            "${DIST}/VPNGuard-macos-arm64.zip.sig" \
+            "${DIST}/Nukero-macos-arm64.zip" \
+            "${DIST}/Nukero-macos-arm64.zip.sha256" \
+            "${DIST}/Nukero-macos-arm64.zip.sig" \
             "scripts/install-app.sh"

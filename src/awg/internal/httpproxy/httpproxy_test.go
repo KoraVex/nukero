@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"vpnguard.local/awg/internal/testnet"
-	"vpnguard.local/awg/internal/upstream"
+	"nukero.local/awg/internal/testnet"
+	"nukero.local/awg/internal/upstream"
 )
 
 func startProxy(t *testing.T, hosts map[string][]string) (*Server, string) {
