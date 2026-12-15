@@ -594,7 +594,13 @@ public enum ProbeWorker {
 
         case "fetchSubscription":
             let url = (obj["url"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let userAgent = obj["userAgent"]?.stringValue ?? "VPNGuard/\(VPNGuardVersion.current)"
+            // Closed list only: the worker re-validates the id, never a free-form header value.
+            let userAgent: SubscriptionUserAgent
+            do {
+                userAgent = try SubscriptionUserAgent.parse(obj["userAgent"]?.stringValue)
+            } catch {
+                return .object(["ok": .bool(false), "error": .string("\(error)")])
+            }
             let timeout = obj["timeout"]?.doubleValue ?? SubscriptionFetcher.defaultTimeoutSec
             var extraHeaders: [(String, String)] = []
             if let hObj = obj["headers"]?.objectValue {
@@ -606,7 +612,7 @@ public enum ProbeWorker {
             }
             switch SubscriptionFetcher.fetch(
                 urlString: url,
-                userAgent: userAgent,
+                userAgent: userAgent.headerValue,
                 extraHeaders: extraHeaders,
                 timeout: timeout,
                 runner: runner

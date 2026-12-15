@@ -28,6 +28,7 @@ private final class RecordingProber: BypassProbing, @unchecked Sendable {
     func physicalDefaultInterface() -> String? { "en0" }
     func fetchSubscriptionViaUnprivilegedWorker(
         url: String,
+        userAgent: SubscriptionUserAgent,
         extraHeaders: [(String, String)],
         timeout: TimeInterval
     ) -> Result<SubscriptionFetchResult, Error> {

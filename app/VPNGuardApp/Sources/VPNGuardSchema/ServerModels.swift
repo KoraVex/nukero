@@ -283,6 +283,8 @@ public struct SubscriptionInfo: Codable, Identifiable, Equatable, Sendable {
     public let webPageUrl: String?
     public let supportUrl: String?
     public let sendHwid: Bool
+    /// Id from `SubscriptionUserAgent` (`vpnguard` when absent).
+    public let userAgent: String
 
     public init(
         id: String,
@@ -295,7 +297,8 @@ public struct SubscriptionInfo: Codable, Identifiable, Equatable, Sendable {
         announce: String? = nil,
         webPageUrl: String? = nil,
         supportUrl: String? = nil,
-        sendHwid: Bool = false
+        sendHwid: Bool = false,
+        userAgent: String = SubscriptionUserAgent.default.rawValue
     ) {
         self.id = id
         self.name = name
@@ -308,11 +311,12 @@ public struct SubscriptionInfo: Codable, Identifiable, Equatable, Sendable {
         self.webPageUrl = webPageUrl
         self.supportUrl = supportUrl
         self.sendHwid = sendHwid
+        self.userAgent = userAgent
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, urlHost, updatedAt, updateIntervalHours, userInfo, serverCount
-        case announce, webPageUrl, supportUrl, sendHwid
+        case announce, webPageUrl, supportUrl, sendHwid, userAgent
     }
 
     public init(from decoder: Decoder) throws {
@@ -328,6 +332,7 @@ public struct SubscriptionInfo: Codable, Identifiable, Equatable, Sendable {
         webPageUrl = try c.decodeIfPresent(String.self, forKey: .webPageUrl)
         supportUrl = try c.decodeIfPresent(String.self, forKey: .supportUrl)
         sendHwid = try c.decodeIfPresent(Bool.self, forKey: .sendHwid) ?? false
+        userAgent = try c.decodeIfPresent(String.self, forKey: .userAgent) ?? SubscriptionUserAgent.default.rawValue
     }
 }
 

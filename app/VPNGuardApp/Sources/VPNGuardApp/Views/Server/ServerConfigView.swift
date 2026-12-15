@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import VPNGuardSchema
 
 public struct ServerConfigView: View {
     @Bindable var vm: VPNGuardViewModel
@@ -367,6 +368,28 @@ public struct ServerConfigView: View {
                         }
                         .disabled(vm.refreshingSubscriptionId != nil)
 
+                        Menu {
+                            Picker(L("User-Agent подписки"), selection: Binding(
+                                get: { storedUserAgent(of: sub) },
+                                set: { choice in
+                                    // Changing it reloads the list at once; a failure keeps the old list and choice.
+                                    Task { _ = await vm.refreshSubscription(id: sub.id, userAgent: choice) }
+                                }
+                            )) {
+                                ForEach(SubscriptionUserAgent.allCases, id: \.self) { option in
+                                    Text(option.title).tag(option)
+                                }
+                            }
+                            .pickerStyle(.inline)
+                            Text(L("Если подписка не загружается или пришла страница вместо серверов, попробуйте другой User-Agent."))
+                        } label: {
+                            Image(systemName: "person.crop.rectangle")
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .help(L("User-Agent подписки"))
+                        .disabled(vm.refreshingSubscriptionId != nil)
+
                         SakugaButton(L("Удалить"), systemImage: "trash", variant: .secondary, impact: .light, compact: true) {
                             subscriptionToDelete = sub
                             showingDeleteSubConfirmation = true
@@ -384,8 +407,11 @@ public struct ServerConfigView: View {
                             .padding(.top, 2)
                     }
 
-                    if sub.webPageUrl != nil || sub.supportUrl != nil || sub.sendHwid {
+                    if sub.webPageUrl != nil || sub.supportUrl != nil || sub.sendHwid || SubscriptionUserAgentBadge.title(forStored: sub.userAgent) != nil {
                         HStack(spacing: 10) {
+                            if let uaTitle = SubscriptionUserAgentBadge.title(forStored: sub.userAgent) {
+                                VGStatusBadge("UA: \(uaTitle)", tone: .neutral)
+                            }
                             if sub.sendHwid {
                                 VGStatusBadge("HWID", tone: .neutral)
                             }
@@ -849,6 +875,10 @@ public struct ServerConfigView: View {
         return parts.joined(separator: " · ")
     }
 
+    private func storedUserAgent(of sub: SubscriptionInfo) -> SubscriptionUserAgent {
+        (try? SubscriptionUserAgent.parse(sub.userAgent)) ?? .default
+    }
+
     private func safeHTTPSURL(_ raw: String) -> URL? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
@@ -896,6 +926,7 @@ private struct AddServerSheet: View {
     @State private var profileInput: String
     @State private var profileName: String = ""
     @State private var sendHwid: Bool = false
+    @State private var userAgent: SubscriptionUserAgent = .default
     @State private var isImporting: Bool = false
     @State private var serverJsonText: String = ""
     @State private var showingRawJsonConfirmation: Bool = false
@@ -949,6 +980,17 @@ private struct AddServerSheet: View {
                             Toggle(L("Передавать HWID устройства (для панелей с лимитом устройств)"), isOn: $sendHwid)
                                 .toggleStyle(.checkbox)
                                 .font(VGTokens.Typography.caption)
+                            Picker(L("User-Agent подписки"), selection: $userAgent) {
+                                ForEach(SubscriptionUserAgent.allCases, id: \.self) { option in
+                                    Text(option.title).tag(option)
+                                }
+                            }
+                            .font(VGTokens.Typography.caption)
+                            if let hint = userAgent.hint {
+                                Text(hint)
+                                    .font(VGTokens.Typography.caption)
+                                    .foregroundStyle(VGTokens.Colors.textSecondary)
+                            }
                         }
                     }
                 } else {
@@ -1071,10 +1113,11 @@ private struct AddServerSheet: View {
         let name = trimmedName.isEmpty ? nil : trimmedName
         let isSub = ServerImportFormat.detect(text) == .subscription
         let hwidFlag = sendHwid
+        let uaChoice = userAgent
         Task {
             let success: Bool
             if isSub {
-                success = await vm.importSubscription(url: text, name: name, sendHwid: hwidFlag)
+                success = await vm.importSubscription(url: text, name: name, sendHwid: hwidFlag, userAgent: uaChoice)
             } else {
                 success = await vm.importServer(text: text, name: name, activateImmediately: activateImmediately)
             }

@@ -20,6 +20,7 @@ public protocol BypassProbing: Sendable {
     /// to the request; the header-less overload below is a convenience that always routes here.
     func fetchSubscriptionViaUnprivilegedWorker(
         url: String,
+        userAgent: SubscriptionUserAgent,
         extraHeaders: [(String, String)],
         timeout: TimeInterval
     ) -> Result<SubscriptionFetchResult, Error>
@@ -46,16 +47,31 @@ extension BypassProbing {
         url: String,
         timeout: TimeInterval = SubscriptionFetcher.defaultTimeoutSec
     ) -> Result<SubscriptionFetchResult, Error> {
-        fetchSubscriptionViaUnprivilegedWorker(url: url, extraHeaders: [], timeout: timeout)
+        fetchSubscriptionViaUnprivilegedWorker(url: url, userAgent: .default, extraHeaders: [], timeout: timeout)
     }
 
-    /// Default for in-process conformers (tests, fallback): fetches directly, headers included.
+    /// Default-User-Agent convenience; routes to the single requirement.
     public func fetchSubscriptionViaUnprivilegedWorker(
         url: String,
         extraHeaders: [(String, String)],
         timeout: TimeInterval = SubscriptionFetcher.defaultTimeoutSec
     ) -> Result<SubscriptionFetchResult, Error> {
-        SubscriptionFetcher.fetch(urlString: url, extraHeaders: extraHeaders, timeout: timeout)
+        fetchSubscriptionViaUnprivilegedWorker(url: url, userAgent: .default, extraHeaders: extraHeaders, timeout: timeout)
+    }
+
+    /// Default for in-process conformers (tests, fallback): fetches directly, headers included.
+    public func fetchSubscriptionViaUnprivilegedWorker(
+        url: String,
+        userAgent: SubscriptionUserAgent,
+        extraHeaders: [(String, String)],
+        timeout: TimeInterval = SubscriptionFetcher.defaultTimeoutSec
+    ) -> Result<SubscriptionFetchResult, Error> {
+        SubscriptionFetcher.fetch(
+            urlString: url,
+            userAgent: userAgent.headerValue,
+            extraHeaders: extraHeaders,
+            timeout: timeout
+        )
     }
 }
 
@@ -230,13 +246,14 @@ public struct BypassProbeClient: BypassProbing, Sendable {
     /// so traffic routes through `utun99` when VPN is ON and root never performs untrusted HTTP.
     public func fetchSubscriptionViaUnprivilegedWorker(
         url: String,
+        userAgent: SubscriptionUserAgent,
         extraHeaders: [(String, String)],
         timeout: TimeInterval = SubscriptionFetcher.defaultTimeoutSec
     ) -> Result<SubscriptionFetchResult, Error> {
         var reqObj: [String: JSONValue] = [
             "op": .string("fetchSubscription"),
             "url": .string(url),
-            "userAgent": .string("VPNGuard/\(VPNGuardVersion.current)"),
+            "userAgent": .string(userAgent.rawValue),
             "timeout": .double(timeout),
         ]
         if !extraHeaders.isEmpty {

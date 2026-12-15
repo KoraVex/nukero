@@ -327,7 +327,18 @@ public final class VPNGuardService {
         }
     }
 
-    public func importSubscription(url: String, name: String? = nil, sendHwid: Bool = false) async throws -> Int {
+    /// Swaps the CLI's English User-Agent hint for the localized sentence.
+    public static func localizedSubscriptionError(_ message: String) -> String {
+        guard message.contains(SubscriptionUserAgent.errorHint) else { return message }
+        return message.replacingOccurrences(of: SubscriptionUserAgent.errorHint, with: L("Попробуйте другой User-Agent в настройках подписки."))
+    }
+
+    public func importSubscription(
+        url: String,
+        name: String? = nil,
+        sendHwid: Bool = false,
+        userAgent: SubscriptionUserAgent = .default
+    ) async throws -> Int {
         var payload: [String: Any] = ["url": url.trimmingCharacters(in: .whitespacesAndNewlines)]
         if let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
             payload["name"] = name
@@ -335,11 +346,14 @@ public final class VPNGuardService {
         if sendHwid {
             payload["sendHwid"] = true
         }
+        if userAgent != .default {
+            payload["userAgent"] = userAgent.rawValue
+        }
         let data = try JSONSerialization.data(withJSONObject: payload)
         let result = await executor.execute(arguments: ["server", "sub-import", "--stdin"], stdinData: data, timeout: 30.0)
         guard result.isSuccess else {
             let errorDetails = result.stderr.isEmpty ? result.stdout : result.stderr
-            throw VPNGuardError.commandFailed(Self.sanitizeCLIError(errorDetails, fallback: L("Не удалось импортировать подписку")))
+            throw VPNGuardError.commandFailed(Self.localizedSubscriptionError(Self.sanitizeCLIError(errorDetails, fallback: L("Не удалось импортировать подписку"))))
         }
         if let outData = result.stdout.data(using: .utf8),
            let obj = try? JSONSerialization.jsonObject(with: outData) as? [String: Any],
@@ -349,16 +363,23 @@ public final class VPNGuardService {
         return 0
     }
 
-    public func refreshSubscription(id: String, sendHwid: Bool? = nil) async throws -> (added: Int, updated: Int, removed: Int) {
+    public func refreshSubscription(
+        id: String,
+        sendHwid: Bool? = nil,
+        userAgent: SubscriptionUserAgent? = nil
+    ) async throws -> (added: Int, updated: Int, removed: Int) {
         var payload: [String: Any] = ["id": id]
         if let sendHwid {
             payload["sendHwid"] = sendHwid
+        }
+        if let userAgent {
+            payload["userAgent"] = userAgent.rawValue
         }
         let data = try JSONSerialization.data(withJSONObject: payload)
         let result = await executor.execute(arguments: ["server", "sub-refresh", "--stdin"], stdinData: data, timeout: 35.0)
         guard result.isSuccess else {
             let errorDetails = result.stderr.isEmpty ? result.stdout : result.stderr
-            throw VPNGuardError.commandFailed(Self.sanitizeCLIError(errorDetails, fallback: L("Не удалось обновить подписку")))
+            throw VPNGuardError.commandFailed(Self.localizedSubscriptionError(Self.sanitizeCLIError(errorDetails, fallback: L("Не удалось обновить подписку"))))
         }
         if let outData = result.stdout.data(using: .utf8),
            let obj = try? JSONSerialization.jsonObject(with: outData) as? [String: Any] {

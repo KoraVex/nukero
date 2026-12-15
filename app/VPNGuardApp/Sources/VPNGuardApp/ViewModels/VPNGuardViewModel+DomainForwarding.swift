@@ -35,11 +35,11 @@ extension VPNGuardViewModel {
     public var refreshingSubscriptionId: String? {
         serverFailoverController.refreshingSubscriptionId
     }
-    public func importSubscription(url: String, name: String? = nil, sendHwid: Bool = false) async -> Bool {
-        await serverFailoverController.importSubscription(url: url, name: name, sendHwid: sendHwid)
+    public func importSubscription(url: String, name: String? = nil, sendHwid: Bool = false, userAgent: SubscriptionUserAgent = .default) async -> Bool {
+        await serverFailoverController.importSubscription(url: url, name: name, sendHwid: sendHwid, userAgent: userAgent)
     }
-    public func refreshSubscription(id: String, sendHwid: Bool? = nil) async -> Bool {
-        await serverFailoverController.refreshSubscription(id: id, sendHwid: sendHwid)
+    public func refreshSubscription(id: String, sendHwid: Bool? = nil, userAgent: SubscriptionUserAgent? = nil) async -> Bool {
+        await serverFailoverController.refreshSubscription(id: id, sendHwid: sendHwid, userAgent: userAgent)
     }
     public func exportServer(id: String) async -> VPNGuardService.ExportedServer? {
         await serverFailoverController.exportServer(id: id)
