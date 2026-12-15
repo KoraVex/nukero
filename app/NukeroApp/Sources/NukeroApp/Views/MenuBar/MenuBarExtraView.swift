@@ -200,6 +200,7 @@ public struct MenuBarExtraView: View {
 
                     Menu {
                         Button(L("Пауза Wi-Fi (5 мин)")) {
+                            guard CaptivePauseConsent.confirm(seconds: 300) else { return }
                             Task { await vm.pauseForWifi(seconds: 300) }
                         }
                         .disabled(!vm.isProtectionActive || vm.isPauseActive || vm.isTogglingPause || vm.isTogglingPower)

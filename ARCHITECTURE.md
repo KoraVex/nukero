@@ -101,8 +101,8 @@ pass out quick inet proto { tcp, udp } from any to any group 890 keep state (if-
 pass quick on lo0 all flags any keep state
 pass quick on utun99 all flags any keep state
 
-# Блокировка утечек обычного DNS на LAN-роутеры (RFC1918)
-block return out quick proto { tcp, udp } from any to <lan_networks> port 53
+# Блокировка утечек обычного DNS (:53) и DoT/DoQ (:853) на LAN-роутеры (RFC1918) — строго ДО прохода LAN<->LAN
+block return out quick proto { tcp, udp } from any to <lan_networks> port { 53, 853 }
 
 # Локальные сети и link-local IPv6 (строго LAN<->LAN на !utun99, NDP/ICMPv6 и Bonjour mDNSv6)
 pass quick inet proto udp from any port 67:68 to any port 67:68 no state
@@ -165,10 +165,14 @@ pass out quick proto udp from any to { <ip1> } port <port> group 889 keep state 
 1. `sniff` → `hijack-dns` (порт `53` / протокол `dns`).
 2. `reject` QUIC (`UDP 443` при `blockQuic`, через `action: "reject"`).
 3. `ip_is_private` → `direct`.
-4. Приложения: `.app`-бандлы через `process_path_regex` (`^/Path/App\.app/.*`), CLI-бинарники через точный `process_path` (блокировка — через `action: "reject"`).
-5. Домены (`domain_suffix`): пользовательские правила и пресеты (`aiServicesProxy`, `ruDirect`) одним списком `DomainRules.compile`, по убыванию числа меток, при равной специфичности пользовательские раньше пресетов; блокировка — через `action: "reject"`.
-6. UDP вне прямых маршрутов идёт в `xray-upstream` (SOCKS5 UDP ASSOCIATE на `127.0.0.1:18088`, внутри VLESS); при пресете `udpProxy: false` — `{"network": "udp", "action": "reject"}`.
-7. `final`: **`"xray-upstream"`** (контролируется программными `ValueError`-инвариантами).
+4. **Блокировки доменов выше правил приложений:** `reject`-правила `domain_suffix` и более узкие домены внутри них (исключения), в порядке специфичности. Блокировка сильнее исключения «приложение напрямую»; более узкое исключение не затеняется более широкой блокировкой.
+5. Приложения: `.app`-бандлы через `process_path_regex` (`^/Path/App\.app/.*`), CLI-бинарники через точный `process_path` (блокировка — через `action: "reject"`).
+6. Остальные домены (`domain_suffix`): пользовательские правила и пресеты (`aiServicesProxy`, `ruDirect`) одним списком `DomainRules.compile`, по убыванию числа меток, при равной специфичности пользовательские раньше пресетов.
+7. IP/CIDR-правила, затем rule-set'ы пресетов (реклама, РФ) — ниже пользовательских.
+8. UDP вне правил идёт в `xray-upstream` (SOCKS5 UDP ASSOCIATE на `127.0.0.1:18088`, внутри VLESS); при пресете `udpProxy: false` — `{"network": "udp", "action": "reject"}` в конце списка: отклоняется только UDP, не подпавший ни под одно правило (UDP по правилам «Прокси» остаётся в туннеле).
+9. `final`: **`"xray-upstream"`** (контролируется программными `ValueError`-инвариантами).
+
+**Конфликты правил (проверены тестами `RoutingPolicyTests`).** Блок-домен × direct-приложение → блокировка. Proxy-приложение × direct-домен: маршрут идёт в туннель по правилу приложения, но DNS-запрос по правилу `dns.rules` уходит на `dns-direct` (имя виден DoH-серверу direct-резолвера) — DNS не знает о процессе. Профиль «Всё через VPN» не содержит ни одного публичного `direct` (кроме `ip_is_private`) и ни одного правила на `dns-direct`.
 
 **IP/CIDR-правила (IPv4).** Нормализуются до сети/префикса, сортируются по убыванию длины префикса, группируются только соседние однотипные; `direct` короче `/8` запрещён. Диапазоны, которые никогда не входят в туннель (RFC1918, `127/8`, `169.254/16`, multicast, broadcast и IP активного релея — `route_exclude_address` / PF egress), определяет один источник `IPRuleReachability` (`NukeroSchema`): бэкенд пишет предупреждение в `IPRules.compile`, приложение показывает «Не действует» у такого правила при редактировании. `direct` на таком диапазоне уже выполнен и не помечается.
 

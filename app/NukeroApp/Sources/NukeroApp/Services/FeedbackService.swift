@@ -233,7 +233,7 @@ public final class FeedbackService {
     public func runMaintenance() async {
         scanForNewCrashes()
         guard autoReportsEnabled, isConfigured else { return }
-        await sendPendingCrashes()
+        await sendPendingCrashes(requireAutoConsent: true)
         await sendErrorDigestIfDue()
     }
 
@@ -266,9 +266,13 @@ public final class FeedbackService {
         pendingCrashes.append(contentsOf: found.filter { !known.contains($0.id) })
     }
 
-    public func sendPendingCrashes() async {
+    /// `requireAutoConsent`: the automatic path re-checks the owner's setting before EVERY request, so
+    /// turning reports off while one is in flight stops the rest. The dashboard button (an explicit
+    /// user action) sends with `false`.
+    public func sendPendingCrashes(requireAutoConsent: Bool = false) async {
         let context = contextProvider()
         for crash in pendingCrashes {
+            if requireAutoConsent && !autoReportsEnabled { return }
             let record = FeedbackRecord(
                 kind: .crash,
                 installId: installId,
@@ -310,6 +314,7 @@ public final class FeedbackService {
             summary: summaryText(),
             errors: fresh.suffix(30).map { "\(formatter.string(from: $0.at)) \($0.message)" }
         )
+        guard autoReportsEnabled else { return }
         if (try? await post(record)) != nil {
             defaults.set(now(), forKey: Self.lastDigestKey)
         }

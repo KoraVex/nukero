@@ -128,6 +128,26 @@ public enum DomainRules {
         return compiled
     }
 
+    /// Splits the specificity-sorted list for route.rules: a blocked domain is stronger than an app
+    /// exception, so `block` entries go above the app rules. Entries narrower than a block entry (its
+    /// subdomains) travel with it, in the same relative order, so a broad block never shadows a narrower
+    /// exception. Everything else keeps its place below the app rules.
+    public static func splitForBlockPrecedence(_ entries: [CompiledDomainRule]) -> (aboveApps: [CompiledDomainRule], belowApps: [CompiledDomainRule]) {
+        func norm(_ d: String) -> String {
+            var n = d.lowercased()
+            while n.hasPrefix(".") { n.removeFirst() }
+            return n
+        }
+        let blocks = entries.filter { $0.action == "block" }.map { norm($0.domain) }
+        guard !blocks.isEmpty else { return ([], entries) }
+        func isRaised(_ e: CompiledDomainRule) -> Bool {
+            if e.action == "block" { return true }
+            let n = norm(e.domain)
+            return blocks.contains { n == $0 || n.hasSuffix("." + $0) }
+        }
+        return (entries.filter(isRaised), entries.filter { !isRaised($0) })
+    }
+
     /// Extract normalized domain/host from a domain string or full URL (lowercase, no port/path/trailing dot).
     public static func normalizeExplainDomain(_ raw: String) -> String {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)

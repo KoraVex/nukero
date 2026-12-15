@@ -174,6 +174,28 @@ public enum SingBoxBuilder {
             "outbound": .string("direct"),
         ]))
 
+        func appendDomainRules(_ entries: [CompiledDomainRule]) {
+            for entry in entries {
+                if entry.action == "block" {
+                    routeRules.append(.object([
+                        "domain_suffix": .array([.string(entry.domain)]),
+                        "action": .string("reject"),
+                    ]))
+                } else {
+                    let outbound = entry.action == "proxy" ? "xray-upstream" : "direct"
+                    routeRules.append(.object([
+                        "domain_suffix": .array([.string(entry.domain)]),
+                        "outbound": .string(outbound),
+                    ]))
+                }
+            }
+        }
+
+        // Blocked domains (and the narrower exceptions inside them) sit ABOVE app rules: a block is stronger
+        // than a per-app exception. Specificity order is preserved inside each group.
+        let (domainsAboveApps, domainsBelowApps) = DomainRules.splitForBlockPrecedence(compiledDomains)
+        appendDomainRules(domainsAboveApps)
+
         // App rules by process_path_regex (for .app bundles) or exact process_path (for CLI binaries)
         for appItem in apps {
             guard let appObj = appItem.objectValue else { continue }
@@ -198,21 +220,8 @@ public enum SingBoxBuilder {
             routeRules.append(.object(ruleEntry))
         }
 
-        // Domain rules (same specificity-sorted order as dns.rules)
-        for entry in compiledDomains {
-            if entry.action == "block" {
-                routeRules.append(.object([
-                    "domain_suffix": .array([.string(entry.domain)]),
-                    "action": .string("reject"),
-                ]))
-            } else {
-                let outbound = entry.action == "proxy" ? "xray-upstream" : "direct"
-                routeRules.append(.object([
-                    "domain_suffix": .array([.string(entry.domain)]),
-                    "outbound": .string(outbound),
-                ]))
-            }
-        }
+        // Remaining domain rules (same specificity-sorted order as dns.rules)
+        appendDomainRules(domainsBelowApps)
 
         // IP/CIDR rules (after app & domain rules, before rule-sets and udpProxy reject)
         for group in groupedIPRules {

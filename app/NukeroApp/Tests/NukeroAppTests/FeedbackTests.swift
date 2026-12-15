@@ -177,7 +177,7 @@ final class FeedbackTests: XCTestCase {
 
     // MARK: Crash summaries
 
-    private func ipsData(process: String, bugType: String = "309", simulated: Int = 0) -> Data {
+    private func ipsData(process: String, bugType: String = "309", simulated: Int = 0, faulting: Bool = true, triggered: Bool = false) -> Data {
         let header: [String: Any] = [
             "app_name": process, "app_version": "1.4.2", "bug_type": bugType, "is_simulated": simulated,
             "timestamp": "2026-12-15 21:11:38.00 +0300", "name": process
@@ -187,7 +187,6 @@ final class FeedbackTests: XCTestCase {
             "parentProc": "launchd",
             "exception": ["type": "EXC_BREAKPOINT", "signal": "SIGTRAP"],
             "termination": ["indicator": "Trace/BPT trap: 5"],
-            "faultingThread": 1,
             "usedImages": [["name": "NukeroApp", "path": "/Users/alice/x"], ["name": "libswiftCore.dylib"]],
             "threads": [
                 ["frames": [["imageIndex": 1, "symbol": "idle"]]],
@@ -197,9 +196,14 @@ final class FeedbackTests: XCTestCase {
                 ]]
             ],
             "asi": ["CoreFoundation": ["vless://secret@example.com"]]
-        ]
+        ].merging(faulting ? ["faultingThread": 1] : [:]) { a, _ in a }
+        var body2 = body
+        if triggered, var threads = body2["threads"] as? [[String: Any]] {
+            threads[0]["triggered"] = true
+            body2["threads"] = threads
+        }
         let h = try! JSONSerialization.data(withJSONObject: header)
-        let b = try! JSONSerialization.data(withJSONObject: body)
+        let b = try! JSONSerialization.data(withJSONObject: body2)
         return h + Data("\n".utf8) + b
     }
 
@@ -301,6 +305,49 @@ final class FeedbackTests: XCTestCase {
             XCTFail("unexpected \(error)")
         }
         XCTAssertNil(service.promptState.lastRatedAt)
+    }
+
+    func testCrashWithoutAFaultingThreadSendsNoStack() throws {
+        let noThread = try XCTUnwrap(CrashReportSummarizer.summarize(ipsData(process: "NukeroApp", faulting: false)))
+        XCTAssertTrue(noThread.frames.isEmpty, "no faulting thread named: the first thread must not be sent as if it crashed")
+        XCTAssertFalse(noThread.exception.isEmpty, "exception text is still reported")
+        let triggered = try XCTUnwrap(CrashReportSummarizer.summarize(ipsData(process: "NukeroApp", faulting: false, triggered: true)))
+        XCTAssertEqual(triggered.frames.count, 1, "a thread marked `triggered` is a valid faulting thread")
+        let named = try XCTUnwrap(CrashReportSummarizer.summarize(ipsData(process: "NukeroApp")))
+        XCTAssertEqual(named.frames.count, 2)
+    }
+
+    @MainActor
+    func testRevokingConsentDuringTheFirstSendPreventsTheSecond() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("feedback-consent-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var clock = Date().addingTimeInterval(-3600)
+        var posts = 0
+        var holder: FeedbackService?
+        let (service, _) = makeService(dir: dir, clock: { clock }) { req in
+            posts += 1
+            // The owner turns automatic reports off while the first request is in flight.
+            await MainActor.run { holder?.autoReportsEnabled = false }
+            return Self.ok(req)
+        }
+        holder = service
+        service.scanForNewCrashes()                       // baseline
+        clock = Date()
+        for name in ["nukero-netwatch-2026-12-15-000001.ips", "nukero-probe-2026-12-15-000002.ips"] {
+            let url = dir.appendingPathComponent(name)
+            try ipsData(process: name.hasPrefix("nukero-probe") ? "nukero-probe" : "nukero-netwatch").write(to: url)
+        }
+        service.scanForNewCrashes()
+        XCTAssertEqual(service.pendingCrashes.count, 2)
+        service.autoReportsEnabled = true
+        await service.runMaintenance()
+        XCTAssertEqual(posts, 1, "consent is re-checked before every automatic send")
+        XCTAssertEqual(service.pendingCrashes.count, 1, "the unsent crash stays pending")
+
+        // An explicit user action (the dashboard button) still sends regardless of the automatic setting.
+        await service.sendPendingCrashes()
+        XCTAssertEqual(posts, 2)
     }
 
     @MainActor

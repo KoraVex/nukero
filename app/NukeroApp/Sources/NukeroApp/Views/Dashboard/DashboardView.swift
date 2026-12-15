@@ -151,7 +151,7 @@ public struct DashboardView: View {
                                     details: [
                                         (L("Выходной IP"), vm.status.exitIp ?? "—"),
                                         (L("Локация"), vm.status.exitLocation ?? "—"),
-                                        (L("Утечка РФ"), vm.isProtectionActive ? L("Исключена") : L("Не защищено")),
+                                        (L("Прямые исключения"), DirectExceptions.summary(for: vm.rules).text),
                                         (L("DNS-резолв"), "1.1.1.1 Remote DoH")
                                     ]
                                 )
