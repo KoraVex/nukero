@@ -44,6 +44,16 @@ public struct DashboardView: View {
                         }
                     }
 
+                    if let alert = vm.activeSubscriptionAlert {
+                        VGErrorBanner(
+                            message: L("Подписка «%@»: %@", alert.subscription.name, SubscriptionAlertText.message(for: alert.state).joined(separator: " · ")),
+                            retryTitle: L("К подпискам"),
+                            tone: alert.state.isCritical ? .danger : .warning
+                        ) {
+                            vm.requestedNavigationSection = .server
+                        }
+                    }
+
                     ForEach(vm.status.advisoryWarnings, id: \.self) { warning in
                         VGErrorBanner(message: warning, tone: .warning)
                     }

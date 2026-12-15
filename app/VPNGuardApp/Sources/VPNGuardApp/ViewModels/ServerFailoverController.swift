@@ -9,6 +9,7 @@ public final class ServerFailoverController {
     public var refreshingSubscriptionId: String? = nil
     public var isLoadingServers: Bool = false
     @ObservationIgnored private var didAutoRefreshStaleSubscriptions: Bool = false
+    @ObservationIgnored private let alertNotifier = SubscriptionAlertNotifier()
     public var activatingServerId: String? = nil
     public var isUpdatingServer: Bool = false
 
@@ -73,6 +74,15 @@ public final class ServerFailoverController {
 
     public var activeServer: ServerProfile? {
         servers.first(where: { $0.isActive })
+    }
+
+    /// The active server's subscription when it has a warning to show (and warnings are enabled).
+    public var activeSubscriptionAlert: (subscription: SubscriptionInfo, state: SubscriptionAlertState)? {
+        guard SubscriptionAlertNotifier.isEnabled(),
+              let subId = activeServer?.subscriptionId,
+              let sub = subscriptions.first(where: { $0.id == subId }) else { return nil }
+        let state = SubscriptionAlertEvaluator.evaluate(sub.userInfo, now: Date())
+        return state.isEmpty ? nil : (sub, state)
     }
 
     /// Pre-3.4 apps kept the switch in UserDefaults; it is handed to the backend once.
@@ -246,6 +256,9 @@ public final class ServerFailoverController {
         }
         if let subs = try? await service.listSubscriptions() {
             self.subscriptions = subs
+            alertNotifier.process(subscriptions: subs) { [service] title, message in
+                service.sendUserNotification(title: title, message: message)
+            }
             if !didAutoRefreshStaleSubscriptions {
                 didAutoRefreshStaleSubscriptions = true
                 Task { [weak self] in
