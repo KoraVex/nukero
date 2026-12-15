@@ -32,6 +32,8 @@ extension ServerImportFormat {
         case .trojan: return L("Ссылка Trojan")
         case .vmess: return L("Ссылка VMess")
         case .shadowsocks: return L("Ссылка Shadowsocks")
+        case .socks: return L("Прокси SOCKS5")
+        case .httpProxy: return L("Прокси HTTP")
         case .amneziaKey: return L("Ключ Amnezia (vpn://)")
         case .amneziaWGConf: return L("Конфигурация WireGuard / AmneziaWG (.conf)")
         case .xrayJSON: return L("JSON-конфиг Xray")
@@ -52,7 +54,7 @@ extension ServerImportFormat {
             return AmneziaWGConfPreview.parse(trimmed) != nil
         case .amneziaKey:
             return trimmed.count > "vpn://".count
-        case .trojan, .vmess, .shadowsocks:
+        case .trojan, .vmess, .shadowsocks, .socks, .httpProxy:
             guard let scheme = trimmed.range(of: "://") else { return false }
             let body = trimmed[scheme.upperBound...]
             return !body.isEmpty && !body.contains(where: \.isWhitespace)
@@ -201,7 +203,7 @@ public enum VlessPreviewParser {
             let proto = (out["protocol"] as? String)?.lowercased() ?? ""
             let tag = (out["tag"] as? String)?.lowercased() ?? ""
             if proto == "freedom" || proto == "direct" || tag == "direct" { return false }
-            return proto == "vless" || proto == "vmess" || proto == "trojan" || proto == "shadowsocks" || tag == "proxy"
+            return proto == "vless" || proto == "vmess" || proto == "trojan" || proto == "shadowsocks" || proto == "socks" || proto == "http" || tag == "proxy"
         }) else {
             return .failure(.invalid(L("Не найден outbound прокси (vless/vmess/trojan/shadowsocks)")))
         }

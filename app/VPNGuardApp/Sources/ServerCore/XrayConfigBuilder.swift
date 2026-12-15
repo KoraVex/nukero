@@ -312,6 +312,9 @@ public enum XrayConfigBuilder {
         let stderr = res.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
         let stdout = res.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         let detail = stderr.isEmpty ? stdout : stderr
+        if detail.contains("panic:") || detail.contains("runtime error:") {
+            return (false, "Xray rejected configuration (invalid parameters)")
+        }
         return (false, detail.isEmpty ? "Xray validation exited \(res.status)" : detail)
     }
 

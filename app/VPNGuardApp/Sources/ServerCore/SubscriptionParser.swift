@@ -38,6 +38,8 @@ public enum SubscriptionParser {
         "trojan://",
         "vmess://",
         "ss://",
+        "socks://",
+        "socks5://",
         "vpn://",
     ]
 
@@ -207,9 +209,17 @@ public enum SubscriptionParser {
             let pbk = first["streamSettings"]?["realitySettings"]?["publicKey"]?.stringValue ?? ""
             return pbk.isEmpty ? id : "\(id)|\(pbk)"
         }
-        if let srv = settings?["servers"]?.arrayValue?.first?.objectValue,
-           let pwd = srv["password"]?.stringValue {
-            return pwd
+        if let srv = settings?["servers"]?.arrayValue?.first?.objectValue {
+            if let pwd = srv["password"]?.stringValue {
+                return pwd
+            }
+            if let user = srv["users"]?.arrayValue?.first?.objectValue {
+                let u = user["user"]?.stringValue ?? ""
+                let p = user["pass"]?.stringValue ?? ""
+                if !u.isEmpty || !p.isEmpty {
+                    return "\(u):\(p)"
+                }
+            }
         }
         return ""
     }

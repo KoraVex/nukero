@@ -10864,6 +10864,390 @@
           }
         }
       }
+    },
+    "Прокси SOCKS5": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SOCKS5 Proxy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SOCKS5 代理"
+          }
+        }
+      }
+    },
+    "Прокси HTTP": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTP Proxy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTP 代理"
+          }
+        }
+      }
+    },
+    "Скорость ↑/↓ в строке меню": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show ↑/↓ speed in Menu Bar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在菜单栏显示 ↑/↓ 速度"
+          }
+        }
+      }
+    },
+    "Поиск серверов…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search servers…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索服务器…"
+          }
+        }
+      }
+    },
+    "По запросу «%@» нет подходящих серверов.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No servers match \"%@\"."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有匹配“%@”的服务器。"
+          }
+        }
+      }
+    },
+    "Сбросить поиск": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset search"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置搜索"
+          }
+        }
+      }
+    },
+    "Добавить HTTP-прокси без шифрования?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add unencrypted HTTP proxy?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加未加密的 HTTP 代理？"
+          }
+        }
+      }
+    },
+    "Добавить HTTP-прокси": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add HTTP proxy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加 HTTP 代理"
+          }
+        }
+      }
+    },
+    "Трафик до HTTP-прокси не шифруется и не поддерживает UDP. Используйте его как exit-узел за VLESS/Trojan (2-hop).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traffic to an HTTP proxy is unencrypted and does not support UDP. Use it as an exit node behind VLESS/Trojan (2-hop)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到 HTTP 代理的流量未加密且不支持 UDP。建议将其用作 VLESS/Trojan 后方的出口节点（2-hop）。"
+          }
+        }
+      }
+    },
+    "Из буфера": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From Clipboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从剪贴板"
+          }
+        }
+      }
+    },
+    "Импортировать сервер или подписку из буфера обмена": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import server or subscription from clipboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从剪贴板导入服务器或订阅"
+          }
+        }
+      }
+    },
+    "Сортировка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排序"
+          }
+        }
+      }
+    },
+    "Вручную": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动"
+          }
+        }
+      }
+    },
+    "По пингу": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By latency"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按延迟"
+          }
+        }
+      }
+    },
+    "По имени": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By name"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按名称"
+          }
+        }
+      }
+    },
+    "Самый быстрый": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fastest"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最快节点"
+          }
+        }
+      }
+    },
+    "Найти сервер с минимальной задержкой и подключиться к нему": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find the lowest-latency server and connect to it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查找延迟最低的服务器并连接"
+          }
+        }
+      }
+    },
+    "Без шифрования": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unencrypted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未加密"
+          }
+        }
+      }
+    },
+    "Трафик до HTTP-прокси не шифруется и не поддерживает UDP. Безопасно как exit-узел за VLESS/Trojan (2-hop).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traffic to an HTTP proxy is unencrypted and does not support UDP. Safe as an exit node behind VLESS/Trojan (2-hop)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到 HTTP 代理的流量未加密且不支持 UDP。作为 VLESS/Trojan 后的出口节点（2-hop）使用更安全。"
+          }
+        }
+      }
+    },
+    "Трафик до SOCKS5-прокси не шифруется. Безопасно как exit-узел за VLESS/Trojan (2-hop).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traffic to a SOCKS5 proxy is unencrypted. Safe as an exit node behind VLESS/Trojan (2-hop)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到 SOCKS5 代理的流量未加密。作为 VLESS/Trojan 后的出口节点（2-hop）使用更安全。"
+          }
+        }
+      }
+    },
+    "Включено постквантовое шифрование VLESS (encryption)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VLESS post-quantum encryption enabled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已启用 VLESS 后量子加密"
+          }
+        }
+      }
+    },
+    "Нет доступных серверов для переключения": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No reachable servers available"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可连接的服务器"
+          }
+        }
+      }
+    },
+    "Самый быстрый сервер «%@» (%@ мс) уже активен": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fastest server \"%@\" (%@ ms) is already active"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最快的服务器“%@”（%@ 毫秒）已处于活动状态"
+          }
+        }
+      }
+    },
+    "Трафик до SOCKS5/HTTP-прокси не шифруется. Рекомендуется использовать как exit-узел за VLESS/Trojan (2-hop).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traffic to a SOCKS5/HTTP proxy is unencrypted. Recommended as an exit node behind VLESS/Trojan (2-hop)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到 SOCKS5/HTTP 代理的流量未加密。建议将其用作 VLESS/Trojan 后方的出口节点（2-hop）。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

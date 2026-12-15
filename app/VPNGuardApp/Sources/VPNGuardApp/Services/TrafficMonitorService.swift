@@ -26,6 +26,7 @@ public final class TrafficMonitorService {
 
     // MARK: - Published Properties
     public var isMonitoring: Bool = false
+    public var isSpeedOnlyMonitoring: Bool = false
     public var isConnected: Bool = false
     public var connections: [ClashConnection] = []
     public private(set) var connectionsVersion: UInt64 = 0
@@ -71,7 +72,7 @@ public final class TrafficMonitorService {
             self.apiSecret = s
             changed = true
         }
-        if changed && isMonitoring {
+        if changed && (isMonitoring || isSpeedOnlyMonitoring) {
             restartWebSockets()
         }
     }
@@ -88,29 +89,63 @@ public final class TrafficMonitorService {
 
     public func stopMonitoring() {
         isMonitoring = false
-        cancelTasks()
-        uploadSpeed = 0
-        downloadSpeed = 0
+        connectionsTask?.cancel()
+        connectionsTask = nil
+        connectionsWs?.cancel(with: .normalClosure, reason: nil)
+        connectionsWs = nil
+        if !isSpeedOnlyMonitoring {
+            cancelTrafficTask()
+            uploadSpeed = 0
+            downloadSpeed = 0
+        }
+    }
+
+    /// Lightweight Menu Bar speed mode: opens ONLY `/traffic` WebSocket (never `/connections`).
+    public func setSpeedOnlyMonitoring(_ enabled: Bool) {
+        guard isSpeedOnlyMonitoring != enabled else { return }
+        isSpeedOnlyMonitoring = enabled
+        if enabled {
+            if apiSecret.isEmpty, let localSecret = VPNGuardService.shared.readLocalApiSecret() {
+                apiSecret = localSecret
+            }
+            if trafficTask == nil {
+                trafficTask = Task { [weak self] in
+                    await self?.runTrafficStream()
+                }
+            }
+        } else if !isMonitoring {
+            cancelTrafficTask()
+            uploadSpeed = 0
+            downloadSpeed = 0
+        }
+    }
+
+    private func cancelTrafficTask() {
+        trafficTask?.cancel()
+        trafficTask = nil
+        trafficWs?.cancel(with: .normalClosure, reason: nil)
+        trafficWs = nil
     }
 
     private func cancelTasks() {
         connectionsTask?.cancel()
-        trafficTask?.cancel()
         connectionsTask = nil
-        trafficTask = nil
         connectionsWs?.cancel(with: .normalClosure, reason: nil)
-        trafficWs?.cancel(with: .normalClosure, reason: nil)
         connectionsWs = nil
-        trafficWs = nil
+        cancelTrafficTask()
     }
 
     private func restartWebSockets() {
         cancelTasks()
-        connectionsTask = Task { [weak self] in
-            await self?.runConnectionsStream()
+        if isMonitoring {
+            connectionsTask = Task { [weak self] in
+                await self?.runConnectionsStream()
+            }
         }
-        trafficTask = Task { [weak self] in
-            await self?.runTrafficStream()
+        if isMonitoring || isSpeedOnlyMonitoring {
+            trafficTask = Task { [weak self] in
+                await self?.runTrafficStream()
+            }
         }
     }
 
@@ -181,15 +216,17 @@ public final class TrafficMonitorService {
         }
     }
 
+    private var isTrafficStreamActive: Bool { isMonitoring || isSpeedOnlyMonitoring }
+
     private func runTrafficStream() async {
-        while isMonitoring && !Task.isCancelled {
+        while isTrafficStreamActive && !Task.isCancelled {
             guard let req = makeWebSocketRequest(path: "/traffic") else { return }
             let ws = urlSession.webSocketTask(with: req)
             self.trafficWs = ws
             ws.resume()
 
             do {
-                while isMonitoring && !Task.isCancelled {
+                while isTrafficStreamActive && !Task.isCancelled {
                     let message = try await ws.receive()
                     let payloadData: Data?
                     switch message {
@@ -203,13 +240,13 @@ public final class TrafficMonitorService {
 
                     if let data = payloadData {
                         let frame = try await payloadDecoder.decodeTrafficFrame(data)
-                        guard isMonitoring && !Task.isCancelled else { break }
+                        guard isTrafficStreamActive && !Task.isCancelled else { break }
                         self.uploadSpeed = frame.up
                         self.downloadSpeed = frame.down
                     }
                 }
             } catch {
-                if !Task.isCancelled && isMonitoring {
+                if !Task.isCancelled && isTrafficStreamActive {
                     self.uploadSpeed = 0
                     self.downloadSpeed = 0
                 }
@@ -219,7 +256,7 @@ public final class TrafficMonitorService {
             if self.trafficWs === ws {
                 self.trafficWs = nil
             }
-            if isMonitoring && !Task.isCancelled {
+            if isTrafficStreamActive && !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
             }
         }

@@ -128,13 +128,31 @@ public enum XrayURLProber {
             }
         }
 
+        let safeItems = items.filter { item in
+            let egress = item.outbounds.count >= 2 ? item.outbounds[1] : item.outbounds.first
+            let proto = (egress?["protocol"]?.stringValue ?? "").lowercased()
+            if (proto == "socks" || proto == "http") && SubscriptionSSRF.isForbiddenIP(item.resolvedIP) {
+                return false
+            }
+            return true
+        }
+        let blockedResults: [ProbeServerResult] = items
+            .filter { item in !safeItems.contains(where: { $0.input.id == item.input.id }) }
+            .map { item in
+                ProbeServerResult(
+                    id: item.input.id, name: item.input.name, host: item.input.host,
+                    ip: item.resolvedIP, port: item.input.port,
+                    latencyMs: nil, reachable: false, error: "forbidden_proxy_ip"
+                )
+            }
+
         var allResults: [ProbeServerResult] = []
         allResults.reserveCapacity(items.count)
 
         var startIdx = 0
-        while startIdx < items.count {
-            let endIdx = min(startIdx + batchSize, items.count)
-            let chunk = Array(items[startIdx..<endIdx])
+        while startIdx < safeItems.count {
+            let endIdx = min(startIdx + batchSize, safeItems.count)
+            let chunk = Array(safeItems[startIdx..<endIdx])
             let chunkResults = probeBatch(
                 items: chunk,
                 xrayBin: xrayBin,
@@ -145,6 +163,7 @@ public enum XrayURLProber {
             allResults.append(contentsOf: chunkResults)
             startIdx = endIdx
         }
+        allResults.append(contentsOf: blockedResults)
         return allResults
     }
 

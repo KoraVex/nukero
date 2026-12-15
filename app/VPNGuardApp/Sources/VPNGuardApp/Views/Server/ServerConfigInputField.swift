@@ -311,6 +311,13 @@ struct ServerImportPreview: View {
                 title: ServerImportFormat.detect(trimmed).title,
                 detail: L("Адрес, шифрование и транспорт проверит системный компонент. Плагины Shadowsocks и устаревший VMess (alterId > 0) не поддерживаются.")
             )
+        case .socks, .httpProxy:
+            noteCard(
+                icon: "exclamationmark.triangle.fill",
+                tint: VGTokens.Colors.statusWarning,
+                title: ServerImportFormat.detect(trimmed).title,
+                detail: L("Трафик до SOCKS5/HTTP-прокси не шифруется. Рекомендуется использовать как exit-узел за VLESS/Trojan (2-hop).")
+            )
         case .amneziaKey:
             noteCard(
                 icon: "key.fill",

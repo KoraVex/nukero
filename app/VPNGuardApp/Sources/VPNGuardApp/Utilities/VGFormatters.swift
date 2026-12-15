@@ -14,6 +14,8 @@ public enum VGFormatters {
         case "vmess": return "VMess"
         case "trojan": return "Trojan"
         case "shadowsocks": return "Shadowsocks"
+        case "socks", "socks5": return "SOCKS5"
+        case "http": return "HTTP"
         case "wireguard": return "WireGuard"
         case "amneziawg": return "AmneziaWG"
         case "httpupgrade": return "HTTPUpgrade"
@@ -62,6 +64,17 @@ public enum VGFormatters {
             return L("0 Б/с")
         }
         return L("%@/с", "\(formatBytes(b))")
+    }
+
+    /// Compact ASCII speed string for the menu bar (e.g. `0K`, `42K`, `3.2M`).
+    public static func formatSpeedCompact(_ bytesPerSec: Int64) -> String {
+        let b = max(0, bytesPerSec)
+        if b < 1024 { return "\(b)B" }
+        let kb = Double(b) / 1024.0
+        if kb < 1024.0 { return String(format: "%.0fK", kb) }
+        let mb = kb / 1024.0
+        if mb < 1024.0 { return String(format: "%.1fM", mb) }
+        return String(format: "%.1fG", mb / 1024.0)
     }
 
     public static func stripANSI(_ text: String) -> String {
