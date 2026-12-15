@@ -181,28 +181,36 @@ public enum XrayConfigBuilder {
         return changed
     }
 
-    /// Apply every in-place daemon normalization (loopback SOCKS UDP + XHTTP xmux pool). Returns true if changed.
+    /// Force the canonical `log` object. The daemon runs unprivileged and logs through launchd's
+    /// `StandardErrorPath`; any profile-supplied `log.error`/`log.access` file path (legacy or foreign)
+    /// would make it fail with `permission denied`. Returns true if changed.
+    @discardableResult
+    public static func normalizeLog(_ config: inout [String: JSONValue]) -> Bool {
+        let canonical = canonicalLogConfig()
+        if config["log"] == canonical { return false }
+        config["log"] = canonical
+        return true
+    }
+
+    /// Apply every in-place daemon normalization (canonical log, loopback SOCKS UDP + XHTTP xmux pool). Returns true if changed.
     @discardableResult
     public static func normalizeDaemonConfig(_ config: inout [String: JSONValue]) -> Bool {
+        let logChanged = normalizeLog(&config)
         let socksChanged = normalizeSocksInbound(&config)
         let xmuxChanged = normalizeXhttpXmux(&config)
         // Last line of defence: Xray 26 refuses to start with `allowInsecure: true`.
         let tlsChanged = ((try? TLSVerification.normalize(config: &config, strict: false))?.changed) ?? false
-        return socksChanged || xmuxChanged || tlsChanged
+        return logChanged || socksChanged || xmuxChanged || tlsChanged
     }
 
-    /// Return a copy of `xrayConfig` normalized for the daemon, stripping duplicate `log.error == logXrayPath`.
+    /// Return a copy of `xrayConfig` normalized for the daemon (canonical `log`, see `normalizeDaemonConfig`).
+    /// This exact object must be validated and written; `servers.json` is never touched.
     public static func prepareForDaemon(
         _ config: [String: JSONValue],
         paths: NukeroPaths = .system
     ) -> [String: JSONValue] {
         var copy = config
         normalizeDaemonConfig(&copy)
-        if var log = copy["log"]?.objectValue,
-           log["error"]?.stringValue == paths.logXrayPath {
-            log.removeValue(forKey: "error")
-            copy["log"] = .object(log)
-        }
         return copy
     }
 
@@ -393,8 +401,9 @@ public enum XrayConfigBuilder {
             ? paths.xrayBin
             : "/usr/local/bin/xray"
 
+        // Same function the daemon write uses, so the validated object equals the written one.
         var testData = config
-        testData["log"] = canonicalLogConfig()
+        normalizeLog(&testData)
 
         guard let encoded = try? JSONValue.object(testData).encodeData(pretty: true, sortedKeys: false) else {
             return (false, "Failed to encode Xray config for validation")
