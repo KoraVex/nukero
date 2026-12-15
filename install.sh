@@ -257,18 +257,33 @@ else
     echo -e "    ${C_GREEN}✓ Group nukero-proxy (GID 889) already exists${C_RESET}"
 fi
 
-# System user: _nukero_proxy (unprivileged daemon account)
-if ! dscl . -read /Users/_nukero_proxy &>/dev/null; then
-    dscl . -create /Users/_nukero_proxy
-    dscl . -create /Users/_nukero_proxy UserShell /usr/bin/false
-    dscl . -create /Users/_nukero_proxy RealName "Nukero Dedicated Proxy Daemon"
-    dscl . -create /Users/_nukero_proxy UniqueID 489
-    dscl . -create /Users/_nukero_proxy PrimaryGroupID 889
-    dscl . -create /Users/_nukero_proxy NFSHomeDirectory /var/empty
-    echo -e "    ${C_GREEN}✓ Created system user _nukero_proxy (UID 489, GID 889)${C_RESET}"
-else
-    echo -e "    ${C_GREEN}✓ System user _nukero_proxy already exists${C_RESET}"
+# System user: _nukero_proxy (unprivileged daemon account), UID 489 / GID 889.
+# Each attribute is checked on its own, so a record left half-created by an interrupted run is
+# completed instead of skipped. Another account already holding UID 489 is a hard error: macOS
+# refuses the duplicate, and deleting that account needs Full Disk Access (see uninstall.sh).
+PROXY_UID_OWNER="$(dscl . -list /Users UniqueID 2>/dev/null | awk '$2 == 489 { print $1 }' | head -n 1)"
+if [[ -n "${PROXY_UID_OWNER}" && "${PROXY_UID_OWNER}" != "_nukero_proxy" ]]; then
+    echo -e "    ${C_RED}[!] UID 489 already belongs to '${PROXY_UID_OWNER}'. Remove it first: sudo dscl . -delete /Users/${PROXY_UID_OWNER} (Terminal needs Full Disk Access).${C_RESET}" >&2
+    exit 1
 fi
+if ! dscl . -read /Users/_nukero_proxy RecordName &>/dev/null; then
+    dscl . -create /Users/_nukero_proxy
+    echo -e "    ${C_GREEN}✓ Created system user record _nukero_proxy${C_RESET}"
+fi
+nukero_ensure_user_attr() {
+    local attr="$1" value="$2"
+    local current
+    current="$(dscl . -read /Users/_nukero_proxy "${attr}" 2>/dev/null | sed -n "s/^${attr}: //p")"
+    if [[ "${current}" != "${value}" ]]; then
+        dscl . -create /Users/_nukero_proxy "${attr}" "${value}"
+    fi
+}
+nukero_ensure_user_attr UserShell /usr/bin/false
+nukero_ensure_user_attr RealName "Nukero Dedicated Proxy Daemon"
+nukero_ensure_user_attr UniqueID 489
+nukero_ensure_user_attr PrimaryGroupID 889
+nukero_ensure_user_attr NFSHomeDirectory /var/empty
+echo -e "    ${C_GREEN}✓ System user _nukero_proxy (UID 489, GID 889)${C_RESET}"
 
 # Group 890: nukero-tun (dedicated for headless sing-box TUN daemon)
 if ! dscl . -read /Groups/nukero-tun &>/dev/null; then
