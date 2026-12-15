@@ -757,6 +757,29 @@ private func runServer(_ args: [String]) throws -> Int32 {
     }
 }
 
+private func runBackup(_ args: [String]) throws -> Int32 {
+    guard let sub = args.first else {
+        throw CLIError.usage("Usage: vpnguard backup <export|restore> --stdin")
+    }
+    let rest = Array(args.dropFirst())
+    let useStdin = rest.contains("--stdin")
+    guard useStdin else {
+        throw CLIError.usage("Usage: vpnguard backup \(sub) --stdin")
+    }
+    switch sub {
+    case "export":
+        let rawInput = try BoundedStdin.read(maxBytes: 2 * 1024 * 1024)
+        let out = BackupArchive.exportBackup(rawInput: rawInput)
+        return try emitServerOutcome(out, pretty: !out.isError)
+    case "restore":
+        let rawInput = try BoundedStdin.read(maxBytes: 4 * 1024 * 1024)
+        let out = BackupArchive.restoreBackup(rawInput: rawInput)
+        return try emitServerOutcome(out, pretty: !out.isError)
+    default:
+        throw CLIError.usage("Usage: vpnguard backup <export|restore> --stdin")
+    }
+}
+
 private func runInternal(_ args: [String]) throws -> Int32 {
     guard geteuid() == 0 else {
         writeStderr("Error: 'vpnguard internal' requires root privileges")
@@ -1068,6 +1091,8 @@ private func runCLI(arguments: [String]) throws -> Int32 {
         return try runLogs(rest)
     case "server":
         return try runServer(rest)
+    case "backup":
+        return try runBackup(rest)
     case "internal":
         return try runInternal(rest)
     default:

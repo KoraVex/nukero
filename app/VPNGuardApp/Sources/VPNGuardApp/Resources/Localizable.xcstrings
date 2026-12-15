@@ -11824,6 +11824,86 @@
           }
         }
       }
+    },
+    "По умолчанию": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认"
+          }
+        }
+      }
+    },
+    "Всё через VPN": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All via VPN"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部经由 VPN"
+          }
+        }
+      }
+    },
+    "Не удалось установить обработчик горячих клавиш (код %@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to install hotkey handler (code %@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法安装热键处理程序（代码 %@）"
+          }
+        }
+      }
+    },
+    "Сочетание клавиш уже занято другим приложением (код %@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard shortcut is already in use by another app (code %@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快捷键已被其他应用程序占用（代码 %@）"
+          }
+        }
+      }
+    },
+    "Глобальный хоткей (⌃⌥⌘V)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Global Hotkey (⌃⌥⌘V)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全局快捷键 (⌃⌥⌘V)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
