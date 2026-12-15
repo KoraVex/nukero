@@ -33,7 +33,17 @@ public enum SubscriptionCommands {
                 "updatedAt": .int(Int64(sub["updatedAt"]?.intValue ?? 0)),
                 "updateIntervalHours": .int(Int64(sub["updateIntervalHours"]?.intValue ?? SubscriptionParser.defaultUpdateIntervalHours)),
                 "serverCount": .int(Int64(countsBySub[id] ?? 0)),
+                "sendHwid": .bool(sub["sendHwid"]?.boolValue ?? false),
             ]
+            if let announce = sub["announce"]?.stringValue, !announce.isEmpty {
+                obj["announce"] = .string(announce)
+            }
+            if let web = sub["webPageUrl"]?.stringValue, !web.isEmpty {
+                obj["webPageUrl"] = .string(web)
+            }
+            if let support = sub["supportUrl"]?.stringValue, !support.isEmpty {
+                obj["supportUrl"] = .string(support)
+            }
             if let ui = sub["userInfo"]?.objectValue {
                 obj["userInfo"] = .object(ui)
             } else {
@@ -58,6 +68,7 @@ public enum SubscriptionCommands {
             return .error("Expected JSON object with 'url' field")
         }
         let requestedName = reqObj["name"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let sendHwid = reqObj["sendHwid"]?.boolValue ?? false
 
         let validatedURL: URL
         do {
@@ -69,9 +80,13 @@ public enum SubscriptionCommands {
 
         // Fetch OUTSIDE StateLock via unprivileged worker
         let resolvedProber = prober ?? BypassProbeClient(paths: paths, runner: runner)
+        let extraHeaders: [(String, String)] = sendHwid
+            ? SubscriptionHWID.headers(for: validatedURL, paths: paths)
+            : []
         let fetched: SubscriptionFetchResult
         switch resolvedProber.fetchSubscriptionViaUnprivilegedWorker(
             url: validatedURL.absoluteString,
+            extraHeaders: extraHeaders,
             timeout: SubscriptionFetcher.defaultTimeoutSec
         ) {
         case .success(let res):
@@ -98,13 +113,25 @@ public enum SubscriptionCommands {
             finalName = parsedSub.name
         }
 
-        // Parse share links into server profiles
+        // Parse share links & Xray JSON configs into server profiles
         var importedProfiles: [[String: JSONValue]] = []
         var skippedCount = 0
         for link in parsedSub.links {
             do {
                 let res = try ServerImport.parseServerText(link, prober: resolvedProber)
                 importedProfiles.append(res.profile)
+            } catch {
+                skippedCount += 1
+            }
+        }
+        for cfg in parsedSub.jsonConfigs {
+            do {
+                let profile = try ServerProfileBuilder.parseXrayServerJSON(
+                    cfg,
+                    defaultName: finalName,
+                    prober: resolvedProber
+                )
+                importedProfiles.append(profile)
             } catch {
                 skippedCount += 1
             }
@@ -127,9 +154,19 @@ public enum SubscriptionCommands {
             "urlHost": .string(host),
             "updatedAt": .int(nowSec),
             "updateIntervalHours": .int(Int64(parsedSub.updateIntervalHours)),
+            "sendHwid": .bool(sendHwid),
         ]
         if let ui = parsedSub.userInfo {
             subRecord["userInfo"] = encodeUserInfo(ui)
+        }
+        if let announce = parsedSub.announce {
+            subRecord["announce"] = .string(announce)
+        }
+        if let web = parsedSub.webPageUrl {
+            subRecord["webPageUrl"] = .string(web)
+        }
+        if let support = parsedSub.supportUrl {
+            subRecord["supportUrl"] = .string(support)
         }
 
         do {
@@ -164,6 +201,7 @@ public enum SubscriptionCommands {
 
     public static func refreshSubscription(
         rawInput: String,
+        background: Bool = false,
         paths: VPNGuardPaths = .system,
         runner: CommandRunner = BoundedProcess(),
         prober: BypassProbing? = nil
@@ -173,6 +211,7 @@ public enum SubscriptionCommands {
               !subId.isEmpty else {
             return .error("Expected JSON object with 'id' field")
         }
+        let requestedSendHwid = req["sendHwid"]?.boolValue
 
         let resolvedProber = prober ?? BypassProbeClient(paths: paths, runner: runner)
 
@@ -193,10 +232,15 @@ public enum SubscriptionCommands {
         }
         let host = validatedURL.host ?? "Subscription"
         let existingName = existingSub["name"]?.stringValue ?? host
+        let effectiveSendHwid = requestedSendHwid ?? (existingSub["sendHwid"]?.boolValue ?? false)
+        let extraHeaders: [(String, String)] = effectiveSendHwid
+            ? SubscriptionHWID.headers(for: validatedURL, paths: paths)
+            : []
 
         let fetched: SubscriptionFetchResult
         switch resolvedProber.fetchSubscriptionViaUnprivilegedWorker(
             url: validatedURL.absoluteString,
+            extraHeaders: extraHeaders,
             timeout: SubscriptionFetcher.defaultTimeoutSec
         ) {
         case .success(let res):
@@ -222,6 +266,18 @@ public enum SubscriptionCommands {
             do {
                 let res = try ServerImport.parseServerText(link, prober: resolvedProber)
                 freshProfiles.append(res.profile)
+            } catch {
+                skippedCount += 1
+            }
+        }
+        for cfg in parsedSub.jsonConfigs {
+            do {
+                let profile = try ServerProfileBuilder.parseXrayServerJSON(
+                    cfg,
+                    defaultName: existingName,
+                    prober: resolvedProber
+                )
+                freshProfiles.append(profile)
             } catch {
                 skippedCount += 1
             }
@@ -314,6 +370,9 @@ public enum SubscriptionCommands {
                     if sid == activeId || referencedRelayIds.contains(sid) {
                         // Detach instead of deleting to avoid breaking active tunnel or relay chain
                         s.removeValue(forKey: "subscriptionId")
+                        if background && sid == activeId {
+                            s["orphaned"] = .bool(true)
+                        }
                         finalServers.append(s)
                         detachedCount += 1
                     } else {
@@ -324,8 +383,24 @@ public enum SubscriptionCommands {
 
                 subObj["updatedAt"] = .int(nowSec)
                 subObj["updateIntervalHours"] = .int(Int64(parsedSub.updateIntervalHours))
+                subObj["sendHwid"] = .bool(effectiveSendHwid)
                 if let ui = parsedSub.userInfo {
                     subObj["userInfo"] = encodeUserInfo(ui)
+                }
+                if let announce = parsedSub.announce {
+                    subObj["announce"] = .string(announce)
+                } else {
+                    subObj.removeValue(forKey: "announce")
+                }
+                if let web = parsedSub.webPageUrl {
+                    subObj["webPageUrl"] = .string(web)
+                } else {
+                    subObj.removeValue(forKey: "webPageUrl")
+                }
+                if let support = parsedSub.supportUrl {
+                    subObj["supportUrl"] = .string(support)
+                } else {
+                    subObj.removeValue(forKey: "supportUrl")
                 }
                 subs[subIdx] = .object(subObj)
 
@@ -335,17 +410,25 @@ public enum SubscriptionCommands {
                 try ServerStore.save(store, paths: paths)
 
                 var reactivated = false
+                var needsReconnect = false
                 if activeServerChanged && !activeId.isEmpty {
-                    let actRes = ServerActivator.activate(
-                        serverId: activeId,
-                        paths: paths,
-                        runner: runner,
-                        prober: resolvedProber
-                    )
-                    if !actRes.ok {
-                        return .error("Subscription saved, but re-applying active server failed: \(actRes.message)")
+                    if background {
+                        // Background refresh never drops a live session: signal UI to reconnect when ready.
+                        try? AtomicFile.write(Data("1\n".utf8), to: paths.needsReconnectPath, mode: 0o644)
+                        needsReconnect = true
+                    } else {
+                        let actRes = ServerActivator.activate(
+                            serverId: activeId,
+                            paths: paths,
+                            runner: runner,
+                            prober: resolvedProber
+                        )
+                        if !actRes.ok {
+                            return .error("Subscription saved, but re-applying active server failed: \(actRes.message)")
+                        }
+                        try? FileManager.default.removeItem(atPath: paths.needsReconnectPath)
+                        reactivated = true
                     }
-                    reactivated = true
                 }
 
                 return .ok(.object([
@@ -357,6 +440,7 @@ public enum SubscriptionCommands {
                     "detachedCount": .int(Int64(detachedCount)),
                     "skippedCount": .int(Int64(skippedCount)),
                     "reactivated": .bool(reactivated),
+                    "needsReconnect": .bool(needsReconnect),
                 ]))
             }
         } catch {

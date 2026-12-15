@@ -22,6 +22,8 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
     public let subscriptionId: String?
     /// True when a VLESS profile uses non-`"none"` encryption (e.g. ML-KEM-768 PQ).
     public let vlessEncryption: Bool
+    /// True when a background subscription refresh dropped this active server from the panel.
+    public let orphaned: Bool
 
     /// Longest display name the backend accepts, counted in Unicode scalars like the
     /// backend's code points (a flag emoji is two).
@@ -61,6 +63,7 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
         case relayServerName
         case subscriptionId
         case vlessEncryption
+        case orphaned
     }
 
     public init(
@@ -79,7 +82,8 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
         relayServerId: String? = nil,
         relayServerName: String? = nil,
         subscriptionId: String? = nil,
-        vlessEncryption: Bool = false
+        vlessEncryption: Bool = false,
+        orphaned: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -98,6 +102,7 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
         self.relayServerName = relayServerName
         self.subscriptionId = subscriptionId
         self.vlessEncryption = vlessEncryption
+        self.orphaned = orphaned
     }
 
     public init(from decoder: Decoder) throws {
@@ -119,6 +124,7 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
         self.relayServerName = try container.decodeIfPresent(String.self, forKey: .relayServerName)
         self.subscriptionId = try container.decodeIfPresent(String.self, forKey: .subscriptionId)
         self.vlessEncryption = try container.decodeIfPresent(Bool.self, forKey: .vlessEncryption) ?? false
+        self.orphaned = try container.decodeIfPresent(Bool.self, forKey: .orphaned) ?? false
     }
 
     public var isUnencryptedProxy: Bool {
@@ -260,6 +266,10 @@ public struct SubscriptionInfo: Codable, Identifiable, Equatable, Sendable {
     public let updateIntervalHours: Int
     public let userInfo: SubscriptionUserInfo?
     public let serverCount: Int
+    public let announce: String?
+    public let webPageUrl: String?
+    public let supportUrl: String?
+    public let sendHwid: Bool
 
     public init(
         id: String,
@@ -268,7 +278,11 @@ public struct SubscriptionInfo: Codable, Identifiable, Equatable, Sendable {
         updatedAt: Int64,
         updateIntervalHours: Int = 24,
         userInfo: SubscriptionUserInfo? = nil,
-        serverCount: Int = 0
+        serverCount: Int = 0,
+        announce: String? = nil,
+        webPageUrl: String? = nil,
+        supportUrl: String? = nil,
+        sendHwid: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -277,6 +291,30 @@ public struct SubscriptionInfo: Codable, Identifiable, Equatable, Sendable {
         self.updateIntervalHours = updateIntervalHours
         self.userInfo = userInfo
         self.serverCount = serverCount
+        self.announce = announce
+        self.webPageUrl = webPageUrl
+        self.supportUrl = supportUrl
+        self.sendHwid = sendHwid
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, urlHost, updatedAt, updateIntervalHours, userInfo, serverCount
+        case announce, webPageUrl, supportUrl, sendHwid
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        urlHost = try c.decode(String.self, forKey: .urlHost)
+        updatedAt = try c.decode(Int64.self, forKey: .updatedAt)
+        updateIntervalHours = try c.decodeIfPresent(Int.self, forKey: .updateIntervalHours) ?? 24
+        userInfo = try c.decodeIfPresent(SubscriptionUserInfo.self, forKey: .userInfo)
+        serverCount = try c.decodeIfPresent(Int.self, forKey: .serverCount) ?? 0
+        announce = try c.decodeIfPresent(String.self, forKey: .announce)
+        webPageUrl = try c.decodeIfPresent(String.self, forKey: .webPageUrl)
+        supportUrl = try c.decodeIfPresent(String.self, forKey: .supportUrl)
+        sendHwid = try c.decodeIfPresent(Bool.self, forKey: .sendHwid) ?? false
     }
 }
 

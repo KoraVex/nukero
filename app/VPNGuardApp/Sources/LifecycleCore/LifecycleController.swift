@@ -346,6 +346,7 @@ public enum LifecycleController {
         }
 
         RelayEndpointResolver.syncActiveServerMetadata(paths: paths)
+        try? FileManager.default.removeItem(atPath: paths.needsReconnectPath)
 
         let engine = UpstreamEngineRegistry.activeEngine(paths: paths)
         if engine == .amneziaWG {

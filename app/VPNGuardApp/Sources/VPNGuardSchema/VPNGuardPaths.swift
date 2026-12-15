@@ -3,7 +3,7 @@ import Foundation
 /// Single source of truth for the CLI/backend version string; kept in sync with root `VERSION`
 /// and verified by `ContractTests`.
 public enum VPNGuardVersion {
-    public static let current = "1.1.0"
+    public static let current = "1.2.0"
 }
 
 /// Shared numeric and protocol constants.
@@ -48,7 +48,9 @@ public struct VPNGuardPaths: Equatable, Sendable {
     public let dbDir: String
     public let desiredStatePath: String
     public let failoverSettingsPath: String
+    public let deviceIdPath: String
     public let failoverStatePath: String
+    public let needsReconnectPath: String
     public let awgStatusDir: String
     public let awgStatusPath: String
 
@@ -89,6 +91,7 @@ public struct VPNGuardPaths: Equatable, Sendable {
         self.pauseTokenFile = (runDir as NSString).appendingPathComponent("pause_token")
         self.pauseWatcherPidFile = (runDir as NSString).appendingPathComponent("pause_watcher.pid")
         self.failoverStatePath = (runDir as NSString).appendingPathComponent("failover_state.json")
+        self.needsReconnectPath = (runDir as NSString).appendingPathComponent("needs_reconnect")
 
         self.etcDir = etcDir
         self.rulesFilePath = (etcDir as NSString).appendingPathComponent("rules.json")
@@ -106,6 +109,7 @@ public struct VPNGuardPaths: Equatable, Sendable {
         self.dbDir = dbDir
         self.desiredStatePath = (dbDir as NSString).appendingPathComponent("desired_state")
         self.failoverSettingsPath = (dbDir as NSString).appendingPathComponent("failover.json")
+        self.deviceIdPath = (dbDir as NSString).appendingPathComponent("device_id")
         self.awgStatusDir = (dbDir as NSString).appendingPathComponent("awg")
         self.awgStatusPath = (self.awgStatusDir as NSString).appendingPathComponent("status.json")
 

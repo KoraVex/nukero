@@ -313,12 +313,29 @@ public final class VPNGuardService {
         return try jsonDecoder.decode([SubscriptionInfo].self, from: data)
     }
 
-    public func importSubscription(url: String, name: String? = nil) async throws -> Int {
-        var payload: [String: String] = ["url": url.trimmingCharacters(in: .whitespacesAndNewlines)]
+    public struct ExportedServer: Sendable, Equatable, Identifiable {
+        public let id: String
+        public let name: String
+        public let format: String
+        public let payload: String
+
+        public init(id: String, name: String, format: String, payload: String) {
+            self.id = id
+            self.name = name
+            self.format = format
+            self.payload = payload
+        }
+    }
+
+    public func importSubscription(url: String, name: String? = nil, sendHwid: Bool = false) async throws -> Int {
+        var payload: [String: Any] = ["url": url.trimmingCharacters(in: .whitespacesAndNewlines)]
         if let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
             payload["name"] = name
         }
-        let data = try JSONEncoder().encode(payload)
+        if sendHwid {
+            payload["sendHwid"] = true
+        }
+        let data = try JSONSerialization.data(withJSONObject: payload)
         let result = await executor.execute(arguments: ["server", "sub-import", "--stdin"], stdinData: data, timeout: 30.0)
         guard result.isSuccess else {
             let errorDetails = result.stderr.isEmpty ? result.stdout : result.stderr
@@ -332,8 +349,12 @@ public final class VPNGuardService {
         return 0
     }
 
-    public func refreshSubscription(id: String) async throws -> (added: Int, updated: Int, removed: Int) {
-        let data = try JSONEncoder().encode(["id": id])
+    public func refreshSubscription(id: String, sendHwid: Bool? = nil) async throws -> (added: Int, updated: Int, removed: Int) {
+        var payload: [String: Any] = ["id": id]
+        if let sendHwid {
+            payload["sendHwid"] = sendHwid
+        }
+        let data = try JSONSerialization.data(withJSONObject: payload)
         let result = await executor.execute(arguments: ["server", "sub-refresh", "--stdin"], stdinData: data, timeout: 35.0)
         guard result.isSuccess else {
             let errorDetails = result.stderr.isEmpty ? result.stdout : result.stderr
@@ -348,6 +369,50 @@ public final class VPNGuardService {
             )
         }
         return (0, 0, 0)
+    }
+
+    /// Exports a server profile (`uri`, `awg-conf`, or `xray-json`) via admin password prompt (`osascript`),
+    /// intentionally NOT via passwordless `sudoers`. Result stays strictly in memory.
+    public func exportServer(id: String) async throws -> ExportedServer {
+        let reqData = try JSONSerialization.data(withJSONObject: ["id": id])
+        let reqJSON = String(decoding: reqData, as: UTF8.self)
+        let script = """
+        on run argv
+            set reqJson to item 1 of argv
+            set cmd to "printf '%s' " & quoted form of reqJson & " | /usr/local/bin/vpnguard server export --stdin"
+            do shell script cmd with administrator privileges without altering line endings
+        end run
+        """
+
+        return try await Task.detached(priority: .userInitiated) {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            proc.arguments = ["-e", script, "--", reqJSON]
+            let outPipe = Pipe()
+            let errPipe = Pipe()
+            proc.standardOutput = outPipe
+            proc.standardError = errPipe
+            try proc.run()
+            let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
+            let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+            proc.waitUntilExit()
+
+            guard proc.terminationStatus == 0 else {
+                let errStr = String(decoding: errData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                if errStr.contains("-128") || errStr.localizedCaseInsensitiveContains("cancel") {
+                    throw VPNGuardError.commandFailed(L("Экспорт отменён"))
+                }
+                throw VPNGuardError.commandFailed(errStr.isEmpty ? L("Не удалось экспортировать сервер") : errStr)
+            }
+
+            guard let obj = try? JSONSerialization.jsonObject(with: outData) as? [String: Any],
+                  let payload = obj["payload"] as? String,
+                  let format = obj["format"] as? String else {
+                throw VPNGuardError.commandFailed(L("Некорректный ответ экспорта"))
+            }
+            let name = obj["name"] as? String ?? "VPNGuard"
+            return ExportedServer(id: id, name: name, format: format, payload: payload)
+        }.value
     }
 
     public func deleteSubscription(id: String) async throws {

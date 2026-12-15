@@ -55,6 +55,24 @@ public struct MenuBarExtraView: View {
                     activePauseBanner(endDate: pauseEnd)
                 }
 
+                if vm.status.needsReconnect == true, let active = vm.activeServer {
+                    VGCard(padding: VGPrimitives.Space.s8, accentBorder: VGTokens.Colors.statusWarning.opacity(0.6)) {
+                        HStack(spacing: VGPrimitives.Space.s8) {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(VGTokens.Typography.captionStrong)
+                                .foregroundStyle(VGTokens.Colors.statusWarning)
+                            Text(L("Конфиг обновлён"))
+                                .font(VGTokens.Typography.caption)
+                                .lineLimit(1)
+                            Spacer()
+                            SakugaButton(L("Переподключить"), variant: .primary, impact: .medium, compact: true) {
+                                Task { _ = await vm.activateServer(id: active.id) }
+                            }
+                            .disabled(vm.activatingServerId != nil)
+                        }
+                    }
+                }
+
                 // MARK: - Block 2: Location / Server + Exit IP + Inline Switcher
                 serverAndLocationCard
             }

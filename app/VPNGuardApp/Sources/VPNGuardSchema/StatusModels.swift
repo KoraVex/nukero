@@ -252,6 +252,8 @@ public struct SystemStatus: Codable, Equatable, Sendable {
     public let upstream: UpstreamEngineStatus?
     /// `nil` from backends before 3.4.0, which have no netwatch failover.
     public let failover: FailoverStatus?
+    /// True when a background subscription refresh updated the active server config without disrupting the live session.
+    public let needsReconnect: Bool?
 
     public init(
         isProtectionOn: Bool,
@@ -280,7 +282,8 @@ public struct SystemStatus: Codable, Equatable, Sendable {
         netwatchActive: Bool?,
         captivePauseActive: Bool? = nil,
         upstream: UpstreamEngineStatus? = nil,
-        failover: FailoverStatus? = nil
+        failover: FailoverStatus? = nil,
+        needsReconnect: Bool? = nil
     ) {
         self.isProtectionOn = isProtectionOn
         self.pfActive = pfActive
@@ -309,6 +312,7 @@ public struct SystemStatus: Codable, Equatable, Sendable {
         self.captivePauseActive = captivePauseActive
         self.upstream = upstream
         self.failover = failover
+        self.needsReconnect = needsReconnect
     }
 
     enum CodingKeys: String, CodingKey {
@@ -339,6 +343,7 @@ public struct SystemStatus: Codable, Equatable, Sendable {
         case captivePauseActive
         case upstream
         case failover
+        case needsReconnect
     }
 
     private enum LegacySnakeCodingKeys: String, CodingKey {
@@ -385,6 +390,7 @@ public struct SystemStatus: Codable, Equatable, Sendable {
             ?? legacy.decodeIfPresent(Bool.self, forKey: .captivePauseActive)
         upstream = try? container.decodeIfPresent(UpstreamEngineStatus.self, forKey: .upstream)
         failover = try? container.decodeIfPresent(FailoverStatus.self, forKey: .failover)
+        needsReconnect = try? container.decodeIfPresent(Bool.self, forKey: .needsReconnect)
     }
 
     /// Active upstream engine; backends without the `upstream` block only run Xray.

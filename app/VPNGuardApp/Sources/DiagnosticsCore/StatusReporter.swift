@@ -185,6 +185,7 @@ public enum StatusReporter {
             "clashApiSecret": clashSecret.map(JSONValue.string) ?? .null,
             "pauseUntil": activePauseUntil.map { .int(Int64($0)) } ?? .null,
             "failover": FailoverSettings.statusBlock(paths: paths),
+            "needsReconnect": .bool(FileManager.default.fileExists(atPath: paths.needsReconnectPath)),
         ])
 
         var human = ""
