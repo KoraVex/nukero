@@ -16,8 +16,21 @@ public enum PauseStateStore {
         return val
     }
 
+    /// "A pause file with a positive timestamp exists" — expired values still count until
+    /// `resume-if-expired` removes the files, which is what lifecycle/activation code relies on.
+    /// Not the same as `isPauseInEffect`; do not use this one to ask "is protection paused right now".
     public static func isCaptivePauseActive(paths: NukeroPaths = .system, pauseFile: String? = nil) -> Bool {
         readPauseUntil(paths: paths, pauseFile: pauseFile) != nil
+    }
+
+    /// The single rule for "a captive pause is in effect now": the pause token exists, or `pause_until`
+    /// holds a timestamp still in the future. Used by `nukero-netwatch` (failover gating) and by the CLI's
+    /// `expect` check of automatic switches, so the two can never disagree.
+    public static func isPauseInEffect(paths: NukeroPaths = .system, now: Date = Date()) -> Bool {
+        if FileManager.default.fileExists(atPath: paths.pauseTokenFile) { return true }
+        guard let raw = try? String(contentsOfFile: paths.pauseUntilFile, encoding: .utf8),
+              let ts = TimeInterval(raw.trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
+        return ts > now.timeIntervalSince1970
     }
 
     public static func readPauseToken(paths: NukeroPaths = .system, tokenFile: String? = nil) -> String? {

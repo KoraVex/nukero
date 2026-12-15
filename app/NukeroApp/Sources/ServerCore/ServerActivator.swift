@@ -10,9 +10,118 @@ import NukeroSchema
 /// Atomic server activation (engine config + sing-box + PF egress + daemon restart with full rollback)
 /// and `awg.json` endpoint syncing.
 public enum ServerActivator {
+    /// What a failed online activation left behind. `restored`: every rollback step succeeded.
+    /// `recovering`: some step failed — the kill-switch (PF) stays armed, so nothing leaks, but the
+    /// previous server is not confirmed running; the daemon watchdog / netwatch keep repairing it.
+    public enum RollbackOutcome: Equatable, Sendable {
+        case restored
+        case recovering(failedSteps: [String])
+    }
+
     public struct ActivationResult: Equatable, Sendable {
         public let ok: Bool
         public let message: String
+        public let rollback: RollbackOutcome?
+
+        public init(ok: Bool, message: String, rollback: RollbackOutcome? = nil) {
+            self.ok = ok
+            self.message = message
+            self.rollback = rollback
+        }
+    }
+
+    public struct RollbackSnapshot: Sendable {
+        public var prevXrayData: Data?
+        public var prevAWGData: Data?
+        public var prevSBData: Data?
+        public var prevEgressData: Data?
+        public var prevActiveId: String
+        public var prevEngine: UpstreamEngineKind
+        public var daemonsRestarted: Bool
+
+        public init(prevXrayData: Data?, prevAWGData: Data?, prevSBData: Data?, prevEgressData: Data?,
+                    prevActiveId: String, prevEngine: UpstreamEngineKind, daemonsRestarted: Bool) {
+            self.prevXrayData = prevXrayData
+            self.prevAWGData = prevAWGData
+            self.prevSBData = prevSBData
+            self.prevEgressData = prevEgressData
+            self.prevActiveId = prevActiveId
+            self.prevEngine = prevEngine
+            self.daemonsRestarted = daemonsRestarted
+        }
+    }
+
+    public static func rollbackOutcome(failedSteps: [String]) -> RollbackOutcome {
+        failedSteps.isEmpty ? .restored : .recovering(failedSteps: failedSteps)
+    }
+
+    public static func rollbackMessage(base: String, outcome: RollbackOutcome) -> String {
+        switch outcome {
+        case .restored:
+            return "\(base). Rollback successfully performed."
+        case .recovering(let steps):
+            return "\(base). Rollback incomplete (\(steps.joined(separator: ", "))): protection is recovering — "
+                + "the kill-switch stays armed and the previous server is being restored."
+        }
+    }
+
+    /// Restores the files, PF egress anchor, store and daemons as they were before the activation.
+    /// Every step is attempted even if an earlier one failed; the names of the failed steps are returned.
+    public static func rollbackActivation(
+        _ snap: RollbackSnapshot,
+        store: [String: JSONValue],
+        storePath: String?,
+        paths: NukeroPaths,
+        runner: CommandRunner
+    ) -> [String] {
+        var failed: [String] = []
+        let fm = FileManager.default
+        func attempt(_ name: String, _ body: () throws -> Void) {
+            do { try body() } catch { failed.append(name) }
+        }
+        if let data = snap.prevXrayData {
+            attempt("xray.json") { try AtomicFile.write(data, to: paths.xrayConfPath, mode: 0o640, groupName: "nukero-proxy") }
+        }
+        if let data = snap.prevAWGData {
+            attempt("awg.json") { try AtomicFile.write(data, to: paths.awgConfPath, mode: 0o640, groupName: "nukero-proxy") }
+        }
+        if let data = snap.prevSBData {
+            attempt("sing-box.json") { try AtomicFile.write(data, to: paths.singboxConfPath, mode: 0o600) }
+        }
+        if let data = snap.prevEgressData {
+            var written = true
+            do { try AtomicFile.write(data, to: paths.pfEgressFile, mode: 0o644) } catch {
+                written = false
+                failed.append("pf egress file")
+            }
+            if written {
+                let res = runner.run("/sbin/pfctl", ["-a", "nukero/egress", "-f", paths.pfEgressFile], timeout: 10.0)
+                if !res.succeeded { failed.append("pf egress load") }
+            }
+        } else if fm.fileExists(atPath: paths.pfEgressFile) {
+            do {
+                try fm.removeItem(atPath: paths.pfEgressFile)
+                let res = runner.run("/sbin/pfctl", ["-a", "nukero/egress", "-F", "all"], timeout: 10.0)
+                if !res.succeeded { failed.append("pf egress flush") }
+            } catch {
+                failed.append("pf egress file")
+            }
+        }
+        var restoredStore = store
+        restoredStore["activeId"] = .string(snap.prevActiveId)
+        attempt("server store") { try ServerStore.save(restoredStore, paths: paths, storePath: storePath) }
+        if snap.daemonsRestarted {
+            let engine = UpstreamEngineRegistry.startEngine(snap.prevEngine, timeout: 10.0, paths: paths, runner: runner)
+            if !engine.ok { failed.append("engine restart") }
+            let sb = Launchctl.startOrRestart(
+                service: "system/com.nukero.singbox",
+                plistPath: "/Library/LaunchDaemons/com.nukero.singbox.plist",
+                timeout: 10.0,
+                runner: runner
+            )
+            if !sb.ok { failed.append("sing-box restart") }
+        }
+        return failed
     }
 
     public static func activate(
@@ -202,34 +311,14 @@ public enum ServerActivator {
         let prevEgressData = fm.contents(atPath: paths.pfEgressFile)
         var daemonsRestarted = false
 
-        func rollback() {
-            if let prevXrayData {
-                try? AtomicFile.write(prevXrayData, to: paths.xrayConfPath, mode: 0o640, groupName: "nukero-proxy")
-            }
-            if let prevAWGData {
-                try? AtomicFile.write(prevAWGData, to: paths.awgConfPath, mode: 0o640, groupName: "nukero-proxy")
-            }
-            if let prevSBData {
-                try? AtomicFile.write(prevSBData, to: paths.singboxConfPath, mode: 0o600)
-            }
-            if let prevEgressData {
-                try? AtomicFile.write(prevEgressData, to: paths.pfEgressFile, mode: 0o644)
-                _ = runner.run("/sbin/pfctl", ["-a", "nukero/egress", "-f", paths.pfEgressFile], timeout: 10.0)
-            } else if fm.fileExists(atPath: paths.pfEgressFile) {
-                try? fm.removeItem(atPath: paths.pfEgressFile)
-                _ = runner.run("/sbin/pfctl", ["-a", "nukero/egress", "-F", "all"], timeout: 10.0)
-            }
-            store["activeId"] = .string(prevActiveId)
-            try? ServerStore.save(store, paths: paths, storePath: storePath)
-            if daemonsRestarted {
-                _ = UpstreamEngineRegistry.startEngine(prevEngine, timeout: 10.0, paths: paths, runner: runner)
-                _ = Launchctl.startOrRestart(
-                    service: "system/com.nukero.singbox",
-                    plistPath: "/Library/LaunchDaemons/com.nukero.singbox.plist",
-                    timeout: 10.0,
-                    runner: runner
-                )
-            }
+        /// Rolls back and returns what is left to recover (see `RollbackOutcome`).
+        func rollback() -> RollbackOutcome {
+            let failed = rollbackActivation(
+                RollbackSnapshot(prevXrayData: prevXrayData, prevAWGData: prevAWGData, prevSBData: prevSBData,
+                                 prevEgressData: prevEgressData, prevActiveId: prevActiveId, prevEngine: prevEngine,
+                                 daemonsRestarted: daemonsRestarted),
+                store: store, storePath: storePath, paths: paths, runner: runner)
+            return rollbackOutcome(failedSteps: failed)
         }
 
         do {
@@ -247,8 +336,12 @@ public enum ServerActivator {
             let portRange = RelayEndpointResolver.extractPortRange(from: servers[egressIdx].objectValue ?? server)
             let egRes = PFEgress.apply(ips: resolvedIPs, port: String(port), udpPortRange: portRange, file: paths.pfEgressFile, load: true, runner: runner)
             if !egRes.ok {
-                rollback()
-                return ActivationResult(ok: false, message: "Failed updating PF sub-anchor nukero/egress: \(egRes.message)")
+                let outcome = rollback()
+                return ActivationResult(
+                    ok: false,
+                    message: rollbackMessage(base: "Failed updating PF sub-anchor nukero/egress: \(egRes.message)", outcome: outcome),
+                    rollback: outcome
+                )
             }
 
             // 2. Atomically replace engine config and sing-box.json
@@ -312,11 +405,12 @@ public enum ServerActivator {
             }
 
             if !daemonsOK {
-                rollback()
+                let outcome = rollback()
                 let detail = lastFailures.isEmpty ? "health check failed" : lastFailures.joined(separator: ", ")
                 return ActivationResult(
                     ok: false,
-                    message: "Daemons failed health check after activation (\(detail)). Rollback successfully performed."
+                    message: rollbackMessage(base: "Daemons failed health check after activation (\(detail))", outcome: outcome),
+                    rollback: outcome
                 )
             }
 
@@ -329,8 +423,12 @@ public enum ServerActivator {
             try? FileManager.default.removeItem(atPath: paths.needsReconnectPath)
             return ActivationResult(ok: true, message: "Server '\(serverName)' successfully activated")
         } catch {
-            rollback()
-            return ActivationResult(ok: false, message: "Failed applying server configuration: \(error)")
+            let outcome = rollback()
+            return ActivationResult(
+                ok: false,
+                message: rollbackMessage(base: "Failed applying server configuration: \(error)", outcome: outcome),
+                rollback: outcome
+            )
         }
     }
 

@@ -66,10 +66,19 @@ public struct FailoverContext: Equatable {
     /// The owner's automatic failback setting (`failover.json` `failback`): off keeps the
     /// fallback server until someone switches by hand.
     public var failbackEnabled: Bool
+    /// `generation` of `failover.json` (every settings write bumps it).
+    public var settingsGeneration: Int
+    /// `desired_state == on`, kept apart from `protectionWanted` so the CLI can compare each field.
+    public var desiredStateOn: Bool
+    public var captivePauseActive: Bool
 
     public init(enabled: Bool, protectionWanted: Bool, hasNetwork: Bool, activeServerId: String?,
                 preferredServerId: String?, serverCount: Int, engine: String?, isLowPowerMode: Bool = false,
-                failbackEnabled: Bool = true) {
+                failbackEnabled: Bool = true, settingsGeneration: Int = 0,
+                desiredStateOn: Bool = true, captivePauseActive: Bool = false) {
+        self.settingsGeneration = settingsGeneration
+        self.desiredStateOn = desiredStateOn
+        self.captivePauseActive = captivePauseActive
         self.enabled = enabled
         self.protectionWanted = protectionWanted
         self.hasNetwork = hasNetwork

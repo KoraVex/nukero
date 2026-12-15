@@ -51,8 +51,15 @@ public enum FailoverSettings {
         try write(enabled: readEnabled(settingsPath: target), failback: failback, to: target)
     }
 
+    /// `generation` of `failover.json`: bumped by every write so automatic switches can tell that the
+    /// owner changed the settings (even off and on again) while they were deciding. Missing = 0.
+    public static func readGeneration(paths: NukeroPaths = .system, settingsPath: String? = nil) -> Int {
+        ActivationExpectation.readSettingsGeneration(path: settingsPath ?? paths.failoverSettingsPath)
+    }
+
     private static func write(enabled: Bool, failback: Bool, to target: String) throws {
-        let payload = "{\"enabled\": \(enabled ? "true" : "false"), \"failback\": \(failback ? "true" : "false")}\n"
+        let generation = ActivationExpectation.readSettingsGeneration(path: target) + 1
+        let payload = "{\"enabled\": \(enabled ? "true" : "false"), \"failback\": \(failback ? "true" : "false"), \"generation\": \(generation)}\n"
         try AtomicFile.writeText(payload, to: target, mode: 0o644)
     }
 

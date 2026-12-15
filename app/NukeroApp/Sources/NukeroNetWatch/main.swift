@@ -6,6 +6,7 @@ import IOKit.pwr_mgt
 import LifecycleCore
 import NetWatchCore
 import ServerCore
+import StateCore
 import SysNetCore
 import NukeroSchema
 
@@ -343,15 +344,7 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost {
     }
 
     var isCaptivePauseActive: Bool {
-        if FileManager.default.fileExists(atPath: pauseTokenPath) {
-            return true
-        }
-        if let raw = try? String(contentsOfFile: pauseUntilPath, encoding: .utf8),
-           let ts = TimeInterval(raw.trimmingCharacters(in: .whitespacesAndNewlines)),
-           ts > Date().timeIntervalSince1970 {
-            return true
-        }
-        return false
+        PauseStateStore.isPauseInEffect()
     }
 
     var activeServerMetadata: Data? {
@@ -389,6 +382,10 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost {
 
     var isLowPowerMode: Bool {
         ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+
+    var failoverSettingsGeneration: Int {
+        FailoverSettings.readGeneration(settingsPath: failoverSettingsPath)
     }
 
     var hasPrimaryNetwork: Bool {

@@ -15,6 +15,18 @@ final class FailoverSettingsTests: XCTestCase {
         paths = NukeroPaths.under(root: tmpDir.path)
     }
 
+    func testEveryWriteBumpsTheGenerationAndKeepsTheFlags() throws {
+        XCTAssertEqual(FailoverSettings.readGeneration(paths: paths), 0)
+        try FailoverSettings.writeEnabled(false, paths: paths)
+        XCTAssertEqual(FailoverSettings.readGeneration(paths: paths), 1)
+        try FailoverSettings.writeEnabled(true, paths: paths)          // off -> on is a change too
+        XCTAssertEqual(FailoverSettings.readGeneration(paths: paths), 2)
+        try FailoverSettings.writeFailback(false, paths: paths)
+        XCTAssertEqual(FailoverSettings.readGeneration(paths: paths), 3)
+        XCTAssertTrue(FailoverSettings.readEnabled(paths: paths))
+        XCTAssertFalse(FailoverSettings.readFailback(paths: paths))
+    }
+
     override func tearDownWithError() throws {
         try? FileManager.default.removeItem(at: tmpDir)
     }
