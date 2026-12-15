@@ -48,7 +48,7 @@
 
 3. **Hysteria 2 + Salamander + Port Hopping (`udphop`):**
    - Outbound: `"protocol": "hysteria"`, `"settings": { "version": 2, "address": "<host>", "port": <port> }`.
-   - Transport: `"network": "hysteria"`, `"hysteriaSettings": { "version": 2, "auth": "<auth>" }`, `"security": "tls"`, `"tlsSettings": { "serverName": "<sni>", "allowInsecure": <bool> }`.
+   - Transport: `"network": "hysteria"`, `"hysteriaSettings": { "version": 2, "auth": "<auth>" }`, `"security": "tls"`, `"tlsSettings": { "serverName": "<sni>" }` (+ `"pinnedPeerCertSha256"` из `pinSHA256=`; `allowInsecure` в Xray 26.11.9 удалён, `insecure=1` без пина проверку не отключает — см. `TLSVerification`, ARCHITECTURE §4.3).
    - Salamander: `finalmask.udp` элемент `{"type": "salamander", "settings": {"password": "<obfs-password>"}}`.
    - Port hopping (`mport=start-end`): `finalmask.udp` элемент `{"type": "udphop", "settings": {"mode": "intervalremote", "interval": "15-30", "remotePorts": "<start>-<end>"}}`.
    - Hysteria 2 как exit-узел в 2-hop за TCP-релеем не поддерживается в первой версии (явная ошибка в `buildChainedConfig`).
