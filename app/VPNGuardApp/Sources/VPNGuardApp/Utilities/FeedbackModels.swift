@@ -7,7 +7,7 @@ import VPNGuardSchema
 public enum FeedbackEndpoint {
     /// The owner's deployment of `services/feedback/Code.gs` (see its README). Not a secret: the
     /// receiver rate-limits. Empty would mean "sending is not configured".
-    public static let configuredURLString = "https://script.google.com/macros/s/AKfycbwXhAWQBgZILTKLTxE-Om5R5Q82O0E_LydSL04qDG12X731fH6jdqEspr4syroik7eC/exec"
+    public static let configuredURLString = "https://script.google.com/macros/s/AKfycbx-3qC4Wvc8o5M0LT_Y6CkIdxNEVZyR3s3OjhwiICSlQaJir8z-Pcea129G6EF1I7s3/exec"
 
     /// Accepts only `https://script.google.com/macros/s/<id>/exec` so a tampered default can
     /// never send reports anywhere else.
