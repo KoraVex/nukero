@@ -46,6 +46,25 @@ public enum ServerImport {
         return nil
     }
 
+    /// `happ://add/<link>` becomes the wrapped share link; other `happ://` links are not servers.
+    public static func unwrapHappLink(_ text: String) throws -> String {
+        switch HappLink.parse(text) {
+        case nil:
+            return text
+        case .add(let payload)?:
+            if payload.lowercased().hasPrefix("https://") {
+                throw ServerCoreError.message("This happ://add link wraps a subscription URL: use 'vpnguard server sub-import --stdin'")
+            }
+            return payload
+        case .routing?, .routingOff?:
+            throw ServerCoreError.message("This is a Happ routing profile, not a server: import it in the app (Sites and domains → Rule profile)")
+        case .encrypted?:
+            throw ServerCoreError.message("Encrypted happ://crypt links can only be opened by Happ: ask the provider for a plain subscription URL")
+        case .unsupported?:
+            throw ServerCoreError.message("Unsupported happ:// link")
+        }
+    }
+
     private static func buildAWGProfile(
         awgConfig: [String: JSONValue],
         name: String,
@@ -70,6 +89,7 @@ public enum ServerImport {
         name: String = "",
         prober: BypassProbing? = nil
     ) throws -> ParseResult {
+        let text = try unwrapHappLink(text)
         guard let fmt = detectFormat(text) else {
             throw ServerCoreError.message(
                 "Unsupported format: expected a vless://, trojan://, vmess:// or ss:// link, a vpn:// key, a WireGuard/AmneziaWG .conf ([Interface]) or an Xray JSON object"

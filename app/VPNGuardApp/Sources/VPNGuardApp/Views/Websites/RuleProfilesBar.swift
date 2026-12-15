@@ -11,6 +11,8 @@ struct RuleProfilesBar: View {
     @State private var showingSavePrompt = false
     @State private var newProfileName = ""
     @State private var profileToDelete: RuleProfile?
+    /// Non-nil while the Happ import sheet is open (pre-filled from a Happ JSON file, or empty).
+    @State private var happImportInput: String?
 
     private var activeProfile: RuleProfile? {
         // Custom snapshots first: a saved profile equal to a built-in mode is the more specific match.
@@ -49,6 +51,7 @@ struct RuleProfilesBar: View {
                     showingSavePrompt = true
                 }
                 Button(L("Импортировать профиль из файла…")) { importProfile() }
+                Button(L("Импортировать профиль Happ…")) { happImportInput = "" }
                 if !customProfiles.isEmpty {
                     Menu(L("Экспортировать профиль")) {
                         ForEach(customProfiles) { profile in
@@ -71,6 +74,9 @@ struct RuleProfilesBar: View {
             Spacer()
         }
         .onAppear { reload() }
+        .sheet(isPresented: Binding(get: { happImportInput != nil }, set: { if !$0 { happImportInput = nil } }), onDismiss: reload) {
+            HappRoutingImportSheet(vm: vm, initialInput: happImportInput ?? "")
+        }
         .alert(L("Сохранить профиль правил"), isPresented: $showingSavePrompt) {
             TextField(L("Название"), text: $newProfileName)
             Button(L("Сохранить")) { saveCurrent() }
@@ -135,9 +141,19 @@ struct RuleProfilesBar: View {
             if let size = attrs[.size] as? NSNumber, size.intValue > RuleProfilesStore.maxImportBytes {
                 throw VPNGuardError.invalidConfig(L("Файл профиля слишком большой"))
             }
-            let imported = try RuleProfilesStore.shared.importProfileJSON(Data(contentsOf: url))
-            reload()
-            vm.showToast(L("Профиль «%@» импортирован", imported.name), isError: false)
+            let data = try Data(contentsOf: url)
+            do {
+                let imported = try RuleProfilesStore.shared.importProfileJSON(data)
+                reload()
+                vm.showToast(L("Профиль «%@» импортирован", imported.name), isError: false)
+            } catch let decodeError as DecodingError {
+                // Not a VPNGuard profile: a routing profile exported from Happ is reviewed in its sheet.
+                guard let text = String(data: data, encoding: .utf8),
+                      (try? HappRoutingImporter.convert(text, base: vm.rules)) != nil else {
+                    throw decodeError
+                }
+                happImportInput = text
+            }
         } catch {
             vm.showToast(L("Не удалось импортировать профиль: %@", error.localizedDescription), isError: true)
         }

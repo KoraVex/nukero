@@ -55,6 +55,20 @@ public enum SubscriptionCommands {
 
     // MARK: - Import
 
+    /// `happ://add/https://…` names a plain subscription URL; encrypted `happ://crypt…` links do not.
+    public static func unwrapHappSubscriptionURL(_ raw: String) throws -> String {
+        switch HappLink.parse(raw) {
+        case nil:
+            return raw
+        case .add(let payload)?:
+            return payload
+        case .encrypted?:
+            throw ServerCoreError.message("Encrypted happ://crypt links can only be opened by Happ: ask the provider for a plain subscription URL")
+        default:
+            throw ServerCoreError.message("This happ:// link is not a subscription URL")
+        }
+    }
+
     public static func importSubscription(
         rawInput: String,
         paths: VPNGuardPaths = .system,
@@ -72,7 +86,7 @@ public enum SubscriptionCommands {
 
         let validatedURL: URL
         do {
-            validatedURL = try SubscriptionSSRF.validateURL(rawURL)
+            validatedURL = try SubscriptionSSRF.validateURL(unwrapHappSubscriptionURL(rawURL))
         } catch {
             return .error("\(error)")
         }
