@@ -8,6 +8,8 @@
 #   <dest>/LICENSES/sing-box.LICENSE           (GPL-3.0-or-later)
 #   <dest>/LICENSES/sing-box.THIRD_PARTY.txt   (Go dependencies notices)
 #   <dest>/LICENSES/Xray-core.LICENSE
+#   <dest>/LICENSES/rulesets.NOTICE.txt        (sources + licenses of the bundled rule-sets)
+#   <dest>/rulesets/*.srs                      (pinned sing-box binary rule-sets, ADR 0007)
 #   <dest>/VERSIONS                            (pinned versions + hashes + build tags)
 #
 # Usage: scripts/fetch-third-party.sh <dest-dir> [arch]
@@ -22,6 +24,16 @@ SINGBOX_BUILD_TAGS="with_gvisor,with_clash_api,badlinkname,tfogo_checklinkname0"
 SINGBOX_SOURCE_URL="https://github.com/SagerNet/sing-box/tree/v${SINGBOX_VERSION}"
 
 XRAY_VERSION="26.11.9"
+
+# Bundled sing-box rule-sets (ADR 0007): pinned to an immutable commit of each upstream `rule-set`
+# branch and verified by SHA-256. Bump the commit and the hashes together; never point at a branch.
+GEOSITE_COMMIT="29e228229b5fa1a076f5bb02105788a294b3ddbb"
+GEOIP_COMMIT="c948ee42f8a031c96bda72b172dc97a9906083d5"
+RULESETS=(
+    "geosite-ru.srs|https://raw.githubusercontent.com/SagerNet/sing-geosite/${GEOSITE_COMMIT}/geosite-category-ru.srs|db80c555ebd6caf61b01a663997e3dce14e79c18816394149cf474f31ff84960"
+    "geoip-ru.srs|https://raw.githubusercontent.com/SagerNet/sing-geoip/${GEOIP_COMMIT}/geoip-ru.srs|77bc1d9328af24e5e79cac3e0c6e6964695a7049c4d65e4beea858f0845595eb"
+    "geosite-category-ads-all.srs|https://raw.githubusercontent.com/SagerNet/sing-geosite/${GEOSITE_COMMIT}/geosite-category-ads-all.srs|09ee1b95769b26b8f7efc636f53026d9dc80ce22444221e848bc6602044f70c4"
+)
 
 DEST="${1:?usage: fetch-third-party.sh <dest-dir> [arch]}"
 ARCH="${2:-${VPNGUARD_ARCH:-$(uname -m)}}"
@@ -85,7 +97,24 @@ require_macho_arch "${WORK}/xray/xray"
 
 STAGE="${DEST}.partial.$$"
 rm -rf "${STAGE}"
-mkdir -p "${STAGE}/LICENSES"
+mkdir -p "${STAGE}/LICENSES" "${STAGE}/rulesets"
+
+# Verify the pinned rule-sets before the (slow) sing-box build.
+RULESET_VERSIONS=""
+for entry in "${RULESETS[@]}"; do
+    IFS='|' read -r rs_name rs_url rs_sha <<< "${entry}"
+    rs_file="$(obtain "${rs_name}" "${rs_url}" "${rs_sha}")"
+    install -m 644 "${rs_file}" "${STAGE}/rulesets/${rs_name}"
+    RULESET_VERSIONS+="rule-set ${rs_name} sha256:${rs_sha} ${rs_url}"$'\n'
+done
+cat > "${STAGE}/LICENSES/rulesets.NOTICE.txt" <<EOF
+Bundled sing-box rule-sets (unmodified binary .srs files, ADR 0007):
+- geosite-ru.srs, geosite-category-ads-all.srs: SagerNet/sing-geosite @ ${GEOSITE_COMMIT}
+  (GPL-3.0 tooling; domain data from v2fly/domain-list-community, MIT).
+- geoip-ru.srs: SagerNet/sing-geoip @ ${GEOIP_COMMIT}
+  (GPL-3.0 tooling; IP data derived from MaxMind GeoLite2 via Dreamacro/maxmind-geoip, CC BY-SA 4.0).
+  This product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com
+EOF
 
 VPNGUARD_ARCH="${ARCH}" vpnguard_build_singbox \
     "${REPO_ROOT}" \
@@ -104,6 +133,7 @@ SINGBOX_BIN_SHA256="$(shasum -a 256 "${STAGE}/sing-box" | awk '{print $1}')"
 cat > "${STAGE}/VERSIONS" <<EOF
 sing-box ${SINGBOX_VERSION} custom(${SINGBOX_BUILD_TAGS}) mod:${SINGBOX_MODULE_SUM} bin-sha256:${SINGBOX_BIN_SHA256} ${SINGBOX_SOURCE_URL}
 Xray-core ${XRAY_VERSION} ${XRAY_ASSET} sha256:${XRAY_SHA256} ${XRAY_URL}
+${RULESET_VERSIONS%$'\n'}
 EOF
 rm -rf "${DEST}"
 mv "${STAGE}" "${DEST}"

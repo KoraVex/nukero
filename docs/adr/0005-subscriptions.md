@@ -40,7 +40,7 @@ URL подписки — секретный токен доступа, а его
    - Сетевая загрузка в `sub-import` и `sub-refresh` выполняется **вне** `StateLock`, чтобы 15-секундный таймаут не блокировал `on`/`off`; `StateLock` берётся только на чтение/запись `servers.json` и активацию.
 
 5. **Владелец автообновления (`updateIntervalHours`) и Подписки 2.0 (`v1.2.0`):**
-   - Фоновое обновление перенесено в `vpnguard-netwatch` (`NetWatchCore/SubscriptionRefreshMonitor.swift`, опрос каждые 30 мин, backoff 1 ч при ошибке, пропуск при captive-паузе, в окне после пробуждения и при `desired_state == off` без сети).
+   - Фоновое обновление перенесено в `vpnguard-netwatch` (`NetWatchCore/SubscriptionRefreshMonitor.swift`, загрузка на отдельной очереди `subscriptionQueue`, никогда на `syncQueue` автопереключения; опрос каждые 30 мин, backoff 1 ч при ошибке, пропуск при captive-паузе, в окне после пробуждения и при `desired_state == off` без сети).
    - Фоновое обновление никогда не рвёт живую сессию: при изменении активного сервера выставляется `needsReconnect: true` (`/var/run/vpnguard/needs_reconnect`), а при исчезновении активного сервера он помечается `orphaned: true` и остаётся активным. Ручное «Обновить» сохраняет немедленную реактивацию.
    - Метаданные: `announce` (включая `base64:`, ≤ 500 символов, без control/bidi), `profile-web-page-url` и `support-url` (строго `https://`).
    - Opt-in HWID (`sendHwid`, по умолчанию `false`): ключ `/var/db/vpnguard/device_id` (`0600 root:wheel`, 32 байта) читается только root-CLI; `X-HWID = UUID(HMAC-SHA256(device_id, "vpnguard-hwid-v1|" + origin))` передаётся воркеру `nobody` через `curl --config -` и снимается при cross-origin редиректе.

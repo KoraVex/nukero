@@ -159,4 +159,55 @@ final class Phase3RoutingTests: XCTestCase {
         XCTAssertNotNil(rsRouteIdx)
         XCTAssertLessThan(userRouteIdx!, rsRouteIdx!)
     }
+
+    func testRulesetsRejectSymlinksAndWritableFiles() throws {
+        try FileManager.default.createDirectory(atPath: paths.rulesetsDir, withIntermediateDirectories: true)
+        let target = tmpDir.appendingPathComponent("elsewhere.srs").path
+        try Data([0x53, 0x52, 0x53, 0x01]).write(to: URL(fileURLWithPath: target))
+        let link = (paths.rulesetsDir as NSString).appendingPathComponent(RulesetStore.geositeRuFile)
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: target)
+        XCTAssertNil(RulesetStore.localRulesetPath(fileName: RulesetStore.geositeRuFile, paths: paths))
+
+        let gi = (paths.rulesetsDir as NSString).appendingPathComponent(RulesetStore.geoipRuFile)
+        try Data([0x53, 0x52, 0x53, 0x01]).write(to: URL(fileURLWithPath: gi))
+        try FileManager.default.setAttributes([.posixPermissions: 0o666], ofItemAtPath: gi)
+        XCTAssertNil(RulesetStore.localRulesetPath(fileName: RulesetStore.geoipRuFile, paths: paths))
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: gi)
+        XCTAssertEqual(RulesetStore.localRulesetPath(fileName: RulesetStore.geoipRuFile, paths: paths), gi)
+    }
+
+    /// The pinned `.srs` files from `scripts/fetch-third-party.sh` must pass the real `sing-box check`
+    /// with the exact config `SingBoxBuilder` emits (rule_set referenced from dns.rules and route.rules).
+    func testPinnedRulesetsPassRealSingBoxCheck() throws {
+        let singbox = "/usr/local/libexec/vpnguard-singbox"
+        guard FileManager.default.isExecutableFile(atPath: singbox) else {
+            throw XCTSkip("vpnguard-singbox not installed")
+        }
+        let cacheRoot = (NSHomeDirectory() as NSString).appendingPathComponent("Library/Caches/VPNGuard/third_party")
+        let candidates = (try? FileManager.default.contentsOfDirectory(atPath: cacheRoot)) ?? []
+        guard let srcDir = candidates
+            .map({ (cacheRoot as NSString).appendingPathComponent("\($0)/rulesets") })
+            .first(where: { FileManager.default.fileExists(atPath: ($0 as NSString).appendingPathComponent(RulesetStore.geositeRuFile)) })
+        else {
+            throw XCTSkip("pinned rule-sets not cached (run scripts/fetch-third-party.sh)")
+        }
+        try FileManager.default.createDirectory(atPath: paths.rulesetsDir, withIntermediateDirectories: true)
+        for name in [RulesetStore.geositeRuFile, RulesetStore.geoipRuFile, RulesetStore.geositeAdsFile] {
+            try FileManager.default.copyItem(
+                atPath: (srcDir as NSString).appendingPathComponent(name),
+                toPath: (paths.rulesetsDir as NSString).appendingPathComponent(name)
+            )
+        }
+        let rules: JSONValue = .object([
+            "apps": .array([]),
+            "domains": .array([]),
+            "presets": .object(["ruDirect": .bool(true), "blockAds": .bool(true)]),
+        ])
+        let cfg = try SingBoxBuilder.buildConfig(rules: rules, relayIPs: ["203.0.113.1"], apiSecret: "sec", paths: paths)
+        XCTAssertEqual(cfg["route"]?["rule_set"]?.arrayValue?.count, 3)
+        let cfgPath = tmpDir.appendingPathComponent("sing-box.json").path
+        try cfg.encodeData(pretty: true, sortedKeys: false).write(to: URL(fileURLWithPath: cfgPath))
+        let res = BoundedProcess().run(singbox, ["check", "-c", cfgPath], timeout: 20)
+        XCTAssertTrue(res.succeeded, "sing-box check failed: \(res.stderr)")
+    }
 }

@@ -41,6 +41,11 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost {
     private var pauseTimer: DispatchSourceTimer?
     private var subscriptionMonitor = SubscriptionRefreshMonitor()
     private var subscriptionTimer: DispatchSourceTimer?
+    /// Subscription downloads (up to 15 s each, plus per-server DNS through the bypass worker) run here, never
+    /// on `syncQueue`, so failover ticks and wake recovery are not delayed by a slow provider.
+    private let subscriptionQueue = DispatchQueue(label: "com.vpnguard.netwatch.subscriptions", qos: .utility)
+    /// Touched only on `syncQueue`: true while a batch runs on `subscriptionQueue`.
+    private var subscriptionRefreshInFlight = false
     private var lastWakeAt: Date? = nil
     private var runDirWatchFD: Int32 = -1
     private var runDirWatcher: DispatchSourceFileSystemObject?
@@ -496,22 +501,42 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost {
             desiredOn: desiredOn,
             hasNetwork: hasNetwork
         )
-        guard !dueIds.isEmpty else { return }
+        guard !dueIds.isEmpty, !subscriptionRefreshInFlight else { return }
+        subscriptionRefreshInFlight = true
 
-        for subId in dueIds {
-            let input = #"{"id":"\#(subId)"}"#
-            let out = SubscriptionCommands.refreshSubscription(rawInput: input, background: true)
-            subscriptionMonitor.recordResult(id: subId, succeeded: !out.isError, now: Date().timeIntervalSince1970)
-            if out.isError {
-                let msg = out.payload["message"]?.stringValue ?? "error"
-                log("Subscription background refresh failed for \(subId): \(sanitized(msg))")
-            } else {
-                let added = out.payload["addedCount"]?.intValue ?? 0
-                let updated = out.payload["updatedCount"]?.intValue ?? 0
-                let needsReconnect = out.payload["needsReconnect"]?.boolValue ?? false
-                log("Subscription background refresh ok for \(subId): +\(added)/~\(updated) needsReconnect=\(needsReconnect)")
+        subscriptionQueue.async { [weak self] in
+            var results: [(id: String, ok: Bool, at: TimeInterval, message: String)] = []
+            for subId in dueIds {
+                let outcome = Self.refreshSubscriptionInBackground(id: subId)
+                results.append((subId, outcome.ok, Date().timeIntervalSince1970, outcome.message))
+            }
+            // Logging and monitor state stay on syncQueue (log rotation is not thread-safe).
+            self?.syncQueue.async { [weak self] in
+                guard let self else { return }
+                for r in results {
+                    self.log(self.sanitized(r.message))
+                    self.subscriptionMonitor.recordResult(id: r.id, succeeded: r.ok, now: r.at)
+                }
+                self.subscriptionRefreshInFlight = false
             }
         }
+    }
+
+    /// Runs on `subscriptionQueue`. The fetch happens outside `StateLock`; only the `servers.json` write takes it.
+    /// Returns the outcome and an unsanitized log line (the caller redacts and logs it on `syncQueue`).
+    private static func refreshSubscriptionInBackground(id subId: String) -> (ok: Bool, message: String) {
+        guard let encoded = try? JSONValue.object(["id": .string(subId)]).encodeData(pretty: false, sortedKeys: true) else {
+            return (false, "Subscription background refresh failed for \(subId): cannot encode request")
+        }
+        let out = SubscriptionCommands.refreshSubscription(rawInput: String(decoding: encoded, as: UTF8.self), background: true)
+        if out.isError {
+            let msg = out.payload["message"]?.stringValue ?? "error"
+            return (false, "Subscription background refresh failed for \(subId): \(msg)")
+        }
+        let added = out.payload["addedCount"]?.intValue ?? 0
+        let updated = out.payload["updatedCount"]?.intValue ?? 0
+        let needsReconnect = out.payload["needsReconnect"]?.boolValue ?? false
+        return (true, "Subscription background refresh ok for \(subId): +\(added)/~\(updated) needsReconnect=\(needsReconnect)")
     }
 
     // MARK: - Direct In-Process Core Dispatch (ADR 0003)
