@@ -138,7 +138,7 @@ public struct BackupSheet: View {
                     password: pwd,
                     ruleProfiles: RuleProfilesStore.shared.loadCustom()
                 )
-                try Self.writePrivately(Data(archive.utf8), to: url)
+                try PrivateFileWriter.write(Data(archive.utf8), to: url)
                 password = ""
                 confirmation = ""
                 resultMessage = L("Резервная копия сохранена")
@@ -176,7 +176,7 @@ public struct BackupSheet: View {
                 let archive = String(decoding: try Data(contentsOf: url), as: UTF8.self)
                 let result = try await VPNGuardService.shared.restoreBackup(archive: archive, password: pwd)
                 for profile in result.ruleProfiles {
-                    try? RuleProfilesStore.shared.saveCustom(profile)
+                    _ = try? RuleProfilesStore.shared.saveCustom(profile)
                 }
                 password = ""
                 await vm.loadServers()
@@ -186,28 +186,6 @@ public struct BackupSheet: View {
             } catch {
                 errorMessage = error.localizedDescription
             }
-        }
-    }
-
-    /// Creates the file `0600` before any byte is written (no world-readable window).
-    static func writePrivately(_ data: Data, to url: URL) throws {
-        let fm = FileManager.default
-        let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).tmp")
-        guard fm.createFile(atPath: tmp.path, contents: nil, attributes: [.posixPermissions: 0o600]),
-              let handle = FileHandle(forWritingAtPath: tmp.path) else {
-            throw VPNGuardError.commandFailed(L("Не удалось записать файл"))
-        }
-        do {
-            try handle.write(contentsOf: data)
-            try handle.close()
-            if fm.fileExists(atPath: url.path) {
-                _ = try fm.replaceItemAt(url, withItemAt: tmp)
-            } else {
-                try fm.moveItem(at: tmp, to: url)
-            }
-        } catch {
-            try? fm.removeItem(at: tmp)
-            throw error
         }
     }
 }

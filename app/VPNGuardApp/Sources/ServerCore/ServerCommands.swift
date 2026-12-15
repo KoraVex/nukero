@@ -79,6 +79,7 @@ public enum ServerCommands {
             entry["subscriptionId"] = subIdVal
             entry["vlessEncryption"] = .bool(ServerImport.hasVlessEncryption(s))
             entry["orphaned"] = .bool(s["orphaned"]?.boolValue ?? false)
+            entry["antiDpi"] = AntiDPI.infoJSON(for: s)
             result.append(.object(entry))
         }
         return result
@@ -635,6 +636,126 @@ public enum ServerCommands {
         return false
     }
 
+    private static func isSetAntiDpiRequest(_ obj: [String: JSONValue]) -> Bool {
+        Set(obj.keys) == ["id", "antiDpi"] && obj["id"]?.stringValue != nil && obj["antiDpi"]?.objectValue != nil
+    }
+
+    /// `{"id", "antiDpi": {"tlsFragment": {...}|null, "udpNoise": {...}|null}}`: sets the server's
+    /// finalmask (ADR 0008), validates the exact config(s) Xray will run, reconnects when the server
+    /// is live (as the active server or as its entry relay) and rolls back on failure.
+    private static func setAntiDpi(
+        _ request: [String: JSONValue],
+        paths: VPNGuardPaths,
+        runner: CommandRunner,
+        prober: BypassProbing?,
+        pollIntervalSec: TimeInterval
+    ) -> CommandOutput {
+        let serverId = (request["id"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !serverId.isEmpty && serverId.count <= 128, let rawOverride = request["antiDpi"] else {
+            return .error("Invalid or empty server ID")
+        }
+
+        var errOutcome: CommandOutput? = nil
+        var activated = false
+        var info: JSONValue = .null
+        do {
+            try StateLock.withLock(timeout: 15.0, paths: paths) {
+                var store = ServerStore.load(paths: paths, prober: prober)
+                var servers = store["servers"]?.arrayValue ?? []
+                guard let idx = servers.firstIndex(where: { $0.objectValue?["id"]?.stringValue == serverId }),
+                      let previous = servers[idx].objectValue else {
+                    errOutcome = .error("Server profile with ID '\(serverId)' not found")
+                    return
+                }
+                let update: [String: JSONValue]
+                var newCfg = previous["xrayConfig"]?.objectValue ?? [:]
+                do {
+                    update = try AntiDPI.validatedOverride(rawOverride, for: previous)
+                    try AntiDPI.apply(update, to: &newCfg)
+                } catch {
+                    errOutcome = .error("\(error)")
+                    return
+                }
+                var updated = previous
+                updated["xrayConfig"] = .object(newCfg)
+                updated[AntiDPI.overrideKey] = .object(AntiDPI.mergedOverride(stored: previous[AntiDPI.overrideKey], update: update))
+
+                // Validate every config Xray could run with this profile: standalone, behind its
+                // relay, and as the relay of each dependent exit.
+                var toValidate: [[String: JSONValue]] = [newCfg]
+                let byId: [String: [String: JSONValue]] = Dictionary(
+                    servers.compactMap { $0.objectValue }.compactMap { s in s["id"]?.stringValue.map { ($0, s) } },
+                    uniquingKeysWith: { a, _ in a }
+                )
+                do {
+                    if let rid = previous["relayServerId"]?.stringValue, let relayCfg = byId[rid]?["xrayConfig"]?.objectValue {
+                        toValidate.append(try XrayConfigBuilder.buildChainedConfig(exitConfig: newCfg, relayConfig: relayCfg))
+                    }
+                    for dep in byId.values where dep["relayServerId"]?.stringValue == serverId {
+                        if let exitCfg = dep["xrayConfig"]?.objectValue {
+                            toValidate.append(try XrayConfigBuilder.buildChainedConfig(exitConfig: exitCfg, relayConfig: newCfg))
+                        }
+                    }
+                } catch {
+                    errOutcome = .error("Failed building chained Xray configuration: \(error)")
+                    return
+                }
+                for cfg in toValidate {
+                    let (ok, err) = XrayConfigBuilder.validateConfig(cfg, paths: paths, runner: runner)
+                    if !ok {
+                        errOutcome = .error("Xray rejected the anti-DPI settings: \(err)")
+                        return
+                    }
+                }
+
+                servers[idx] = .object(updated)
+                store["servers"] = .array(servers)
+                try ServerStore.save(store, paths: paths)
+                info = AntiDPI.infoJSON(for: updated)
+
+                let activeId = store["activeId"]?.stringValue ?? ""
+                let activeUsesIt = activeId == serverId
+                    || (byId[activeId]?["relayServerId"]?.stringValue == serverId)
+                guard activeUsesIt else { return }
+                let act = ServerActivator.activate(
+                    serverId: activeId,
+                    paths: paths,
+                    runner: runner,
+                    prober: prober,
+                    pollIntervalSec: pollIntervalSec
+                )
+                if !act.ok {
+                    var rollbackStore = ServerStore.load(paths: paths, prober: prober)
+                    var rbServers = rollbackStore["servers"]?.arrayValue ?? []
+                    if let rIdx = rbServers.firstIndex(where: { $0.objectValue?["id"]?.stringValue == serverId }) {
+                        rbServers[rIdx] = .object(previous)
+                        rollbackStore["servers"] = .array(rbServers)
+                        try? ServerStore.save(rollbackStore, paths: paths)
+                        _ = ServerActivator.activate(
+                            serverId: activeId,
+                            paths: paths,
+                            runner: runner,
+                            prober: prober,
+                            pollIntervalSec: pollIntervalSec
+                        )
+                    }
+                    errOutcome = .error(act.message)
+                    return
+                }
+                activated = true
+            }
+        } catch {
+            return .error("Failed updating anti-DPI settings: \(error)")
+        }
+        if let errOutcome { return errOutcome }
+        return .ok(.object([
+            "status": .string("ok"),
+            "serverId": .string(serverId),
+            "antiDpi": info,
+            "activated": .bool(activated),
+        ]))
+    }
+
     private static func renameServer(
         _ request: [String: JSONValue],
         paths: VPNGuardPaths,
@@ -980,6 +1101,9 @@ public enum ServerCommands {
         if isSetRelayRequest(obj) {
             return setRelay(obj, paths: paths, runner: runner, prober: prober, pollIntervalSec: pollIntervalSec)
         }
+        if isSetAntiDpiRequest(obj) {
+            return setAntiDpi(obj, paths: paths, runner: runner, prober: prober, pollIntervalSec: pollIntervalSec)
+        }
 
         let profile: [String: JSONValue]
         do {
@@ -1012,6 +1136,9 @@ public enum ServerCommands {
                     for (k, v) in profile where k != "id" {
                         existing[k] = v
                     }
+                    // A user-supplied config makes this the user's own profile: no longer an orphan.
+                    existing.removeValue(forKey: "orphaned")
+                    existing.removeValue(forKey: SubscriptionCommands.orphanedFromKey)
                     servers[idx] = .object(existing)
                     targetId = existingId
                 } else {

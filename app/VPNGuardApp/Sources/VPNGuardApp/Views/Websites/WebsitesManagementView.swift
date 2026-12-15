@@ -56,6 +56,7 @@ public struct WebsitesManagementView: View {
             )
 
             VStack(spacing: 12) {
+                RuleProfilesBar(vm: vm)
                 presetsBlock
                 advancedRoutingBlock
 
@@ -310,6 +311,14 @@ public struct WebsitesManagementView: View {
                                 HStack(spacing: 8) {
                                     Text(ipRule.cidr)
                                         .font(VGTokens.Typography.monoCaption)
+                                    if let reason = IPRuleReachability.ineffectiveReason(
+                                        cidr: ipRule.cidr,
+                                        action: ipRule.action.rawValue,
+                                        relayIPs: vm.status.relayIp.map { [$0] } ?? []
+                                    ) {
+                                        VGStatusBadge(L("Не действует"), tone: .warning)
+                                            .help(Self.bypassExplanation(reason))
+                                    }
                                     Spacer()
                                     VGStatusBadge(ipRule.action.displayName, tone: ipRule.action == .proxy ? .accent : (ipRule.action == .direct ? .protected : .danger))
                                     Button {
@@ -482,6 +491,26 @@ private struct DomainRuleRow: View {
         case .proxy: return "shield.fill"
         case .direct: return "globe"
         case .block: return "xmark.octagon.fill"
+        }
+    }
+}
+
+extension WebsitesManagementView {
+    /// Why an IP rule never matches: these ranges are routed around the tunnel, so `proxy`/`block` have no effect.
+    static func bypassExplanation(_ reason: IPRuleBypassReason) -> String {
+        switch reason {
+        case .privateNetwork:
+            return L("Адреса локальной сети идут мимо туннеля, поэтому правило «через VPN» или «блокировать» на них не действует.")
+        case .loopback:
+            return L("Адреса 127.0.0.0/8 — это сам Mac, они не проходят через туннель.")
+        case .linkLocal:
+            return L("Link-local адреса 169.254.0.0/16 идут мимо туннеля, правило на них не действует.")
+        case .multicast:
+            return L("Multicast-адреса идут мимо туннеля, правило на них не действует.")
+        case .broadcast:
+            return L("Широковещательный адрес идёт мимо туннеля, правило на него не действует.")
+        case .serverAddress:
+            return L("Это адрес VPN-сервера: соединение с ним всегда идёт напрямую, иначе туннель замкнётся сам на себя.")
         }
     }
 }

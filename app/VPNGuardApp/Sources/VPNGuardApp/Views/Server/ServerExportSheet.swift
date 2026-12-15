@@ -8,6 +8,7 @@ public struct ServerExportSheet: View {
 
     @State private var copiedNotice: Bool = false
     @State private var savedNotice: Bool = false
+    @State private var saveError: String?
 
     private var qrImage: NSImage? {
         QRCodeGenerator.generate(from: exported.payload)
@@ -72,6 +73,12 @@ public struct ServerExportSheet: View {
                     VGStatusBadge(L("Скопировано (очистка через 60 с)"), tone: .protected, showDot: true)
                 } else if savedNotice {
                     VGStatusBadge(L("Сохранено в файл"), tone: .protected, showDot: true)
+                } else if let saveError {
+                    Text(saveError)
+                        .font(VGTokens.Typography.caption)
+                        .foregroundStyle(VGTokens.Colors.statusDanger)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(VGTokens.Spacing.sheetPadding)
@@ -125,10 +132,15 @@ public struct ServerExportSheet: View {
         panel.nameFieldStringValue = "\(safeStem).\(ext)"
         panel.canCreateDirectories = true
         if panel.runModal() == .OK, let url = panel.url {
-            try? Data(exported.payload.utf8).write(to: url, options: .atomic)
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-            savedNotice = true
-            copiedNotice = false
+            do {
+                try PrivateFileWriter.write(Data(exported.payload.utf8), to: url)
+                saveError = nil
+                savedNotice = true
+                copiedNotice = false
+            } catch {
+                saveError = error.localizedDescription
+                savedNotice = false
+            }
         }
     }
 }

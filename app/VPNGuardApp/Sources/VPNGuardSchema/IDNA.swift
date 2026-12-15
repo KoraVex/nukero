@@ -37,6 +37,14 @@ public enum IDNA {
         0xFF61, // ｡
     ]
 
+    /// The full hostname in ASCII (IDNA/Punycode, lowercase for non-ASCII labels), e.g. for display
+    /// where homographs must be visible: `пример.рф` -> `xn--e1afmkfd.xn--p1ai`.
+    public static func asciiHostname(_ hostname: String) throws -> String {
+        try encodeLabels(hostname)
+            .map { String(decoding: $0, as: UTF8.self) }
+            .joined(separator: ".")
+    }
+
     /// Split a hostname into ASCII/Punycode-encoded DNS labels (`1...63` bytes each).
     public static func encodeLabels(_ hostname: String) throws -> [[UInt8]] {
         let trimmed = hostname.trimmingCharacters(in: .whitespacesAndNewlines)

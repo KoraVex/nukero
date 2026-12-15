@@ -58,6 +58,14 @@
      `pass out quick proto udp from any to { <relay IPs> } port <start>:<end> group 889 keep state (if-bound)`
    - Жёсткая валидация: `1 <= start < end <= 65535`, ширина диапазона `end - start <= 10000` портов, IP-адреса всегда запиннены.
 
+## Дополнение v1.4.2 — пользовательские маски, многопортовый адрес, 2-hop
+
+5. **Где разрешён `finalmask`:** только в `streamSettings` proxy-outbound (или `relay-entry` в цепочке). Пишут его ровно четыре модуля: `ShareLink` (`fragment=`), `Hysteria2URIParser`, `XrayConfigBuilder` (цепочка) и `AntiDPI` (выбор пользователя) — контрактный тест `testFinalmaskIsOnlyWrittenByAllowedModules`.
+6. **Применимость по транспорту:** TLS Fragment — только TCP-транспорты (`tcp`/`ws`/`grpc`/`xhttp`/`httpupgrade`); UDP Noise — только UDP (Hysteria 2). Xray 26.11.9 молча принимает `noise` и на TCP-outbound, где он бессмыслен, поэтому проверка — наша (`AntiDPI.validatedOverride`), а не Xray. Порядок `finalmask.udp`: `salamander` → `noise` → `udphop` (шум — содержимое до первого пакета, `udphop` — уровень сокета); `xray run -test` такую схему принимает.
+7. **Хранение выбора:** override `antiDpi` (`{"tlsFragment": {...}|null, "udpNoise": {...}|null}`) в профиле; отсутствующий ключ — «как прислал провайдер». При обновлении подписки override заново накладывается на новый `xrayConfig`; если транспорт сменился и маска больше не подходит, побеждает конфиг провайдера.
+8. **2-hop:** handshake exit-узла идёт внутри туннеля релея, цензор его не видит — маски exit снимаются; TLS Fragment exit переносится на `relay-entry`, если у релея нет своих масок и он не Hysteria 2.
+9. **Многопортовый адрес Hysteria 2:** `host:20000-30000` → порт набора `20000`, диапазон `20000-30000`; `host:443,20000-30000` → порт `443` + диапазон. Больше одного диапазона или одиночного порта, а также расхождение с `mport=` — явная ошибка (PF закрепляет один диапазон).
+
 ## Последствия
 
 - Инвариант «ноль `freedom`/`direct` в `xray.json`» полностью сохранён.

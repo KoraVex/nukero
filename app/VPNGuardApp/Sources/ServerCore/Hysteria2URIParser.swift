@@ -21,7 +21,10 @@ public enum Hysteria2URIParser {
             throw ServerCoreError.message("Invalid URI scheme: must begin with 'hysteria2://' or 'hy2://'")
         }
 
-        let link = try ShareLinkParser.splitShareURI(trimmed, scheme: scheme, label: "Hysteria 2")
+        // Hysteria 2 allows a multi-port authority (`host:20000-30000`, `host:443,20000-30000`).
+        // Normalise it to a single dial port + hop range before the generic share-link split.
+        let portSpec = try splitMultiPortAuthority(trimmed)
+        let link = try ShareLinkParser.splitShareURI(portSpec.uri, scheme: scheme, label: "Hysteria 2")
         let auth = ShareLinkParser.percentUnquote(link.userinfo).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !auth.isEmpty else {
             throw ServerCoreError.message("Missing auth credential in Hysteria 2 URI")
@@ -34,6 +37,20 @@ public enum Hysteria2URIParser {
         let obfs = link.getParam("obfs", "").lowercased()
         let obfsPassword = link.getParam("obfs-password", "")
         let mport = link.getParam("mport", "").trimmingCharacters(in: .whitespacesAndNewlines)
+
+        var hopRangeRaw = portSpec.hopRange ?? ""
+        if !mport.isEmpty {
+            if !hopRangeRaw.isEmpty {
+                let a = try PFEgress.validatePortRange(hopRangeRaw)
+                let b = try PFEgress.validatePortRange(mport)
+                guard a == b else {
+                    throw ServerCoreError.message(
+                        "Hysteria 2 URI has conflicting port ranges: '\(hopRangeRaw)' in the address and mport='\(mport)'"
+                    )
+                }
+            }
+            hopRangeRaw = mport
+        }
 
         var portRangeStr = ""
         var udpMasks: [JSONValue] = []
@@ -53,8 +70,8 @@ public enum Hysteria2URIParser {
             ]))
         }
 
-        if !mport.isEmpty {
-            let range = try PFEgress.validatePortRange(mport)
+        if !hopRangeRaw.isEmpty {
+            let range = try PFEgress.validatePortRange(hopRangeRaw)
             portRangeStr = "\(range.start)-\(range.end)"
             udpMasks.append(.object([
                 "type": .string("udphop"),
@@ -128,5 +145,63 @@ public enum Hysteria2URIParser {
             profile["portRange"] = .string(portRangeStr)
         }
         return profile
+    }
+
+    /// Splits a Hysteria 2 multi-port authority into a URI with one dial port and the hop range.
+    ///
+    /// Accepted port specs (official Hysteria 2 server address syntax): `443`, `20000-30000`,
+    /// `443,20000-30000`, `20000-30000,443`. The dial port is the single port when present,
+    /// otherwise the range start. More than one range, or more than one single port, is rejected
+    /// with a clear error instead of silently dialling only part of the set (PF egress pins one range).
+    static func splitMultiPortAuthority(_ uri: String) throws -> (uri: String, hopRange: String?) {
+        guard let schemeEnd = uri.range(of: "://") else { return (uri, nil) }
+        let afterScheme = uri[schemeEnd.upperBound...]
+        let authorityEnd = afterScheme.firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) ?? afterScheme.endIndex
+        let authority = afterScheme[afterScheme.startIndex..<authorityEnd]
+        let hostStart = authority.lastIndex(of: "@").map { authority.index(after: $0) } ?? authority.startIndex
+        let hostPort = authority[hostStart...]
+
+        let portStart: Substring.Index
+        if hostPort.hasPrefix("[") {
+            guard let close = hostPort.firstIndex(of: "]") else { return (uri, nil) }
+            let after = hostPort.index(after: close)
+            guard after < hostPort.endIndex, hostPort[after] == ":" else { return (uri, nil) }
+            portStart = hostPort.index(after: after)
+        } else {
+            guard let colon = hostPort.lastIndex(of: ":") else { return (uri, nil) }
+            portStart = hostPort.index(after: colon)
+        }
+        let spec = String(hostPort[portStart...])
+        guard spec.contains("-") || spec.contains(",") else { return (uri, nil) }
+
+        var singles: [Int] = []
+        var ranges: [String] = []
+        for rawPart in spec.split(separator: ",", omittingEmptySubsequences: false) {
+            let part = rawPart.trimmingCharacters(in: .whitespaces)
+            if part.contains("-") {
+                let r = try PFEgress.validatePortRange(part)
+                ranges.append("\(r.start)-\(r.end)")
+            } else if let p = Int(part), (1...65535).contains(p) {
+                singles.append(p)
+            } else {
+                throw ServerCoreError.message("Invalid port '\(part)' in Hysteria 2 URI")
+            }
+        }
+        guard ranges.count <= 1, singles.count <= 1 else {
+            throw ServerCoreError.message(
+                "Hysteria 2 URI port list '\(spec)' is not supported: use one port and/or one range (e.g. 443,20000-30000)"
+            )
+        }
+        let hopRange = ranges.first
+        let dialPort: Int
+        if let single = singles.first {
+            dialPort = single
+        } else if let range = hopRange, let start = Int(range.split(separator: "-")[0]) {
+            dialPort = start
+        } else {
+            throw ServerCoreError.message("Invalid port list '\(spec)' in Hysteria 2 URI")
+        }
+        let rebuilt = String(uri[uri.startIndex..<portStart]) + String(dialPort) + String(uri[authorityEnd...])
+        return (rebuilt, hopRange)
     }
 }

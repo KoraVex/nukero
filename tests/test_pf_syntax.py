@@ -142,5 +142,28 @@ class TestPFSyntax(unittest.TestCase):
         self.assertIn("pass quick on lo0", res.stdout)
         self.assertIn("pass out quick all", res.stdout)
 
+    def test_hysteria2_port_range_egress_rule_parses(self):
+        """ADR 0008: the `vpnguard/egress` rule for Hysteria 2 port hopping (UDP range + dial port
+        outside it) must be valid PF syntax, exactly as `PFEgress.rule` emits it."""
+        rule = (
+            "pass out quick proto udp from any to { 203.0.113.77 } port 20000:20500 group 889 keep state (if-bound)\n"
+            "pass out quick proto udp from any to { 203.0.113.77 } port 443 group 889 keep state (if-bound)\n"
+        )
+        swift_src = os.path.join(PROJECT_ROOT, "app", "VPNGuardApp", "Sources", "SysNetCore", "PFEgress.swift")
+        with open(swift_src, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("port \\(validated.start):\\(validated.end) group 889 keep state (if-bound)", text,
+                      "PFEgress.rule template changed: update this syntax test with it")
+        with tempfile.NamedTemporaryFile("w", suffix=".pf", delete=False) as tmp:
+            tmp.write(rule)
+            path = tmp.name
+        try:
+            res = subprocess.run(["pfctl", "-n", "-v", "-f", path], capture_output=True, text=True)
+        finally:
+            os.unlink(path)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("port 20000:20500", res.stdout)
+        self.assertIn("group = 889", res.stdout)
+
 if __name__ == "__main__":
     unittest.main()

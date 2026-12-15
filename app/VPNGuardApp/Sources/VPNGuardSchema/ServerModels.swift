@@ -22,8 +22,10 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
     public let subscriptionId: String?
     /// True when a VLESS profile uses non-`"none"` encryption (e.g. ML-KEM-768 PQ).
     public let vlessEncryption: Bool
-    /// True when a background subscription refresh dropped this active server from the panel.
+    /// True when the server left its subscription but is kept because it is active or an entry relay.
     public let orphaned: Bool
+    /// Anti-DPI masks (TLS Fragment / UDP Noise) and which of them the transport supports; nil on older backends.
+    public let antiDpi: AntiDPIInfo?
 
     /// Longest display name the backend accepts, counted in Unicode scalars like the
     /// backend's code points (a flag emoji is two).
@@ -64,6 +66,7 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
         case subscriptionId
         case vlessEncryption
         case orphaned
+        case antiDpi
     }
 
     public init(
@@ -83,7 +86,8 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
         relayServerName: String? = nil,
         subscriptionId: String? = nil,
         vlessEncryption: Bool = false,
-        orphaned: Bool = false
+        orphaned: Bool = false,
+        antiDpi: AntiDPIInfo? = nil
     ) {
         self.id = id
         self.name = name
@@ -103,6 +107,7 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
         self.subscriptionId = subscriptionId
         self.vlessEncryption = vlessEncryption
         self.orphaned = orphaned
+        self.antiDpi = antiDpi
     }
 
     public init(from decoder: Decoder) throws {
@@ -125,6 +130,7 @@ public struct ServerProfile: Codable, Identifiable, Equatable, Sendable {
         self.subscriptionId = try container.decodeIfPresent(String.self, forKey: .subscriptionId)
         self.vlessEncryption = try container.decodeIfPresent(Bool.self, forKey: .vlessEncryption) ?? false
         self.orphaned = try container.decodeIfPresent(Bool.self, forKey: .orphaned) ?? false
+        self.antiDpi = try? container.decodeIfPresent(AntiDPIInfo.self, forKey: .antiDpi)
     }
 
     public var isUnencryptedProxy: Bool {

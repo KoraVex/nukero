@@ -206,18 +206,31 @@ public enum XrayConfigBuilder {
 
     /// Extract the first non-direct/non-blackhole proxy outbound from an Xray config.
     private static func extractPrimaryProxyOutbound(_ config: [String: JSONValue]) throws -> [String: JSONValue] {
+        try primaryProxyOutbound(config)
+    }
+
+    /// Index of the first real proxy outbound (not `freedom`/`direct`/`blackhole`, not tagged `direct`/`block`).
+    public static func primaryProxyOutboundIndex(_ config: [String: JSONValue]) -> Int? {
         let skipProtos: Set<String> = ["freedom", "direct", "blackhole"]
         let skipTags: Set<String> = ["direct", "block"]
-        for item in config["outbounds"]?.arrayValue ?? [] {
+        for (i, item) in (config["outbounds"]?.arrayValue ?? []).enumerated() {
             guard let out = item.objectValue else { continue }
             let proto = (out["protocol"]?.stringValue ?? "").lowercased()
             let tag = (out["tag"]?.stringValue ?? "").lowercased()
             if skipProtos.contains(proto) || skipTags.contains(tag) {
                 continue
             }
-            return out
+            return i
         }
-        throw ServerCoreError.message("Xray config does not contain a valid proxy outbound")
+        return nil
+    }
+
+    public static func primaryProxyOutbound(_ config: [String: JSONValue]) throws -> [String: JSONValue] {
+        guard let i = primaryProxyOutboundIndex(config),
+              let out = config["outbounds"]?.arrayValue?[i].objectValue else {
+            throw ServerCoreError.message("Xray config does not contain a valid proxy outbound")
+        }
+        return out
     }
 
     /// Extracts normalized proxy outbound(s) for ephemeral `XrayURLProber` URL-testing:
@@ -341,6 +354,17 @@ public enum XrayConfigBuilder {
         }
 
         var exitStream = exitOut["streamSettings"]?.objectValue ?? [:]
+        // Anti-DPI masks only matter on the hop the censor sees (ADR 0008): the exit's handshake
+        // travels inside the relay tunnel, so its finalmask is dropped. If the relay has no masks
+        // of its own, the exit's TLS Fragment is carried over to `relay-entry` (user intent kept).
+        if let exitMask = exitStream.removeValue(forKey: "finalmask")?.objectValue,
+           let exitTCP = exitMask["tcp"],
+           (relayOut["protocol"]?.stringValue ?? "").lowercased() != "hysteria",
+           var relayStream = relayOut["streamSettings"]?.objectValue,
+           relayStream["finalmask"] == nil {
+            relayStream["finalmask"] = .object(["tcp": exitTCP])
+            relayOut["streamSettings"] = .object(relayStream)
+        }
         var exitSockopt = exitStream["sockopt"]?.objectValue ?? [:]
         exitSockopt["dialerProxy"] = .string(relayEntryTag)
         exitStream["sockopt"] = .object(exitSockopt)

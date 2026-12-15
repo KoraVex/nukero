@@ -205,7 +205,7 @@ public struct MenuBarExtraView: View {
 
                         Toggle(L("Скорость ↑/↓ в строке меню"), isOn: $showMenuBarTrafficSpeed)
 
-                        Toggle(L("Глобальный хоткей (⌃⌥⌘V)"), isOn: Binding(
+                        Toggle(L("Глобальный хоткей (%@)", GlobalHotkeyManager.shared.shortcut.display), isOn: Binding(
                             get: { GlobalHotkeyManager.shared.isEnabled },
                             set: { enabled in
                                 let ok = GlobalHotkeyManager.shared.setEnabled(enabled)

@@ -67,6 +67,24 @@ class TestSudoersContract(unittest.TestCase):
         # Only the bounded --stdin form: a path argument would let sudo read arbitrary files.
         self.assertNotIn(f"{CLI} server import", sudoers)
 
+    def test_secret_exporting_commands_never_in_sudoers(self):
+        """`server export` and `backup export|restore` hand out (or overwrite) every secret: they must
+        always require the administrator password prompt, never a passwordless sudoers rule."""
+        cmds, block = _sudoers_commands()
+        for forbidden in ("server export", "backup export", "backup restore", "backup"):
+            self.assertFalse(
+                any(c.startswith(f"{CLI} {forbidden}") for c in cmds),
+                f"'{forbidden}' must not be in sudoers: {sorted(cmds)}",
+            )
+            self.assertNotIn(f"{CLI} {forbidden}", block)
+        with open(SERVICE, encoding="utf-8") as f:
+            src = f.read()
+        # The app reaches these only through the admin-prompt path, never the sudo executor.
+        for args in ('["server", "export", "--stdin"]', '["backup", "export", "--stdin"]', '["backup", "restore", "--stdin"]'):
+            for line in src.splitlines():
+                if args in line:
+                    self.assertNotIn("executor.execute(", line, f"{args} must not go through sudo")
+
     def test_sudoers_has_zero_wildcards(self):
         _, block = _sudoers_commands()
         self.assertNotIn("*", block.replace("# VPNGuard administrative maintenance rules (strict exact-match, zero wildcards)", ""))

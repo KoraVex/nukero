@@ -11585,22 +11585,6 @@
         }
       }
     },
-    "Сервер пропал из подписки при фоновом обновлении, но оставлен активным, чтобы не разрывать сессию.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This server was removed from the subscription during background refresh but kept active to avoid dropping your session."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此服务器在后台刷新时已从订阅中移除，但仍保持活动状态以免中断连接。"
-          }
-        }
-      }
-    },
     "Экспортировать / QR…": {
       "localizations": {
         "en": {
@@ -11889,22 +11873,6 @@
         }
       }
     },
-    "Глобальный хоткей (⌃⌥⌘V)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Global Hotkey (⌃⌥⌘V)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全局快捷键 (⌃⌥⌘V)"
-          }
-        }
-      }
-    },
     "Восстановить": {
       "localizations": {
         "en": {
@@ -11965,22 +11933,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "命令执行失败"
-          }
-        }
-      }
-    },
-    "Не удалось записать файл": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not write the file"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法写入文件"
           }
         }
       }
@@ -12237,6 +12189,1094 @@
           "stringUnit": {
             "state": "translated",
             "value": "备份文件过大"
+          }
+        }
+      }
+    },
+    "Link-local адреса 169.254.0.0/16 идут мимо туннеля, правило на них не действует.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link-local addresses 169.254.0.0/16 bypass the tunnel, so this rule has no effect."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链路本地地址 169.254.0.0/16 不经过隧道，此规则无效。"
+          }
+        }
+      }
+    },
+    "Multicast-адреса идут мимо туннеля, правило на них не действует.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Multicast addresses bypass the tunnel, so this rule has no effect."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "组播地址不经过隧道，此规则无效。"
+          }
+        }
+      }
+    },
+    "TLS Fragment — дробить TLS ClientHello на части": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TLS Fragment — split the TLS ClientHello into pieces"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TLS 分片 — 将 TLS ClientHello 拆分发送"
+          }
+        }
+      }
+    },
+    "UDP Noise — случайные пакеты перед соединением": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UDP Noise — random packets before connecting"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UDP 噪声 — 连接前发送随机数据包"
+          }
+        }
+      }
+    },
+    "tlshello или диапазон": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tlshello or a range"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tlshello 或范围"
+          }
+        }
+      }
+    },
+    "Адреса 127.0.0.0/8 — это сам Mac, они не проходят через туннель.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "127.0.0.0/8 is this Mac itself; it never goes through the tunnel."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "127.0.0.0/8 是本机地址，不会经过隧道。"
+          }
+        }
+      }
+    },
+    "Адреса локальной сети идут мимо туннеля, поэтому правило «через VPN» или «блокировать» на них не действует.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local network addresses bypass the tunnel, so a “via VPN” or “block” rule has no effect on them."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "局域网地址不经过隧道，因此“通过 VPN”或“阻止”规则对其无效。"
+          }
+        }
+      }
+    },
+    "Без названия": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untitled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未命名"
+          }
+        }
+      }
+    },
+    "Включать и выключать защиту сочетанием клавиш": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn protection on and off with a keyboard shortcut"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用快捷键开启或关闭保护"
+          }
+        }
+      }
+    },
+    "Включена фрагментация TLS ClientHello": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TLS ClientHello fragmentation is on"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已启用 TLS ClientHello 分片"
+          }
+        }
+      }
+    },
+    "Включены UDP-шумовые пакеты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UDP noise packets are on"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已启用 UDP 噪声数据包"
+          }
+        }
+      }
+    },
+    "Глобальный хоткей": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Global shortcut"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全局快捷键"
+          }
+        }
+      }
+    },
+    "Глобальный хоткей (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Global shortcut (%@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全局快捷键（%@）"
+          }
+        }
+      }
+    },
+    "Готово": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成"
+          }
+        }
+      }
+    },
+    "Длина, байт": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Length, bytes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长度（字节）"
+          }
+        }
+      }
+    },
+    "Для этого типа сервера маскировка недоступна: AmneziaWG использует собственные мусорные пакеты, а SOCKS/HTTP не содержат TLS-рукопожатия.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masking is not available for this server type: AmneziaWG uses its own junk packets, and SOCKS/HTTP have no TLS handshake."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此类服务器不支持伪装：AmneziaWG 使用自己的垃圾数据包，SOCKS/HTTP 没有 TLS 握手。"
+          }
+        }
+      }
+    },
+    "Добавьте ⌘, ⌥ или ⌃ к клавише.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add ⌘, ⌥ or ⌃ to the key."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请为按键加上 ⌘、⌥ 或 ⌃。"
+          }
+        }
+      }
+    },
+    "Задержка, мс": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delay, ms"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "延迟（毫秒）"
+          }
+        }
+      }
+    },
+    "Записать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录制"
+          }
+        }
+      }
+    },
+    "Защита от DPI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPI protection"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPI 防护"
+          }
+        }
+      }
+    },
+    "Защита от DPI изменена": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPI protection changed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPI 防护已更改"
+          }
+        }
+      }
+    },
+    "Защита от DPI изменена и применена": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPI protection changed and applied"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPI 防护已更改并应用"
+          }
+        }
+      }
+    },
+    "Защита от DPI…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPI protection…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPI 防护…"
+          }
+        }
+      }
+    },
+    "Импортированный профиль": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported profile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入的配置"
+          }
+        }
+      }
+    },
+    "Импортировать профиль из файла…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import profile from file…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从文件导入配置…"
+          }
+        }
+      }
+    },
+    "Интервал, мс": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interval, ms"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "间隔（毫秒）"
+          }
+        }
+      }
+    },
+    "Мои профили (заменяют все правила)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My profiles (replace all rules)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的配置（替换所有规则）"
+          }
+        }
+      }
+    },
+    "Нажмите сочетание…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press a shortcut…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请按下快捷键…"
+          }
+        }
+      }
+    },
+    "Не действует": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No effect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无效"
+          }
+        }
+      }
+    },
+    "Не удалось записать файл %@: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not write the file %@: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法写入文件 %@：%@"
+          }
+        }
+      }
+    },
+    "Не удалось изменить защиту от DPI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not change DPI protection"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法更改 DPI 防护"
+          }
+        }
+      }
+    },
+    "Не удалось импортировать профиль: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not import the profile: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法导入配置：%@"
+          }
+        }
+      }
+    },
+    "Не удалось сохранить профиль: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the profile: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存配置：%@"
+          }
+        }
+      }
+    },
+    "Не удалось экспортировать профиль: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not export the profile: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法导出配置：%@"
+          }
+        }
+      }
+    },
+    "Нет изменений": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No changes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有更改"
+          }
+        }
+      }
+    },
+    "Нужен хотя бы один из модификаторов ⌘, ⌥ или ⌃. Esc отменяет запись.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At least one of ⌘, ⌥ or ⌃ is required. Esc cancels recording."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "至少需要 ⌘、⌥ 或 ⌃ 之一。按 Esc 取消录制。"
+          }
+        }
+      }
+    },
+    "Ошибка настройки защиты от DPI: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPI protection error: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DPI 防护设置错误：%@"
+          }
+        }
+      }
+    },
+    "Пакеты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Packets"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据包"
+          }
+        }
+      }
+    },
+    "Помогает, когда DPI блокирует соединение по SNI в первом пакете. Немного замедляет установку соединения.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Helps when DPI blocks the connection by the SNI in the first packet. Slightly slows down connection setup."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当 DPI 根据首个数据包中的 SNI 阻断连接时有效。会略微减慢连接建立。"
+          }
+        }
+      }
+    },
+    "Применить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用"
+          }
+        }
+      }
+    },
+    "Профиль «%@» выбран — нажмите «Применить»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile “%@” selected — press “Apply”"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选择配置“%@”——请点击“应用”"
+          }
+        }
+      }
+    },
+    "Профиль «%@» импортирован": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile “%@” imported"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置“%@”已导入"
+          }
+        }
+      }
+    },
+    "Профиль «%@» сохранён": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile “%@” saved"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置“%@”已保存"
+          }
+        }
+      }
+    },
+    "Профиль «%@» экспортирован": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile “%@” exported"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置“%@”已导出"
+          }
+        }
+      }
+    },
+    "Профиль правил:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rule profile:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规则配置："
+          }
+        }
+      }
+    },
+    "Размер, байт": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Size, bytes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大小（字节）"
+          }
+        }
+      }
+    },
+    "Режимы (меняют только пресеты)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modes (change presets only)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模式（仅更改预设）"
+          }
+        }
+      }
+    },
+    "Сбивает сигнатурный анализ первых UDP-пакетов Hysteria 2. Добавляет небольшой трафик при каждом подключении.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confuses signature analysis of the first Hysteria 2 UDP packets. Adds a little traffic on every connection."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "干扰对 Hysteria 2 首批 UDP 数据包的特征分析。每次连接会增加少量流量。"
+          }
+        }
+      }
+    },
+    "Свои настройки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义设置"
+          }
+        }
+      }
+    },
+    "Сервер активен: настройки будут проверены и применены сразу, при ошибке вернутся прежние.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server is active: the settings will be checked and applied at once; on error the previous ones return."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器正在使用：设置将立即检查并应用，出错时恢复原设置。"
+          }
+        }
+      }
+    },
+    "Сервер пропал из подписки, но оставлен, потому что он активен или служит входным релеем. Если он вернётся в подписку, отметка снимется; если перестанет использоваться, следующее обновление его удалит.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server left the subscription but is kept because it is active or serves as an entry relay. If it returns to the subscription, the mark is cleared; once it is no longer used, the next update removes it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该服务器已从订阅中移除，但因正在使用或作为入口中继而被保留。若它重新出现在订阅中，标记将清除；不再使用后，下次更新会将其删除。"
+          }
+        }
+      }
+    },
+    "Сервер работает через входной релей: цензор видит только релей, поэтому фрагментация применяется к нему, если у релея нет своей.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server runs through an entry relay: the censor only sees the relay, so fragmentation is applied to it unless the relay has its own."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该服务器通过入口中继连接：审查方只能看到中继，因此分片会应用于中继（若中继没有自己的设置）。"
+          }
+        }
+      }
+    },
+    "Сохранить профиль правил": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save rule profile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存规则配置"
+          }
+        }
+      }
+    },
+    "Сохранить текущие правила как профиль…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save current rules as a profile…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将当前规则保存为配置…"
+          }
+        }
+      }
+    },
+    "Сохраняются приложения, домены, IP-правила, пресеты и DNS.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps, domains, IP rules, presets and DNS are saved."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将保存应用、域名、IP 规则、预设和 DNS。"
+          }
+        }
+      }
+    },
+    "Сочетание:": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcut:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快捷键："
+          }
+        }
+      }
+    },
+    "Ссылка VPNGuard не распознана": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPNGuard link not recognized"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法识别 VPNGuard 链接"
+          }
+        }
+      }
+    },
+    "Ссылка проигнорирована: сначала закройте открытое окно и откройте ссылку снова": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link ignored: close the open window first, then open the link again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接已忽略：请先关闭已打开的窗口，然后重新打开链接"
+          }
+        }
+      }
+    },
+    "Ссылка устарела и проигнорирована: откройте её снова": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link expired and was ignored: open it again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接已过期并被忽略：请重新打开"
+          }
+        }
+      }
+    },
+    "Удалить профиль?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete profile?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除配置？"
+          }
+        }
+      }
+    },
+    "Укажите число или диапазон «мин-макс» в допустимых пределах.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a number or a “min-max” range within the allowed limits."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入允许范围内的数字或“最小-最大”范围。"
+          }
+        }
+      }
+    },
+    "Файл профиля слишком большой": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The profile file is too large"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置文件过大"
+          }
+        }
+      }
+    },
+    "Хоткей: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcut: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快捷键：%@"
+          }
+        }
+      }
+    },
+    "Хоткей: выключен": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcut: off"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快捷键：已关闭"
+          }
+        }
+      }
+    },
+    "Широковещательный адрес идёт мимо туннеля, правило на него не действует.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The broadcast address bypasses the tunnel, so this rule has no effect."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "广播地址不经过隧道，此规则无效。"
+          }
+        }
+      }
+    },
+    "Экспортировать профиль": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export profile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出配置"
+          }
+        }
+      }
+    },
+    "Это REALITY-сервер: он уже имитирует настоящий TLS, фрагментация обычно не нужна и может сорвать рукопожатие. Включайте только если без неё соединение блокируется.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a REALITY server: it already mimics real TLS, so fragmentation is usually unnecessary and can break the handshake. Turn it on only if the connection is blocked without it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是 REALITY 服务器：它已模拟真实 TLS，通常无需分片，且分片可能导致握手失败。仅在不分片会被阻断时启用。"
+          }
+        }
+      }
+    },
+    "Это адрес VPN-сервера: соединение с ним всегда идёт напрямую, иначе туннель замкнётся сам на себя.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is the VPN server's address: the connection to it always goes direct, otherwise the tunnel would loop into itself."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是 VPN 服务器地址：与它的连接始终直连，否则隧道会自我循环。"
           }
         }
       }

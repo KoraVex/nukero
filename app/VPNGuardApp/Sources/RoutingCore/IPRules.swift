@@ -76,32 +76,11 @@ public enum IPRules {
         return ("\(formatted)/\(prefix)", network, prefix)
     }
 
-    /// Returns a human-readable warning if `network/prefix` falls inside `route_exclude_address`
-    /// (RFC1918, link-local, loopback, multicast, broadcast, or active relay IP).
+    /// Warning (stable reason code, see `IPRuleBypassReason`) when the whole `network/prefix` never
+    /// enters the tunnel: RFC1918, loopback, link-local, multicast, broadcast, or the active relay IP.
     public static func excludedRangeWarning(network: UInt32, prefix: Int, relayIPs: [String] = []) -> String? {
-        var excluded: [(UInt32, Int)] = [
-            (0x0A00_0000, 8),  // 10.0.0.0/8
-            (0x7F00_0000, 8),  // 127.0.0.0/8
-            (0xA9FE_0000, 16), // 169.254.0.0/16
-            (0xAC10_0000, 12), // 172.16.0.0/12
-            (0xC0A8_0000, 16), // 192.168.0.0/16
-            (0xE000_0000, 4),  // 224.0.0.0/4
-            (0xFFFF_FFFF, 32), // 255.255.255.255/32
-        ]
-        for rip in relayIPs {
-            if let parsed = try? normalizeIPv4CIDR(rip) {
-                excluded.append((parsed.network, parsed.prefix))
-            }
-        }
-        for (exNet, exPrefix) in excluded {
-            if prefix >= exPrefix {
-                let mask: UInt32 = exPrefix == 0 ? 0 : (UInt32.max << (32 - exPrefix))
-                if (network & mask) == (exNet & mask) {
-                    return "не действует: адрес не проходит через туннель"
-                }
-            }
-        }
-        return nil
+        IPRuleReachability.bypassReason(network: network, prefix: prefix, relayIPs: relayIPs)
+            .map { "not tunnelled: \($0.rawValue)" }
     }
 
     /// Validates, normalizes, deduplicates, and sorts IP rules by descending prefix length
@@ -120,7 +99,8 @@ public enum IPRules {
             if action == "direct" && prefix < minDirectPrefixLength {
                 throw ValidationError.directPrefixTooBroad(norm)
             }
-            let warn = excludedRangeWarning(network: net, prefix: prefix, relayIPs: relayIPs)
+            // A `direct` rule on a range that already bypasses the tunnel is satisfied, not ineffective.
+            let warn = action == "direct" ? nil : excludedRangeWarning(network: net, prefix: prefix, relayIPs: relayIPs)
             seen[norm] = (prefix, action, warn)
         }
         return seen

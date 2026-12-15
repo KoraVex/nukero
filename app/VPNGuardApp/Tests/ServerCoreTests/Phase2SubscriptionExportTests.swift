@@ -18,13 +18,6 @@ private final class MockPhase2Prober: BypassProbing, @unchecked Sendable {
 
     func fetchSubscriptionViaUnprivilegedWorker(
         url: String,
-        timeout: TimeInterval
-    ) -> Result<SubscriptionFetchResult, Error> {
-        fetchResult
-    }
-
-    func fetchSubscriptionViaUnprivilegedWorker(
-        url: String,
         extraHeaders: [(String, String)],
         timeout: TimeInterval
     ) -> Result<SubscriptionFetchResult, Error> {

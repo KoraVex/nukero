@@ -218,6 +218,14 @@ extension VPNGuardViewModel {
         await serverFailoverController.setServerRelay(id: id, relayServerId: relayServerId)
     }
 
+    public func setServerAntiDPI(
+        id: String,
+        tlsFragment: AntiDPIChange<TLSFragmentSettings>,
+        udpNoise: AntiDPIChange<UDPNoiseSettings>
+    ) async -> Bool {
+        await serverFailoverController.setServerAntiDPI(id: id, tlsFragment: tlsFragment, udpNoise: udpNoise)
+    }
+
     public func activateServer(id: String) async -> Bool {
         await serverFailoverController.activateServer(id: id)
     }

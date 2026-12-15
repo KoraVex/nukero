@@ -3,7 +3,7 @@ import Foundation
 /// Single source of truth for the CLI/backend version string; kept in sync with root `VERSION`
 /// and verified by `ContractTests`.
 public enum VPNGuardVersion {
-    public static let current = "1.4.1"
+    public static let current = "1.4.2"
 }
 
 /// Shared numeric and protocol constants.

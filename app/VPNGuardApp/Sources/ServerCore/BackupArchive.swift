@@ -303,6 +303,16 @@ public enum BackupArchive {
             if let subId = srv["subscriptionId"]?.stringValue, !subId.isEmpty, !subIds.contains(subId) {
                 throw BackupError.invalidServerInBackup("'\(name)': unknown subscription '\(subId)'")
             }
+            if let orphanOf = srv[SubscriptionCommands.orphanedFromKey]?.stringValue, !orphanOf.isEmpty, !subIds.contains(orphanOf) {
+                throw BackupError.invalidServerInBackup("'\(name)': unknown subscription '\(orphanOf)'")
+            }
+            if let override = srv[AntiDPI.overrideKey] {
+                do {
+                    _ = try AntiDPI.validatedOverride(override, for: srv)
+                } catch {
+                    throw BackupError.invalidServerInBackup("'\(name)': \(error)")
+                }
+            }
         }
 
         for key in ["activeId", "preferredId"] {

@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import VPNGuardSchema
 
 /// RFC 1035 DNS A-record query builder and response parser.
 public enum DNSCodec {
