@@ -23,6 +23,7 @@ public struct SakugaButton: View {
     let impact: SakugaImpactTier
     let fullWidth: Bool
     let compact: Bool
+    let iconOnly: Bool
     let isLoading: Bool
     let action: () -> Void
 
@@ -45,6 +46,7 @@ public struct SakugaButton: View {
         impact: SakugaImpactTier? = nil,
         fullWidth: Bool = false,
         compact: Bool = false,
+        iconOnly: Bool = false,
         isLoading: Bool = false,
         action: @escaping () -> Void
     ) {
@@ -54,6 +56,7 @@ public struct SakugaButton: View {
         self.impact = impact ?? (variant == .primary || variant == .protected ? .high : .medium)
         self.fullWidth = fullWidth
         self.compact = compact
+        self.iconOnly = iconOnly
         self.isLoading = isLoading
         self.action = action
     }
@@ -100,14 +103,16 @@ public struct SakugaButton: View {
                         .font(compact ? VGTokens.Typography.buttonIconCompact : VGTokens.Typography.buttonIcon)
                         .accessibilityHidden(true)
                 }
-                Text(title)
-                    .font(compact ? VGTokens.Typography.buttonLabelCompact : VGTokens.Typography.buttonLabel)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .minimumScaleFactor(0.85)
+                if !iconOnly && !title.isEmpty {
+                    Text(title)
+                        .font(compact ? VGTokens.Typography.buttonLabelCompact : VGTokens.Typography.buttonLabel)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .minimumScaleFactor(0.85)
+                }
             }
             .foregroundStyle(labelColor)
-            .padding(.horizontal, compact ? 11 : 16)
+            .padding(.horizontal, iconOnly ? (compact ? 9 : 11) : (compact ? 11 : 16))
             .padding(.vertical, compact ? 6 : 9)
             .frame(maxWidth: fullWidth ? .infinity : nil)
             .background(
@@ -128,6 +133,7 @@ public struct SakugaButton: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
         .scaleEffect(x: scaleX, y: scaleY)
         .rotationEffect(.degrees(tiltDeg))
         .opacity(isEnabled ? 1.0 : 0.48)

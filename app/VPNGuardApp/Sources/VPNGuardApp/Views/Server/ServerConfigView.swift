@@ -18,24 +18,10 @@ public struct ServerConfigView: View {
                 title: L("Серверы"),
                 subtitle: L("Профили серверов VLESS, Trojan, VMess, Shadowsocks, WireGuard и AmneziaWG, Auto-Failover")
             ) {
-                HStack(spacing: 8) {
-                    SakugaButton(L("Пинг"), systemImage: "speedometer", variant: .secondary, impact: .medium, isLoading: vm.isPingingServers) {
-                        Task { await vm.pingAllServers() }
-                    }
-                    .disabled(vm.isPingingServers || vm.servers.isEmpty)
-                    .help(L("Измерить реальную сквозную задержку до всех серверов"))
-
-                    SakugaButton(L("Обновить"), systemImage: "arrow.clockwise", variant: .secondary, impact: .medium, isLoading: vm.isLoadingServers) {
-                        Task {
-                            await vm.loadServers()
-                            await vm.refreshStatus(fast: false)
-                        }
-                    }
-                    .disabled(vm.isLoadingServers)
-
-                    SakugaButton(L("Добавить сервер"), systemImage: "plus", variant: .primary, impact: .medium) {
-                        showingAddSheet = true
-                    }
+                ViewThatFits(in: .horizontal) {
+                    serverHeaderActions(iconOnly: false)
+                        .fixedSize(horizontal: true, vertical: false)
+                    serverHeaderActions(iconOnly: true)
                 }
             }
 
@@ -136,6 +122,32 @@ public struct ServerConfigView: View {
             Button(L("Отмена"), role: .cancel) {}
         } message: { sub in
             Text(L("Неактивные серверы этой подписки будут удалены. Активный сервер останется сохранённым."))
+        }
+    }
+
+    // MARK: - Header Actions
+    @ViewBuilder
+    private func serverHeaderActions(iconOnly: Bool) -> some View {
+        HStack(spacing: 8) {
+            SakugaButton(L("Пинг"), systemImage: "speedometer", variant: .secondary, impact: .medium, iconOnly: iconOnly, isLoading: vm.isPingingServers) {
+                Task { await vm.pingAllServers() }
+            }
+            .disabled(vm.isPingingServers || vm.servers.isEmpty)
+            .help(L("Измерить реальную сквозную задержку до всех серверов"))
+
+            SakugaButton(L("Обновить"), systemImage: "arrow.clockwise", variant: .secondary, impact: .medium, iconOnly: iconOnly, isLoading: vm.isLoadingServers) {
+                Task {
+                    await vm.loadServers()
+                    await vm.refreshStatus(fast: false)
+                }
+            }
+            .disabled(vm.isLoadingServers)
+            .help(L("Обновить список серверов и статус"))
+
+            SakugaButton(L("Добавить сервер"), systemImage: "plus", variant: .primary, impact: .medium, iconOnly: iconOnly) {
+                showingAddSheet = true
+            }
+            .help(L("Добавить новый профиль сервера или подписку"))
         }
     }
 
