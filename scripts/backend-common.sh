@@ -376,6 +376,10 @@ vpnguard_stage_backend_payload() {
         mkdir -p "${dest_dir}/third_party"
         rsync -a --exclude='.DS_Store' --exclude='/python' --exclude='/LICENSES/CPython.LICENSE' "${third_party}/" "${dest_dir}/third_party/"
     fi
+    if [[ -n "${VPNGUARD_RULESETS_DIR:-}" && -d "${VPNGUARD_RULESETS_DIR}" ]]; then
+        mkdir -p "${dest_dir}/rulesets"
+        rsync -a --exclude='.DS_Store' "${VPNGUARD_RULESETS_DIR}/" "${dest_dir}/rulesets/"
+    fi
     if [[ -n "${netwatch_bin}" && -f "${netwatch_bin}" ]]; then
         cp "${netwatch_bin}" "${dest_dir}/libexec/vpnguard-netwatch"
         chmod 755 "${dest_dir}/libexec/vpnguard-netwatch"

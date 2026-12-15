@@ -50,7 +50,43 @@ public enum SingBoxBuilder {
         let obj = rules.objectValue ?? [:]
         let apps = obj["apps"]?.arrayValue ?? []
         let presets = obj["presets"]?.objectValue ?? [:]
-        let compiledDomains = DomainRules.compile(rules: rules)
+        let rawIPRules = (obj["ipRules"]?.arrayValue ?? []).compactMap(\.objectValue)
+        let compiledIPRules = try IPRules.compile(rawRules: rawIPRules, relayIPs: cleanedRelayIPs)
+        let groupedIPRules = IPRules.groupAdjacent(compiledIPRules)
+
+        let ruDirectEnabled = DomainRules.boolPreset(presets, key: "ruDirect", defaultValue: true)
+        let blockAdsEnabled = DomainRules.boolPreset(presets, key: "blockAds", defaultValue: false)
+        let availableRu = RulesetStore.availableRuRulesets(paths: paths)
+        let availableAds = RulesetStore.availableAdsRuleset(paths: paths)
+        let useBundledRuGeosite = ruDirectEnabled && availableRu.geosite != nil
+
+        let compiledDomains = DomainRules.compile(rules: rules, includeBuiltinRuPreset: !useBundledRuGeosite)
+
+        var ruleSets: [JSONValue] = []
+        if ruDirectEnabled, let gs = availableRu.geosite {
+            ruleSets.append(.object([
+                "tag": .string(gs.tag),
+                "type": .string("local"),
+                "format": .string("binary"),
+                "path": .string(gs.path),
+            ]))
+        }
+        if ruDirectEnabled, let gi = availableRu.geoip {
+            ruleSets.append(.object([
+                "tag": .string(gi.tag),
+                "type": .string("local"),
+                "format": .string("binary"),
+                "path": .string(gi.path),
+            ]))
+        }
+        if blockAdsEnabled, let ads = availableAds {
+            ruleSets.append(.object([
+                "tag": .string(ads.tag),
+                "type": .string("local"),
+                "format": .string("binary"),
+                "path": .string(ads.path),
+            ]))
+        }
 
         // 1. DNS routing rules (grouped only for adjacent entries sharing (kind, val, isUser))
         struct DNSBatchKey: Equatable {
@@ -95,6 +131,20 @@ public enum SingBoxBuilder {
             curBatch.append(entry.domain)
         }
         flushDNSBatch()
+
+        // Bundled rule-set DNS rules (always BELOW user domain rules)
+        if blockAdsEnabled, let ads = availableAds {
+            dnsRules.append(.object([
+                "rule_set": .array([.string(ads.tag)]),
+                "action": .string("reject"),
+            ]))
+        }
+        if ruDirectEnabled, let gs = availableRu.geosite {
+            dnsRules.append(.object([
+                "rule_set": .array([.string(gs.tag)]),
+                "server": .string("dns-direct"),
+            ]))
+        }
 
         // Block AAAA / IPv6 DNS queries
         dnsRules.append(.object([
@@ -164,6 +214,41 @@ public enum SingBoxBuilder {
             }
         }
 
+        // IP/CIDR rules (after app & domain rules, before rule-sets and udpProxy reject)
+        for group in groupedIPRules {
+            if group.action == "block" {
+                routeRules.append(.object([
+                    "ip_cidr": .array(group.cidrs.map(JSONValue.string)),
+                    "action": .string("reject"),
+                ]))
+            } else {
+                let outbound = group.action == "proxy" ? "xray-upstream" : "direct"
+                routeRules.append(.object([
+                    "ip_cidr": .array(group.cidrs.map(JSONValue.string)),
+                    "outbound": .string(outbound),
+                ]))
+            }
+        }
+
+        // Bundled rule-set route rules (always BELOW user domain & IP rules)
+        if blockAdsEnabled, let ads = availableAds {
+            routeRules.append(.object([
+                "rule_set": .array([.string(ads.tag)]),
+                "action": .string("reject"),
+            ]))
+        }
+        if ruDirectEnabled {
+            var ruTags: [JSONValue] = []
+            if let gs = availableRu.geosite { ruTags.append(.string(gs.tag)) }
+            if let gi = availableRu.geoip { ruTags.append(.string(gi.tag)) }
+            if !ruTags.isEmpty {
+                routeRules.append(.object([
+                    "rule_set": .array(ruTags),
+                    "outbound": .string("direct"),
+                ]))
+            }
+        }
+
         // Non-direct UDP follows route.final into Xray's loopback SOCKS5 UDP ASSOCIATE unless udpProxy is off
         if !DomainRules.boolPreset(presets, key: "udpProxy", defaultValue: true) {
             routeRules.append(.object([
@@ -198,32 +283,38 @@ public enum SingBoxBuilder {
             ]),
         ]
 
+        let dnsObj = obj["dns"]?.objectValue ?? [:]
+        let remoteDNS = try buildDoHServer(
+            tag: "dns-remote",
+            config: dnsObj["remote"]?.objectValue,
+            defaultPreset: "cloudflare",
+            detour: "xray-upstream"
+        )
+        let directDNS = try buildDoHServer(
+            tag: "dns-direct",
+            config: dnsObj["direct"]?.objectValue,
+            defaultPreset: "yandex",
+            detour: nil
+        )
+
+        var routeObj: [String: JSONValue] = [
+            "default_domain_resolver": .string("dns-remote"),
+            "auto_detect_interface": .bool(true),
+            "find_process": .bool(true),
+            "rules": .array(routeRules),
+            "final": .string("xray-upstream"),
+        ]
+        if !ruleSets.isEmpty {
+            routeObj["rule_set"] = .array(ruleSets)
+        }
+
         let cfg: JSONValue = .object([
             "log": .object([
                 "level": .string("warn"),
                 "timestamp": .bool(true),
             ]),
             "dns": .object([
-                "servers": .array([
-                    .object([
-                        "tag": .string("dns-remote"),
-                        "type": .string("https"),
-                        "server": .string("1.1.1.1"),
-                        "path": .string("/dns-query"),
-                        "detour": .string("xray-upstream"),
-                    ]),
-                    .object([
-                        "tag": .string("dns-direct"),
-                        "type": .string("https"),
-                        "server": .string("77.88.8.8"),
-                        "server_port": .int(443),
-                        "path": .string("/dns-query"),
-                        "tls": .object([
-                            "enabled": .bool(true),
-                            "server_name": .string("common.dot.dns.yandex.net"),
-                        ]),
-                    ]),
-                ]),
+                "servers": .array([remoteDNS, directDNS]),
                 "rules": .array(dnsRules),
                 "final": .string("dns-remote"),
                 "strategy": .string("ipv4_only"),
@@ -241,13 +332,7 @@ public enum SingBoxBuilder {
                 ]),
             ]),
             "outbounds": .array(outbounds),
-            "route": .object([
-                "default_domain_resolver": .string("dns-remote"),
-                "auto_detect_interface": .bool(true),
-                "find_process": .bool(true),
-                "rules": .array(routeRules),
-                "final": .string("xray-upstream"),
-            ]),
+            "route": .object(routeObj),
             "experimental": .object([
                 "clash_api": .object([
                     "external_controller": .string("\(VPNGuardConstants.loopbackHost):\(VPNGuardConstants.clashApiPort)"),
@@ -444,5 +529,92 @@ public enum SingBoxBuilder {
             }
         }
         RelayEndpointResolver.syncActiveServerMetadata(paths: paths)
+    }
+
+    /// Builds a strict `type: "https"` DoH server entry (ADR 0006: no h3/quic).
+    /// Custom servers require an IPv4 literal address, port 1..65535, and `/`-prefixed path.
+    public static func buildDoHServer(
+        tag: String,
+        config: [String: JSONValue]?,
+        defaultPreset: String,
+        detour: String?
+    ) throws -> JSONValue {
+        let preset = (config?["preset"]?.stringValue ?? defaultPreset)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+
+        let serverIP: String
+        let port: Int
+        let path: String
+        let serverName: String?
+
+        switch preset {
+        case "cloudflare":
+            serverIP = "1.1.1.1"
+            port = 443
+            path = "/dns-query"
+            serverName = detour == nil ? "cloudflare-dns.com" : nil
+        case "quad9":
+            serverIP = "9.9.9.9"
+            port = 443
+            path = "/dns-query"
+            serverName = "dns.quad9.net"
+        case "google":
+            serverIP = "8.8.8.8"
+            port = 443
+            path = "/dns-query"
+            serverName = "dns.google"
+        case "adguard":
+            serverIP = "94.140.14.14"
+            port = 443
+            path = "/dns-query"
+            serverName = "dns.adguard-dns.com"
+        case "yandex":
+            serverIP = "77.88.8.8"
+            port = 443
+            path = "/dns-query"
+            serverName = "common.dot.dns.yandex.net"
+        case "custom":
+            let rawIP = (config?["server"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            var v4 = in_addr()
+            guard inet_pton(AF_INET, rawIP, &v4) == 1 else {
+                throw RoutingError.message("Custom DoH server '\(rawIP)' must be a valid IPv4 literal")
+            }
+            let rawPort = config?["port"]?.intValue ?? 443
+            guard (1...65535).contains(rawPort) else {
+                throw RoutingError.message("Custom DoH port \(rawPort) out of range (1..65535)")
+            }
+            let rawPath = (config?["path"]?.stringValue ?? "/dns-query").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard rawPath.hasPrefix("/"), !rawPath.contains(where: \.isWhitespace) else {
+                throw RoutingError.message("Custom DoH path must start with '/' and contain no whitespace")
+            }
+            let rawSNI = (config?["serverName"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            serverIP = rawIP
+            port = rawPort
+            path = rawPath
+            serverName = rawSNI.isEmpty ? nil : rawSNI
+        default:
+            throw RoutingError.message("Unsupported DoH preset '\(preset)' for \(tag)")
+        }
+
+        var entry: [String: JSONValue] = [
+            "tag": .string(tag),
+            "type": .string("https"),
+            "server": .string(serverIP),
+            "path": .string(path),
+        ]
+        if port != 443 || serverName != nil {
+            entry["server_port"] = .int(Int64(port))
+        }
+        if let serverName {
+            entry["tls"] = .object([
+                "enabled": .bool(true),
+                "server_name": .string(serverName),
+            ])
+        }
+        if let detour {
+            entry["detour"] = .string(detour)
+        }
+        return .object(entry)
     }
 }

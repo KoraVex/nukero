@@ -3,6 +3,13 @@
 Все значимые изменения в **VPNGuard** для macOS (`arm64`, macOS 14+).
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), нумерация — [Semantic Versioning](https://semver.org/).
 
+## [1.3.0-alpha] — 2026-12-15
+
+### Маршрутизация 2.0
+- **IP/CIDR-правила (IPv4)**: нормализация `/32`, сортировка по убыванию длины префикса, группировка соседних правил, запрет широкого `direct` короче `/8`, предупреждения для `route_exclude_address` и предупреждение в `vpnguard explain`.
+- **Настраиваемый DoH (`type: https`)**: пресеты `Cloudflare`, `Quad9`, `Google`, `AdGuard`, `Yandex` и пользовательский DoH (строго IPv4 + `tls.server_name`, без `h3`/`quic` по контракту ADR 0006).
+- **Локальные rule-sets (`.srs`) в бандле (ADR 0007)**: `scripts/fetch-rulesets.sh`, установка в `/usr/local/share/vpnguard/rulesets/`, ссылки на локальные `geosite-ru.srs`, `geoip-ru.srs` и `geosite-category-ads-all.srs` в `dns.rules` и `route.rules` ниже пользовательских правил, с fallback на встроенный список РФ при отсутствии `.srs`.
+
 ## [1.2.0] — 2026-12-15
 
 ### Подписки 2.0 и Deep Links

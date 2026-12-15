@@ -7,6 +7,9 @@ public struct WebsitesManagementView: View {
     @State private var newDomainAction: RuleAction = .proxy
     @State private var selectedFilter: DomainFilter = .all
     @State private var searchDomain: String = ""
+    @State private var newIPText: String = ""
+    @State private var newIPAction: RuleAction = .proxy
+    @State private var showAdvancedRouting: Bool = false
 
     enum DomainFilter: String, CaseIterable, Identifiable {
         case all = "Все"
@@ -54,6 +57,7 @@ public struct WebsitesManagementView: View {
 
             VStack(spacing: 12) {
                 presetsBlock
+                advancedRoutingBlock
 
                 HStack(spacing: 10) {
                     HStack(spacing: 8) {
@@ -207,9 +211,169 @@ public struct WebsitesManagementView: View {
                         helpText: L("Блокирует HTTP/3 (UDP:443) на всех маршрутах. Браузеры автоматически переходят на HTTP/2 по TCP, который через туннель работает быстрее и стабильнее, чем QUIC внутри TCP."),
                         isOn: $vm.rules.presets.blockQuic
                     )
+
+                    presetToggle(
+                        title: L("Блокировка рекламы"),
+                        subtitle: L("Локальный rule-set (или выберите AdGuard DoH)"),
+                        helpText: L("Использует встроенный локальный список category-ads-all.srs (+RAM для sing-box). Альтернатива без расхода памяти — выбрать AdGuard в настройках DNS (DoH) ниже."),
+                        isOn: $vm.rules.presets.blockAds
+                    )
                 }
             }
         }
+    }
+
+    private var advancedRoutingBlock: some View {
+        VGCard(padding: VGComponentTokens.Card.paddingCompact) {
+            DisclosureGroup(isExpanded: $showAdvancedRouting) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Divider().opacity(0.4)
+
+                    // DoH settings
+                    HStack(spacing: 16) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(L("Удалённый DNS (DoH, через туннель)"))
+                                .font(VGTokens.Typography.captionEmphasis)
+                            Picker("", selection: Binding(
+                                get: { vm.rules.dns.remote.preset },
+                                set: {
+                                    vm.rules.dns.remote.preset = $0
+                                    vm.hasUnappliedChanges = true
+                                }
+                            )) {
+                                Text("Cloudflare (1.1.1.1)").tag(RemoteDNSPreset.cloudflare.rawValue)
+                                Text("Quad9 (9.9.9.9)").tag(RemoteDNSPreset.quad9.rawValue)
+                                Text("Google (8.8.8.8)").tag(RemoteDNSPreset.google.rawValue)
+                                Text("AdGuard (94.140.14.14)").tag(RemoteDNSPreset.adguard.rawValue)
+                                Text(L("Свой DoH")).tag(RemoteDNSPreset.custom.rawValue)
+                            }
+                            .labelsHidden()
+                        }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(L("Прямой DNS (DoH, для direct-правил)"))
+                                .font(VGTokens.Typography.captionEmphasis)
+                            Picker("", selection: Binding(
+                                get: { vm.rules.dns.direct.preset },
+                                set: {
+                                    vm.rules.dns.direct.preset = $0
+                                    vm.hasUnappliedChanges = true
+                                }
+                            )) {
+                                Text("Yandex (77.88.8.8)").tag(DirectDNSPreset.yandex.rawValue)
+                                Text("Cloudflare (1.1.1.1)").tag(DirectDNSPreset.cloudflare.rawValue)
+                                Text(L("Свой DoH")).tag(DirectDNSPreset.custom.rawValue)
+                            }
+                            .labelsHidden()
+                        }
+                    }
+
+                    if vm.rules.dns.remote.preset == RemoteDNSPreset.custom.rawValue {
+                        customDoHFields(
+                            label: L("Свой удалённый DoH (IPv4 + SNI)"),
+                            upstream: $vm.rules.dns.remote
+                        )
+                    }
+                    if vm.rules.dns.direct.preset == DirectDNSPreset.custom.rawValue {
+                        customDoHFields(
+                            label: L("Свой прямой DoH (IPv4 + SNI)"),
+                            upstream: $vm.rules.dns.direct
+                        )
+                    }
+
+                    Divider().opacity(0.4)
+
+                    // IP/CIDR rules
+                    Text(L("IPv4 / CIDR правила (%@)", "\(vm.rules.ipRules.count)"))
+                        .font(VGTokens.Typography.captionEmphasis)
+
+                    HStack(spacing: 8) {
+                        TextField(L("IPv4 или CIDR (например, 203.0.113.0/24)…"), text: $newIPText)
+                            .textFieldStyle(.roundedBorder)
+                            .font(VGTokens.Typography.monoCaption)
+                            .onSubmit { addIPRuleAction() }
+
+                        SakugaTabs(
+                            items: RuleAction.allCases.map { SakugaTabItem(id: $0, title: $0.displayName) },
+                            selection: $newIPAction,
+                            compact: true
+                        )
+                        .fixedSize()
+
+                        SakugaButton(L("Добавить"), systemImage: "plus", variant: .secondary, impact: .light, compact: true, action: addIPRuleAction)
+                            .disabled(newIPText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+
+                    if !vm.rules.ipRules.isEmpty {
+                        VStack(spacing: 6) {
+                            ForEach(vm.rules.ipRules) { ipRule in
+                                HStack(spacing: 8) {
+                                    Text(ipRule.cidr)
+                                        .font(VGTokens.Typography.monoCaption)
+                                    Spacer()
+                                    VGStatusBadge(ipRule.action.displayName, tone: ipRule.action == .proxy ? .accent : (ipRule.action == .direct ? .protected : .danger))
+                                    Button {
+                                        vm.rules.ipRules.removeAll { $0.id == ipRule.id }
+                                        vm.hasUnappliedChanges = true
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(VGTokens.Typography.caption)
+                                    }
+                                    .buttonStyle(VGIconButtonStyle(isDestructive: true))
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.top, 8)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(VGTokens.Typography.captionStrong)
+                        .foregroundStyle(VGTokens.Colors.accentPrimary)
+                    Text(L("DNS (DoH) и IP/CIDR-правила"))
+                        .font(VGTokens.Typography.captionEmphasis)
+                        .foregroundStyle(VGTokens.Colors.textPrimary)
+                    if !vm.rules.ipRules.isEmpty {
+                        VGStatusBadge("\(vm.rules.ipRules.count) IP", tone: .neutral)
+                    }
+                }
+            }
+        }
+    }
+
+    private func customDoHFields(label: String, upstream: Binding<DNSUpstreamConfig>) -> some View {
+        HStack(spacing: 8) {
+            Text(label)
+                .font(VGTokens.Typography.caption)
+                .foregroundStyle(VGTokens.Colors.textSecondary)
+            TextField("1.1.1.1", text: Binding(
+                get: { upstream.wrappedValue.server ?? "" },
+                set: { upstream.wrappedValue.server = $0; vm.hasUnappliedChanges = true }
+            ))
+            .textFieldStyle(.roundedBorder)
+            .frame(width: 120)
+            TextField("SNI", text: Binding(
+                get: { upstream.wrappedValue.serverName ?? "" },
+                set: { upstream.wrappedValue.serverName = $0; vm.hasUnappliedChanges = true }
+            ))
+            .textFieldStyle(.roundedBorder)
+            .frame(width: 160)
+            TextField("/dns-query", text: Binding(
+                get: { upstream.wrappedValue.path ?? "/dns-query" },
+                set: { upstream.wrappedValue.path = $0; vm.hasUnappliedChanges = true }
+            ))
+            .textFieldStyle(.roundedBorder)
+            .frame(width: 120)
+        }
+    }
+
+    private func addIPRuleAction() {
+        let trimmed = newIPText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        vm.rules.ipRules.append(IPRule(cidr: trimmed, action: newIPAction, enabled: true))
+        vm.hasUnappliedChanges = true
+        newIPText = ""
     }
 
     private func presetToggle(title: String, subtitle: String, helpText: String? = nil, isOn: Binding<Bool>) -> some View {

@@ -11632,6 +11632,182 @@
           }
         }
       }
+    },
+    "Блокировка рекламы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ad Blocking"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "广告拦截"
+          }
+        }
+      }
+    },
+    "Локальный rule-set (или выберите AdGuard DoH)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local rule-set (or choose AdGuard DoH)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地规则集（或选择 AdGuard DoH）"
+          }
+        }
+      }
+    },
+    "Использует встроенный локальный список category-ads-all.srs (+RAM для sing-box). Альтернатива без расхода памяти — выбрать AdGuard в настройках DNS (DoH) ниже.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses the bundled local category-ads-all.srs rule-set (+RAM for sing-box). For zero extra RAM, choose AdGuard in DNS (DoH) settings below."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用内置本地 category-ads-all.srs 规则集（会增加 sing-box 内存占用）。若不想增加内存，可在下方 DNS (DoH) 设置中选择 AdGuard。"
+          }
+        }
+      }
+    },
+    "Удалённый DNS (DoH, через туннель)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote DNS (DoH, via tunnel)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远程 DNS（DoH，经由隧道）"
+          }
+        }
+      }
+    },
+    "Прямой DNS (DoH, для direct-правил)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct DNS (DoH, for direct rules)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直连 DNS（DoH，用于直连规则）"
+          }
+        }
+      }
+    },
+    "Свой DoH": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom DoH"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义 DoH"
+          }
+        }
+      }
+    },
+    "Свой удалённый DoH (IPv4 + SNI)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom Remote DoH (IPv4 + SNI)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义远程 DoH（IPv4 + SNI）"
+          }
+        }
+      }
+    },
+    "Свой прямой DoH (IPv4 + SNI)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom Direct DoH (IPv4 + SNI)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义直连 DoH（IPv4 + SNI）"
+          }
+        }
+      }
+    },
+    "IPv4 / CIDR правила (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IPv4 / CIDR rules (%@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IPv4 / CIDR 规则（%@）"
+          }
+        }
+      }
+    },
+    "IPv4 или CIDR (например, 203.0.113.0/24)…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IPv4 or CIDR (e.g., 203.0.113.0/24)…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IPv4 或 CIDR（例如 203.0.113.0/24）…"
+          }
+        }
+      }
+    },
+    "DNS (DoH) и IP/CIDR-правила": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DNS (DoH) & IP/CIDR Rules"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DNS (DoH) 与 IP/CIDR 规则"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
