@@ -123,7 +123,10 @@ public enum ServerActivator {
             } else {
                 xrayConfig = baseXray
             }
-            if let cfg = xrayConfig {
+            if let raw = xrayConfig {
+                // Validate exactly what will be written to xray.json.
+                let cfg = XrayConfigBuilder.prepareForDaemon(raw, paths: paths)
+                xrayConfig = cfg
                 let (ok, err) = XrayConfigBuilder.validateConfig(cfg, paths: paths, runner: runner)
                 if !ok {
                     return ActivationResult(ok: false, message: "Xray syntax validation failed: \(err)")
