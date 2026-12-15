@@ -112,8 +112,10 @@ struct ServerConfigInputField: View {
                 Spacer(minLength: VGTokens.Spacing.inlineGap)
 
                 if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    VGStatusBadge(format.title, tone: format.isRecognized ? .neutral : .warning)
-                        .accessibilityLabel(L("Распознанный формат: %@", "\(format.title)"))
+                    // A routing/encrypted Happ link is explained by the card below, not «unrecognised».
+                    let badge = HappLink.isHappLink(text) ? "Happ" : format.title
+                    VGStatusBadge(badge, tone: format.isRecognized || HappLink.isHappLink(text) ? .neutral : .warning)
+                        .accessibilityLabel(L("Распознанный формат: %@", "\(badge)"))
                 }
             }
 
