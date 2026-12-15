@@ -7,6 +7,7 @@ import XCTest
 
 private final class MockSubscriptionProber: BypassProbing, @unchecked Sendable {
     var fetchResult: Result<SubscriptionFetchResult, Error>
+    var userAgents: [SubscriptionUserAgent] = []
 
     init(fetchResult: Result<SubscriptionFetchResult, Error>) {
         self.fetchResult = fetchResult
@@ -17,10 +18,12 @@ private final class MockSubscriptionProber: BypassProbing, @unchecked Sendable {
 
     func fetchSubscriptionViaUnprivilegedWorker(
         url: String,
+        userAgent: SubscriptionUserAgent,
         extraHeaders: [(String, String)],
         timeout: TimeInterval
     ) -> Result<SubscriptionFetchResult, Error> {
-        fetchResult
+        userAgents.append(userAgent)
+        return fetchResult
     }
 }
 

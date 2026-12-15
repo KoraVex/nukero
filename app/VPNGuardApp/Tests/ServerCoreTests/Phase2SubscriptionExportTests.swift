@@ -18,6 +18,7 @@ private final class MockPhase2Prober: BypassProbing, @unchecked Sendable {
 
     func fetchSubscriptionViaUnprivilegedWorker(
         url: String,
+        userAgent: SubscriptionUserAgent,
         extraHeaders: [(String, String)],
         timeout: TimeInterval
     ) -> Result<SubscriptionFetchResult, Error> {

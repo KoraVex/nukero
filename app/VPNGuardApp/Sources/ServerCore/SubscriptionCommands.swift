@@ -34,6 +34,7 @@ public enum SubscriptionCommands {
                 "updateIntervalHours": .int(Int64(sub["updateIntervalHours"]?.intValue ?? SubscriptionParser.defaultUpdateIntervalHours)),
                 "serverCount": .int(Int64(countsBySub[id] ?? 0)),
                 "sendHwid": .bool(sub["sendHwid"]?.boolValue ?? false),
+                "userAgent": .string(storedUserAgent(sub).rawValue),
             ]
             if let announce = sub["announce"]?.stringValue, !announce.isEmpty {
                 obj["announce"] = .string(announce)
@@ -83,6 +84,12 @@ public enum SubscriptionCommands {
         }
         let requestedName = reqObj["name"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let sendHwid = reqObj["sendHwid"]?.boolValue ?? false
+        let userAgent: SubscriptionUserAgent
+        do {
+            userAgent = try SubscriptionUserAgent.parse(reqObj["userAgent"]?.stringValue)
+        } catch {
+            return .error("\(error)")
+        }
 
         let validatedURL: URL
         do {
@@ -100,6 +107,7 @@ public enum SubscriptionCommands {
         let fetched: SubscriptionFetchResult
         switch resolvedProber.fetchSubscriptionViaUnprivilegedWorker(
             url: validatedURL.absoluteString,
+            userAgent: userAgent,
             extraHeaders: extraHeaders,
             timeout: SubscriptionFetcher.defaultTimeoutSec
         ) {
@@ -117,7 +125,7 @@ public enum SubscriptionCommands {
                 fallbackName: requestedName.isEmpty ? host : requestedName
             )
         } catch {
-            return .error("\(error)")
+            return .error(parseFailureMessage(error))
         }
 
         let finalName: String
@@ -170,6 +178,10 @@ public enum SubscriptionCommands {
             "updateIntervalHours": .int(Int64(parsedSub.updateIntervalHours)),
             "sendHwid": .bool(sendHwid),
         ]
+        // Absent key == default (older servers.json); only a non-default choice is stored.
+        if userAgent != .default {
+            subRecord["userAgent"] = .string(userAgent.rawValue)
+        }
         if let ui = parsedSub.userInfo {
             subRecord["userInfo"] = encodeUserInfo(ui)
         }
@@ -226,6 +238,16 @@ public enum SubscriptionCommands {
             return .error("Expected JSON object with 'id' field")
         }
         let requestedSendHwid = req["sendHwid"]?.boolValue
+        let requestedUserAgent: SubscriptionUserAgent?
+        do {
+            if let rawUA = req["userAgent"]?.stringValue {
+                requestedUserAgent = try SubscriptionUserAgent.parse(rawUA)
+            } else {
+                requestedUserAgent = nil
+            }
+        } catch {
+            return .error("\(error)")
+        }
 
         let resolvedProber = prober ?? BypassProbeClient(paths: paths, runner: runner)
 
@@ -247,6 +269,7 @@ public enum SubscriptionCommands {
         let host = validatedURL.host ?? "Subscription"
         let existingName = existingSub["name"]?.stringValue ?? host
         let effectiveSendHwid = requestedSendHwid ?? (existingSub["sendHwid"]?.boolValue ?? false)
+        let effectiveUserAgent = requestedUserAgent ?? storedUserAgent(existingSub)
         let extraHeaders: [(String, String)] = effectiveSendHwid
             ? SubscriptionHWID.headers(for: validatedURL, paths: paths)
             : []
@@ -254,6 +277,7 @@ public enum SubscriptionCommands {
         let fetched: SubscriptionFetchResult
         switch resolvedProber.fetchSubscriptionViaUnprivilegedWorker(
             url: validatedURL.absoluteString,
+            userAgent: effectiveUserAgent,
             extraHeaders: extraHeaders,
             timeout: SubscriptionFetcher.defaultTimeoutSec
         ) {
@@ -271,7 +295,7 @@ public enum SubscriptionCommands {
                 fallbackName: existingName
             )
         } catch {
-            return .error("\(error)")
+            return .error(parseFailureMessage(error))
         }
 
         var freshProfiles: [[String: JSONValue]] = []
@@ -298,7 +322,7 @@ public enum SubscriptionCommands {
         }
         // Never wipe an existing subscription on empty/unparseable response
         guard !freshProfiles.isEmpty else {
-            return .error("Subscription refresh from \(host) returned 0 valid servers; keeping existing list")
+            return .error("Subscription refresh from \(host) returned 0 valid servers; keeping existing list. \(userAgentHint)")
         }
 
         let nowSec = Int64(Date().timeIntervalSince1970)
@@ -415,6 +439,13 @@ public enum SubscriptionCommands {
                 subObj["updatedAt"] = .int(nowSec)
                 subObj["updateIntervalHours"] = .int(Int64(parsedSub.updateIntervalHours))
                 subObj["sendHwid"] = .bool(effectiveSendHwid)
+                // Persisted only here, after a successful fetch + parse: a failed attempt with a new
+                // User-Agent leaves both the stored choice and the server list untouched.
+                if effectiveUserAgent == .default {
+                    subObj.removeValue(forKey: "userAgent")
+                } else {
+                    subObj["userAgent"] = .string(effectiveUserAgent.rawValue)
+                }
                 if let ui = parsedSub.userInfo {
                     subObj["userInfo"] = encodeUserInfo(ui)
                 }
@@ -557,6 +588,18 @@ public enum SubscriptionCommands {
     static func belongsToSubscription(_ s: [String: JSONValue], _ subId: String) -> Bool {
         if s["subscriptionId"]?.stringValue == subId { return true }
         return s["subscriptionId"] == nil && s[orphanedFromKey]?.stringValue == subId
+    }
+
+    /// Hint appended to fetch/parse failures; the app swaps it for a localized sentence.
+    public static let userAgentHint = SubscriptionUserAgent.errorHint
+
+    static func parseFailureMessage(_ error: Error) -> String {
+        "\(error). \(userAgentHint)"
+    }
+
+    /// Stored choice; a missing, empty or unknown value (hand-edited file) falls back to the default.
+    static func storedUserAgent(_ sub: [String: JSONValue]) -> SubscriptionUserAgent {
+        (try? SubscriptionUserAgent.parse(sub["userAgent"]?.stringValue)) ?? .default
     }
 
     private static func encodeUserInfo(_ ui: SubscriptionUserInfo) -> JSONValue {

@@ -255,9 +255,9 @@ public final class ServerFailoverController {
         }
     }
 
-    public func importSubscription(url: String, name: String? = nil, sendHwid: Bool = false) async -> Bool {
+    public func importSubscription(url: String, name: String? = nil, sendHwid: Bool = false, userAgent: SubscriptionUserAgent = .default) async -> Bool {
         do {
-            let count = try await service.importSubscription(url: url, name: name, sendHwid: sendHwid)
+            let count = try await service.importSubscription(url: url, name: name, sendHwid: sendHwid, userAgent: userAgent)
             onToast(L("Подписка добавлена: %@ серверов", "\(count)"), false)
             await loadServers()
             return true
@@ -267,12 +267,12 @@ public final class ServerFailoverController {
         }
     }
 
-    public func refreshSubscription(id: String, sendHwid: Bool? = nil, silent: Bool = false) async -> Bool {
+    public func refreshSubscription(id: String, sendHwid: Bool? = nil, userAgent: SubscriptionUserAgent? = nil, silent: Bool = false) async -> Bool {
         guard refreshingSubscriptionId == nil else { return false }
         refreshingSubscriptionId = id
         defer { refreshingSubscriptionId = nil }
         do {
-            let stats = try await service.refreshSubscription(id: id, sendHwid: sendHwid)
+            let stats = try await service.refreshSubscription(id: id, sendHwid: sendHwid, userAgent: userAgent)
             await loadServers()
             if !silent {
                 onToast(L("Подписка обновлена (+%@ / ~%@ / -%@)", "\(stats.added)", "\(stats.updated)", "\(stats.removed)"), false)

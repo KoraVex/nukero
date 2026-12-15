@@ -14160,6 +14160,86 @@
           }
         }
       }
+    },
+    "VPNGuard (по умолчанию)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPNGuard (default)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPNGuard（默认）"
+          }
+        }
+      }
+    },
+    "Часть панелей отдаёт серверы только известным клиентам. Выбирайте, если импорт вернул страницу или ошибку формата.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some panels only serve servers to known clients. Pick one if the import returned a web page or a format error."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分面板只向已知客户端提供服务器。如果导入返回了网页或格式错误，请选择其他选项。"
+          }
+        }
+      }
+    },
+    "User-Agent подписки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subscription User-Agent"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅 User-Agent"
+          }
+        }
+      }
+    },
+    "Если подписка не загружается или пришла страница вместо серверов, попробуйте другой User-Agent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the subscription fails to load or returns a page instead of servers, try another User-Agent."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果订阅无法加载或返回的是网页而不是服务器，请尝试其他 User-Agent。"
+          }
+        }
+      }
+    },
+    "Попробуйте другой User-Agent в настройках подписки.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try another User-Agent in the subscription settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在订阅设置中尝试其他 User-Agent。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

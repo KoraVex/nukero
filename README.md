@@ -44,7 +44,7 @@
 
 > Для разработчиков — [ARCHITECTURE.md](ARCHITECTURE.md) • [SECURITY.md](SECURITY.md) • [CONTRIBUTING.md](CONTRIBUTING.md)
 
-**Коротко:** серверы VLESS, Trojan, VMess, Shadowsocks, Hysteria 2 (движок Xray), WireGuard / AmneziaWG 3.1 (свой движок) и подписки (`https://`) добавляются одним полем — ссылкой, ключом `vpn://`, файлом `.conf` или QR-кодом; автопереключение на рабочий сервер в фоновой службе, даже без приложения; звонки и игры (UDP) через туннель; AirDrop/Continuity и Xcode ↔ iPhone при включённой защите; установка в 1 команду без `sudo` и Homebrew, пошаговый онбординг, экспорт обезличенного отчёта для поддержки; интерфейс на русском, английском и китайском. Текущая версия — в [VERSION](VERSION), что изменилось — в [CHANGELOG.md](CHANGELOG.md).
+**Коротко:** серверы VLESS, Trojan, VMess, Shadowsocks, Hysteria 2 (движок Xray), WireGuard / AmneziaWG 3.1 (свой движок) и подписки (`https://`, с выбором User-Agent для капризных панелей) добавляются одним полем — ссылкой, ключом `vpn://`, файлом `.conf` или QR-кодом; автопереключение на рабочий сервер в фоновой службе, даже без приложения; звонки и игры (UDP) через туннель; AirDrop/Continuity и Xcode ↔ iPhone при включённой защите; установка в 1 команду без `sudo` и Homebrew, пошаговый онбординг, экспорт обезличенного отчёта для поддержки; интерфейс на русском, английском и китайском. Текущая версия — в [VERSION](VERSION), что изменилось — в [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
