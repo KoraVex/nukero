@@ -595,13 +595,17 @@ public enum ProbeWorker {
         case "physicalEgressIP":
             guard let iface = obj["iface"]?.stringValue, !iface.isEmpty,
                   iface.range(of: #"^en\d+$"#, options: .regularExpression) != nil else {
-                return .object(["ok": .bool(false), "error": .string("Invalid or missing physical interface")])
+                return .object(["ok": .bool(false), "stage": .string(EgressFailure.interface.rawValue),
+                                "error": .string("Invalid or missing physical interface")])
             }
             let timeout = min(15.0, max(2.0, obj["timeout"]?.doubleValue ?? 8.0))
-            guard let ip = PhysicalEgressIPFetcher.fetch(interfaceName: iface, timeout: timeout) else {
-                return .object(["ok": .bool(false), "error": .string("No usable answer from the service")])
+            switch PhysicalEgressIPFetcher.fetch(interfaceName: iface, timeout: timeout) {
+            case .success(let ip):
+                return .object(["ok": .bool(true), "ip": .string(ip)])
+            case .failure(let failure):
+                return .object(["ok": .bool(false), "stage": .string(failure.rawValue),
+                                "error": .string("Reference request failed at stage \(failure.rawValue)")])
             }
-            return .object(["ok": .bool(true), "ip": .string(ip)])
 
         case "fetchSubscription":
             let url = (obj["url"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

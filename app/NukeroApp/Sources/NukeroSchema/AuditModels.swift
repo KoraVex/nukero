@@ -13,17 +13,20 @@ public struct AuditTestItem: Codable, Identifiable, Equatable, Sendable {
     public let passed: Bool
     public let status: AuditStatus
     public let details: String
+    /// Stable id of a known detail text so the app can show it in the user's language; optional and absent in old payloads.
+    public let detailsKey: String?
 
-    public init(id: Int, name: String, passed: Bool, status: AuditStatus? = nil, details: String) {
+    public init(id: Int, name: String, passed: Bool, status: AuditStatus? = nil, details: String, detailsKey: String? = nil) {
         self.id = id
         self.name = name
         self.passed = passed
         self.status = status ?? (passed ? .pass : .fail)
         self.details = details
+        self.detailsKey = detailsKey
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, passed, status, details
+        case id, name, passed, status, details, detailsKey
     }
 
     public init(from decoder: Decoder) throws {
@@ -33,6 +36,7 @@ public struct AuditTestItem: Codable, Identifiable, Equatable, Sendable {
         passed = try container.decode(Bool.self, forKey: .passed)
         status = try container.decodeIfPresent(AuditStatus.self, forKey: .status) ?? (passed ? .pass : .fail)
         details = try container.decode(String.self, forKey: .details)
+        detailsKey = try container.decodeIfPresent(String.self, forKey: .detailsKey)
     }
 }
 

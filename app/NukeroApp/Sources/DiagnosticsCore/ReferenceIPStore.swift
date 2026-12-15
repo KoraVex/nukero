@@ -23,14 +23,14 @@ public enum ReferenceIPStore {
 
     public enum AcquireError: Error, Equatable, CustomStringConvertible {
         case noNetwork
-        case fetchFailed
+        case fetchFailed(EgressFailure)
         case invalidAnswer
         case tunnelEgress
 
         public var description: String {
             switch self {
             case .noNetwork: return "No physical network (default route/gateway) detected"
-            case .fetchFailed: return "The reference address could not be obtained (no answer from the service)"
+            case .fetchFailed(let stage): return "The reference address could not be obtained (\(stage))"
             case .invalidAnswer: return "The service answer is not a usable public IPv4 address"
             case .tunnelEgress: return "The answer equals the tunnel exit address: the request did not leave through the physical interface"
             }
@@ -113,11 +113,15 @@ public enum ReferenceIPStore {
         paths: NukeroPaths = .system,
         runner: CommandRunner = BoundedProcess(),
         now: Date = Date(),
-        fetch: () -> String?,
+        fetch: () -> Result<String, EgressFailure>,
         tunnelEgress: () -> String? = { nil }
     ) throws -> Record {
         guard let signature = networkSignature(runner: runner) else { throw AcquireError.noNetwork }
-        guard let answer = fetch() else { throw AcquireError.fetchFailed }
+        let answer: String
+        switch fetch() {
+        case .success(let ip): answer = ip
+        case .failure(let stage): throw AcquireError.fetchFailed(stage)
+        }
         guard let ip = validatedPublicIPv4(answer) else { throw AcquireError.invalidAnswer }
         if let tun = validatedPublicIPv4(tunnelEgress()), tun == ip { throw AcquireError.tunnelEgress }
         try save(ip: ip, signature: signature, now: now, paths: paths)

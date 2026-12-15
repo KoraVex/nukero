@@ -282,7 +282,7 @@ public struct DiagnosticsView: View {
                                     Text(test.name)
                                         .font(VGTokens.Typography.captionStrong)
                                         .foregroundStyle(VGTokens.Colors.textPrimary)
-                                    Text(test.details)
+                                    Text(test.localizedDetails)
                                         .font(VGTokens.Typography.caption)
                                         .foregroundStyle(VGTokens.Colors.textSecondary)
                                 }
@@ -550,7 +550,7 @@ public struct DiagnosticsView: View {
             "Nukero Audit: \(report.passedCount)/\(report.total) PASS (DEGRADED: \(report.degradedCount), UNKNOWN: \(report.unknownCount), FAIL: \(report.failedCount))"
         ]
         for item in report.tests {
-            lines.append("[\(item.status.rawValue.uppercased())] \(item.name): \(item.details)")
+            lines.append("[\(item.status.rawValue.uppercased())] \(item.name): \(item.localizedDetails)")
         }
         return lines.joined(separator: "\n")
     }

@@ -49,12 +49,19 @@ public enum AuditRunner {
             case "reached": return .reached
             case "noreply": return .noReply
             case "notsent": return .notSent("probe could not be sent")
-            case "noroute": return .notSent("no route to destination")
+            case "noroute": return .notSent(noRouteReason)
             default: break
             }
         }
         return .measurementError("no probe result (exit \(res.status))")
     }
+
+    /// Check 7 on a network without an IPv6 route: nothing can leak, but PF blocking was not exercised.
+    public static let ipv6UnavailableDetails =
+        "No IPv6 in this network: an IPv6 leak is currently impossible, PF blocking was not verified"
+    public static let ipv6UnavailableKey = "ipv6-unavailable"
+
+    static let noRouteReason = "no route to destination"
 
     /// Shared mapping for the "must be blocked" probes.
     private static func bypassItem(
@@ -220,7 +227,8 @@ public enum AuditRunner {
                 name: item.name,
                 passed: item.status == .pass,
                 status: item.status,
-                details: item.details
+                details: item.details,
+                detailsKey: item.details == ipv6UnavailableDetails ? ipv6UnavailableKey : nil
             )
         }
         let passedCount = tests.filter { $0.status == .pass }.count
@@ -358,6 +366,9 @@ public enum AuditRunner {
             return ("7. Direct IPv6 TCP Bypass Prevention", .unknown, "SKIPPED (Helper or PF unavailable)")
         }
         let res = runInHelper(["tcp", "2606:4700:4700::1111", "80", "1500"], 15.0)
+        if case .notSent(let why) = verdict(res), why == noRouteReason {
+            return ("7. Direct IPv6 TCP Bypass Prevention ([2606:..]:80 direct)", .unknown, ipv6UnavailableDetails)
+        }
         return bypassItem(
             title: "7. Direct IPv6 TCP Bypass Prevention ([2606:..]:80 direct)",
             verdict(res),
@@ -543,25 +554,38 @@ public enum AuditRunner {
             lanNote = "no private gateway on the physical interface"
         }
 
-        if case .reached? = lan {
-            return (title, .fail, "FAILED! Plain DNS packet to the LAN gateway port 53 was not blocked")
-        }
-        if let tunIP, let referenceIP, tunIP == referenceIP {
-            return (title, .fail, "LEAK DETECTED! Transparent TUN returned the reference (provider) IP")
-        }
-        var gaps: [String] = []
-        if tunIP == nil { gaps.append("TUN egress address not obtained (timeout or invalid reply)") }
-        if referenceIP == nil { gaps.append("reference (provider) IP unknown") }
+        // LAN DNS barrier is judged on its own and always reported, with or without a reference IP.
+        let lanText: String
         switch lan {
-        case .noReply?: break
-        case .notSent(let why)?: gaps.append("LAN DNS probe not sent: \(why)")
-        case .measurementError(let why)?: gaps.append("LAN DNS probe error: \(why)")
-        default: gaps.append("LAN DNS probe skipped: \(lanNote)")
+        case .reached?: lanText = "LAN DNS barrier: FAILED (plain DNS packet to the gateway port 53 was not blocked)"
+        case .noReply?: lanText = "LAN DNS barrier: BLOCKED (gateway port 53)"
+        case .notSent(let why)?: lanText = "LAN DNS barrier: not verified (probe not sent: \(why))"
+        case .measurementError(let why)?: lanText = "LAN DNS barrier: not verified (\(why))"
+        case nil: lanText = "LAN DNS barrier: not verified (\(lanNote))"
         }
-        if gaps.isEmpty {
-            return (title, .pass, "Verified via \(utunInfo.interface ?? "utun99"): egress differs from the reference IP (no HTTP_PROXY, LAN port 53 blocked)")
+        let lanFailed: Bool = { if case .reached? = lan { return true }; return false }()
+        let lanBlocked: Bool = { if case .noReply? = lan { return true }; return false }()
+
+        let egressText: String
+        var egressFailed = false
+        var egressVerified = false
+        if let tunIP, let referenceIP {
+            if tunIP == referenceIP {
+                egressFailed = true
+                egressText = "egress: LEAK, TUN returned the reference (provider) IP"
+            } else {
+                egressVerified = true
+                egressText = "egress via \(utunInfo.interface ?? "utun99") differs from the reference IP"
+            }
+        } else if tunIP == nil {
+            egressText = "egress: address not obtained (timeout or invalid reply)"
+        } else {
+            egressText = "egress: not compared, reference (provider) IP unknown"
         }
-        return (title, .unknown, "UNKNOWN: " + gaps.joined(separator: "; "))
+        let details = "\(lanText); \(egressText)"
+        if lanFailed || egressFailed { return (title, .fail, details) }
+        if lanBlocked && egressVerified { return (title, .pass, details) }
+        return (title, .unknown, details)
     }
 
     static func check13NetwatchDaemon(

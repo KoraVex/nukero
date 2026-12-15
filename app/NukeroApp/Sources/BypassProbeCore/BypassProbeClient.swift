@@ -221,16 +221,16 @@ public struct BypassProbeClient: BypassProbing, Sendable {
 
     /// The IPv4 address an external service sees on the physical interface. Explicit user action only:
     /// the real address leaves the Mac. Runs in the GID 890 worker with `IP_BOUND_IF` semantics.
-    public func fetchPhysicalEgressIP(timeout: TimeInterval = 8.0) -> String? {
-        guard let iface = physicalDefaultInterface() else { return nil }
+    public func fetchPhysicalEgressIP(timeout: TimeInterval = 8.0) -> Result<String, EgressFailure> {
+        guard let iface = physicalDefaultInterface() else { return .failure(.interface) }
         let req: JSONValue = .object([
             "op": .string("physicalEgressIP"),
             "iface": .string(iface),
             "timeout": .double(timeout),
         ])
-        guard let resp = invokeWorker(request: req, timeout: timeout + 6.0),
-              resp["ok"]?.boolValue == true else { return nil }
-        return resp["ip"]?.stringValue
+        guard let resp = invokeWorker(request: req, timeout: timeout + 6.0) else { return .failure(.worker) }
+        if resp["ok"]?.boolValue == true, let ip = resp["ip"]?.stringValue { return .success(ip) }
+        return .failure(resp["stage"]?.stringValue.flatMap(EgressFailure.init(rawValue:)) ?? .worker)
     }
 
     /// Return cached `resolvedIps` or literal IPv4 host without any blocking DNS call; else `nil`.
