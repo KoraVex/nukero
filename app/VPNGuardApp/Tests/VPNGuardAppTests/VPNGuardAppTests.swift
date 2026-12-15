@@ -1965,7 +1965,8 @@ final class AmneziaWGAppTests: XCTestCase {
         XCTAssertEqual(ServerImportFormat.detect("trojan://x@example.com:443"), .trojan)
         XCTAssertEqual(ServerImportFormat.detect(" VMESS://eyJ2IjoiMiJ9"), .vmess)
         XCTAssertEqual(ServerImportFormat.detect("ss://YWVzLTI1Ni1nY206cA@203.0.113.1:8388"), .shadowsocks)
-        XCTAssertEqual(ServerImportFormat.detect("hysteria2://x@example.com:443"), .unknown)
+        XCTAssertEqual(ServerImportFormat.detect("hysteria2://x@example.com:443"), .hysteria2)
+        XCTAssertEqual(ServerImportFormat.detect("ftp://example.com/file"), .unknown)
         XCTAssertEqual(ServerImportFormat.detect(""), .unknown)
     }
 

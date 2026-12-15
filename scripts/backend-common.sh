@@ -82,6 +82,10 @@ vpnguard_assert_root_owned_chain() {
 vpnguard_ensure_third_party_dir() {
     local repo_root="$1"
     if [[ -n "${VPNGUARD_THIRD_PARTY_DIR:-}" ]]; then
+        if [[ ! -x "${VPNGUARD_THIRD_PARTY_DIR}/sing-box" || ! -x "${VPNGUARD_THIRD_PARTY_DIR}/xray" ]]; then
+            echo "VPNGUARD_THIRD_PARTY_DIR=${VPNGUARD_THIRD_PARTY_DIR} lacks sing-box/xray; run scripts/fetch-third-party.sh" >&2
+            return 1
+        fi
         printf '%s\n' "${VPNGUARD_THIRD_PARTY_DIR}"
         return 0
     fi
@@ -101,6 +105,10 @@ vpnguard_ensure_third_party_dir() {
 vpnguard_ensure_build_tools_dir() {
     local repo_root="$1"
     if [[ -n "${VPNGUARD_BUILD_TOOLS_DIR:-}" ]]; then
+        if [[ ! -x "${VPNGUARD_BUILD_TOOLS_DIR}/go/bin/go" ]]; then
+            echo "VPNGUARD_BUILD_TOOLS_DIR=${VPNGUARD_BUILD_TOOLS_DIR} lacks go/bin/go; run scripts/fetch-build-tools.sh" >&2
+            return 1
+        fi
         printf '%s\n' "${VPNGUARD_BUILD_TOOLS_DIR}"
         return 0
     fi

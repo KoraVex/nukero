@@ -129,6 +129,21 @@ class TestThirdPartyPinsReachUsers(unittest.TestCase):
             body = f.read()
         self.assertIn('cp "${repo_root}/scripts/fetch-third-party.sh" "${dest_dir}/scripts/fetch-third-party.sh"', body)
 
+    def test_ensure_third_party_rejects_stale_env_dir_and_update_sh_strips_it(self):
+        with tempfile.TemporaryDirectory() as empty_dir:
+            env = dict(os.environ, VPNGUARD_THIRD_PARTY_DIR=empty_dir)
+            res = subprocess.run(
+                ["/bin/bash", "-c", 'source "$1" && vpnguard_ensure_third_party_dir "$2"', "_", BACKEND_COMMON, PROJECT_ROOT],
+                capture_output=True, text=True, env=env, timeout=15
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("lacks sing-box/xray", res.stderr)
+
+        with open(os.path.join(PROJECT_ROOT, "update.sh")) as f:
+            update_body = f.read()
+        self.assertIn("unset VPNGUARD_BUILD_TOOLS_DIR VPNGUARD_THIRD_PARTY_DIR VPNGUARD_RULESETS_DIR", update_body)
+        self.assertIn("env -u VPNGUARD_THIRD_PARTY_DIR -u VPNGUARD_BUILD_TOOLS_DIR -u VPNGUARD_RULESETS_DIR open -a", update_body)
+
 
 if __name__ == "__main__":
     unittest.main()
