@@ -508,16 +508,18 @@ public enum ServerCommands {
 
     // MARK: - Ping
 
-    /// Report for the ACTIVE AmneziaWG server, from the daemon's own status file only — never a handshake
-    /// probe (a second handshake with the same key would move the peer's endpoint and break the tunnel).
-    /// `state`: `up` (fresh handshake), `stale` (daemon status known, no recent handshake) or `unknown`
-    /// (daemon not running, status file missing or written by another process).
+    /// Report for the ACTIVE AmneziaWG server while its daemon is RUNNING, from the daemon's own status
+    /// file only — never a handshake probe (a second handshake with the same key would move the peer's
+    /// endpoint and break the live tunnel). `state`: `up` (fresh handshake), `stale` (no recent handshake)
+    /// or `unknown` (status file missing or written by another process).
+    /// Returns `nil` when the daemon is not running (VPN off, captive pause, other engine): there is no
+    /// live tunnel to disturb, so the caller probes the server like any other one.
     public static func activeAWGPing(
         server: [String: JSONValue],
         paths: NukeroPaths = .system,
         runner: CommandRunner = BoundedProcess(),
         now: TimeInterval = Date().timeIntervalSince1970
-    ) -> [String: JSONValue] {
+    ) -> [String: JSONValue]? {
         let resolved = (server["resolvedIps"]?.arrayValue ?? []).compactMap { $0.stringValue }.filter { !$0.isEmpty }
         func item(state: String, reachable: Bool, rtt: Int?, error: String?) -> [String: JSONValue] {
             [
@@ -533,9 +535,7 @@ public enum ServerCommands {
             ]
         }
         let proc = UpstreamEngineRegistry.getEngineProcessStatus(.amneziaWG, paths: paths, runner: runner)
-        guard proc.running else {
-            return item(state: "unknown", reachable: false, rtt: nil, error: "Unknown: the AmneziaWG daemon is not running")
-        }
+        guard proc.running else { return nil }
         let status = UpstreamEngineRegistry.readAwgStatus(paths: paths)
         guard UpstreamEngineRegistry.awgStatusBelongsTo(status: status, pid: proc.pid) else {
             return item(state: "unknown", reachable: false, rtt: nil,
@@ -587,9 +587,10 @@ public enum ServerCommands {
                 ))
                 continue
             }
-            if sid == activeId {
-                // Invariant: the active AWG server never reaches the handshake probe, whatever the status.
-                byId[sid] = activeAWGPing(server: server, paths: paths, runner: runner, now: now)
+            if sid == activeId, let live = activeAWGPing(server: server, paths: paths, runner: runner, now: now) {
+                // Invariant: while the AWG daemon runs, its server never reaches the handshake probe,
+                // whatever the status file says. Without a running daemon it is probed like any server.
+                byId[sid] = live
                 continue
             }
             var probeServer = server

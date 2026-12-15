@@ -71,7 +71,19 @@ final class ActiveAWGProbeTests: XCTestCase {
         return (seen.all, active)
     }
 
-    func testActiveAWGIsNeverProbedWhateverTheStatusFile() throws {
+    func testActiveAWGIsProbedOnceLikeAnyServerWhenDaemonIsNotRunning() throws {
+        // No live tunnel (VPN off, captive pause, other engine): a handshake probe is safe and shows availability.
+        let fresh: [String: JSONValue] = ["pid": .int(4242), "up": .bool(true), "lastHandshakeUnix": .int(Int64(now) - 15)]
+        for status in [nil, fresh] as [[String: JSONValue]?] {
+            try? FileManager.default.removeItem(atPath: paths.awgStatusPath)
+            let r = try ping(status: status, running: false)
+            XCTAssertEqual(r.probed.filter { $0 == "awg-active" }.count, 1)
+            XCTAssertEqual(r.probed.filter { $0 == "awg-other" }.count, 1)
+            XCTAssertEqual(r.active["reachable"]?.boolValue, true)
+        }
+    }
+
+    func testActiveAWGIsNeverProbedWhileTheDaemonRuns() throws {
         let fresh: [String: JSONValue] = ["pid": .int(4242), "up": .bool(true),
                                           "lastHandshakeUnix": .int(Int64(now) - 15), "handshakeRttMs": .int(37)]
         let stale: [String: JSONValue] = ["pid": .int(4242), "up": .bool(true),
@@ -80,14 +92,13 @@ final class ActiveAWGProbeTests: XCTestCase {
         let cases: [(String, [String: JSONValue]?, Bool, String, Bool?)] = [
             ("missing status", nil, true, "unknown", false),
             ("foreign pid", foreign, true, "unknown", false),
-            ("daemon not running", fresh, false, "unknown", false),
             ("stale handshake", stale, true, "stale", false),
             ("fresh handshake", fresh, true, "up", true),
         ]
         for (name, status, running, state, reachable) in cases {
             try? FileManager.default.removeItem(atPath: paths.awgStatusPath)
             let r = try ping(status: status, running: running)
-            XCTAssertFalse(r.probed.contains("awg-active"), "\(name): active AWG reached the probe worker")
+            XCTAssertEqual(r.probed.filter { $0 == "awg-active" }.count, 0, "\(name): active AWG reached the probe worker")
             XCTAssertTrue(r.probed.contains("awg-other"), "\(name): inactive AWG servers are still probed")
             XCTAssertEqual(r.active["state"]?.stringValue, state, name)
             XCTAssertEqual(r.active["reachable"]?.boolValue, reachable, name)
