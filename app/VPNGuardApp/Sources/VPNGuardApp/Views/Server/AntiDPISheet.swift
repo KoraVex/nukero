@@ -12,6 +12,9 @@ struct AntiDPISheet: View {
     @State private var fragment: TLSFragmentSettings
     @State private var noiseOn: Bool
     @State private var noise: UDPNoiseSettings
+    /// Set when the backend could not reach the server with or without the change; the next
+    /// apply of the same settings skips the check only after this explicit warning.
+    @State private var unverified: (reason: String, fragment: AntiDPIChange<TLSFragmentSettings>, noise: AntiDPIChange<UDPNoiseSettings>)?
 
     private let info: AntiDPIInfo
 
@@ -98,10 +101,20 @@ struct AntiDPISheet: View {
                         .foregroundStyle(VGTokens.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                Text(L("Перед сохранением VPNGuard проверяет связь с сервером с новыми настройками. Если сервер отвечает без них, но не отвечает с ними, настройки не сохраняются. Отключение защиты применяется без проверки."))
+                    .font(VGTokens.Typography.caption)
+                    .foregroundStyle(VGTokens.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 if server.isActive {
                     Text(L("Сервер активен: настройки будут проверены и применены сразу, при ошибке вернутся прежние."))
                         .font(VGTokens.Typography.caption)
                         .foregroundStyle(VGTokens.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let unverifiedNow = pendingUnverified {
+                    Text(L("Связь не проверена: сервер недоступен и без этих настроек (%@). Ничего не сохранено. Можно повторить позже или применить без проверки — если сервер отбросит такие пакеты, соединение пропадёт, и защиту нужно будет отключить здесь же.", unverifiedNow.reason))
+                        .font(VGTokens.Typography.caption)
+                        .foregroundStyle(VGTokens.Colors.statusWarning)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -115,12 +128,24 @@ struct AntiDPISheet: View {
                 }
                 .keyboardShortcut(.cancelAction)
                 Spacer()
-                SakugaButton(L("Применить"), variant: .primary, impact: .high, compact: true, isLoading: vm.isUpdatingServer) {
+                SakugaButton(
+                    pendingUnverified == nil ? L("Применить") : L("Применить без проверки"),
+                    variant: .primary,
+                    impact: .high,
+                    compact: true,
+                    isLoading: vm.isUpdatingServer
+                ) {
                     let f = fragmentChange
                     let n = noiseChange
+                    let skipCheck = pendingUnverified != nil
                     Task {
-                        if await vm.setServerAntiDPI(id: server.id, tlsFragment: f, udpNoise: n) {
+                        switch await vm.setServerAntiDPI(id: server.id, tlsFragment: f, udpNoise: n, skipConnectivityCheck: skipCheck) {
+                        case .applied:
                             dismiss()
+                        case .unverified(let reason):
+                            unverified = (reason, f, n)
+                        case .failed:
+                            unverified = nil
                         }
                     }
                 }
@@ -130,6 +155,12 @@ struct AntiDPISheet: View {
         }
         .frame(width: 520)
         .background(SakugaTheme.background)
+    }
+
+    /// The unverified warning only stands while the form still holds the settings it was about.
+    private var pendingUnverified: (reason: String, fragment: AntiDPIChange<TLSFragmentSettings>, noise: AntiDPIChange<UDPNoiseSettings>)? {
+        guard let unverified, unverified.fragment == fragmentChange, unverified.noise == noiseChange else { return nil }
+        return unverified
     }
 
     @ViewBuilder

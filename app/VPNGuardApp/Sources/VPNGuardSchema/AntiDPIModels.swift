@@ -66,8 +66,29 @@ public enum AntiDPIChange<Value: Equatable & Sendable>: Equatable, Sendable {
 
 /// `vpnguard server update --stdin` response to an `antiDpi` request.
 public struct SetAntiDPIResponse: Codable, Sendable {
+    /// `ok` — saved (and applied if live); `unverified` — nothing saved: the connectivity
+    /// preflight could not reach the server with or without the change (`reason` says why).
     public let status: String
     public let serverId: String?
     public let antiDpi: AntiDPIInfo?
     public let activated: Bool?
+    public let reason: String?
+
+    public init(status: String, serverId: String?, antiDpi: AntiDPIInfo?, activated: Bool?, reason: String? = nil) {
+        self.status = status
+        self.serverId = serverId
+        self.antiDpi = antiDpi
+        self.activated = activated
+        self.reason = reason
+    }
+
+    public var isUnverified: Bool { status == "unverified" }
+}
+
+/// What the app did with an anti-DPI change.
+public enum AntiDPIApplyOutcome: Equatable, Sendable {
+    case applied
+    /// Not saved: the server could not be reached with or without the change.
+    case unverified(reason: String)
+    case failed
 }

@@ -562,22 +562,11 @@ public enum ServerCommands {
         for server in servers {
             let sid = server["id"]?.stringValue ?? ""
             if UpstreamEngineRegistry.engineForServer(.object(server)) != .amneziaWG {
-                let egress = RelayEndpointResolver.effectiveEgressServer(store: storeView, server: server)
-                var probeServer = server
-                if egress["id"]?.stringValue != server["id"]?.stringValue {
-                    probeServer["host"] = egress["host"] ?? server["host"] ?? .string("")
-                    probeServer["port"] = egress["port"] ?? server["port"] ?? .int(443)
-                    probeServer["resolvedIps"] = egress["resolvedIps"] ?? .array([])
-                }
-                if sid == activeId && activeXrayRunning {
-                    probeServer["useLocalProxyPort"] = .int(Int64(VPNGuardConstants.httpProxyPort))
-                } else {
-                    let probeOuts = XrayConfigBuilder.extractProbeOutbounds(server: server, egressServer: egress)
-                    if !probeOuts.isEmpty {
-                        probeServer["xrayProbeOutbounds"] = .array(probeOuts.map(JSONValue.object))
-                    }
-                }
-                toProbe.append(probeServer)
+                toProbe.append(xrayProbeEntry(
+                    server: server,
+                    storeView: storeView,
+                    useLocalProxy: sid == activeId && activeXrayRunning
+                ))
                 continue
             }
             if sid == activeId, let live = activeAWGPing(server: server, paths: paths, runner: runner, now: now) {
@@ -613,6 +602,32 @@ public enum ServerCommands {
         return ordered
     }
 
+    /// One `pingServersViaGID890` item for an Xray server: dialed at its effective egress (the
+    /// entry relay of a chain, PF `vpnguard/egress`), URL-tested either through the live daemon
+    /// (`useLocalProxy`) or by an ephemeral Xray running the server's runtime outbounds.
+    static func xrayProbeEntry(
+        server: [String: JSONValue],
+        storeView: [String: JSONValue],
+        useLocalProxy: Bool
+    ) -> [String: JSONValue] {
+        let egress = RelayEndpointResolver.effectiveEgressServer(store: storeView, server: server)
+        var probeServer = server
+        if egress["id"]?.stringValue != server["id"]?.stringValue {
+            probeServer["host"] = egress["host"] ?? server["host"] ?? .string("")
+            probeServer["port"] = egress["port"] ?? server["port"] ?? .int(443)
+            probeServer["resolvedIps"] = egress["resolvedIps"] ?? .array([])
+        }
+        if useLocalProxy {
+            probeServer["useLocalProxyPort"] = .int(Int64(VPNGuardConstants.httpProxyPort))
+        } else {
+            let probeOuts = XrayConfigBuilder.extractProbeOutbounds(server: server, egressServer: egress)
+            if !probeOuts.isEmpty {
+                probeServer["xrayProbeOutbounds"] = .array(probeOuts.map(JSONValue.object))
+            }
+        }
+        return probeServer
+    }
+
     // MARK: - Update (rename / replace / setRelay / custom JSON)
 
     private static func isRenameRequest(_ obj: [String: JSONValue]) -> Bool {
@@ -637,7 +652,81 @@ public enum ServerCommands {
     }
 
     private static func isSetAntiDpiRequest(_ obj: [String: JSONValue]) -> Bool {
-        Set(obj.keys) == ["id", "antiDpi"] && obj["id"]?.stringValue != nil && obj["antiDpi"]?.objectValue != nil
+        let keys = Set(obj.keys)
+        guard keys == ["id", "antiDpi"] || keys == ["id", "antiDpi", "force"] else { return false }
+        if let force = obj["force"], force.boolValue == nil { return false }
+        return obj["id"]?.stringValue != nil && obj["antiDpi"]?.objectValue != nil
+    }
+
+    /// Everything the anti-DPI preflight measured: the server's own config, its relay link and
+    /// the relay's config. The change is applied only if this is unchanged under `StateLock`.
+    private static func antiDpiFingerprint(serverId: String, servers: [JSONValue]) -> JSONValue {
+        let byId = Dictionary(
+            servers.compactMap { $0.objectValue }.compactMap { s in s["id"]?.stringValue.map { ($0, s) } },
+            uniquingKeysWith: { a, _ in a }
+        )
+        let server = byId[serverId]
+        let relayId = server?["relayServerId"]?.stringValue
+        return .array([
+            server?["xrayConfig"] ?? .null,
+            relayId.map(JSONValue.string) ?? .null,
+            relayId.flatMap { byId[$0]?["xrayConfig"] } ?? .null,
+        ])
+    }
+
+    enum AntiDPIPreflightVerdict: Equatable {
+        /// The server answered through the new masks: apply.
+        case passed
+        /// Through the current profile it answers, with the new masks it does not: the server
+        /// (or its path) drops them. Never applied, so a live tunnel is not swapped for a dead one.
+        case rejected(String)
+        /// Neither profile got through (offline, server down, probe unavailable): nothing proves
+        /// the masks are harmful or harmless. Applied only on an explicit `force`.
+        case unverified(String)
+    }
+
+    /// Pure decision from the two URL-tests (candidate = new masks, baseline = current profile).
+    static func antiDPIPreflightVerdict(candidate: ProbeServerResult?, baseline: ProbeServerResult?) -> AntiDPIPreflightVerdict {
+        if candidate?.reachable == true { return .passed }
+        let candidateErr = candidate?.error ?? "no probe result"
+        if baseline?.reachable == true {
+            return .rejected("The server does not answer with these anti-DPI settings (it answers without them): \(candidateErr)")
+        }
+        return .unverified("Connectivity could not be checked: the server does not answer through the current profile either (\(baseline?.error ?? "no probe result"))")
+    }
+
+    /// URL-tests the candidate profile against the current one through ephemeral Xray instances on
+    /// the physical interface (GID 890 worker, the same path as `server ping`), OUTSIDE `StateLock`,
+    /// in the exact form the daemon would run it (standalone or chained behind its relay).
+    private static func antiDpiPreflight(
+        serverId: String,
+        candidateConfig: [String: JSONValue],
+        servers: [JSONValue],
+        paths: VPNGuardPaths,
+        runner: CommandRunner,
+        prober: BypassProbing?
+    ) -> AntiDPIPreflightVerdict {
+        guard let baseline = servers.compactMap({ $0.objectValue }).first(where: { $0["id"]?.stringValue == serverId }) else {
+            return .unverified("Server profile not found")
+        }
+        var candidate = baseline
+        candidate["xrayConfig"] = .object(candidateConfig)
+        let storeView: [String: JSONValue] = ["servers": .array(servers)]
+        var baseEntry = xrayProbeEntry(server: baseline, storeView: storeView, useLocalProxy: false)
+        var candEntry = xrayProbeEntry(server: candidate, storeView: storeView, useLocalProxy: false)
+        guard baseEntry["xrayProbeOutbounds"] != nil, candEntry["xrayProbeOutbounds"] != nil else {
+            return .unverified("This profile cannot be URL-tested")
+        }
+        let baseId = "\(serverId)#antidpi-baseline"
+        let candId = "\(serverId)#antidpi-candidate"
+        baseEntry["id"] = .string(baseId)
+        candEntry["id"] = .string(candId)
+        let resolvedProber = prober ?? BypassProbeClient(paths: paths, runner: runner)
+        let results = resolvedProber.pingServersViaGID890(servers: [candEntry, baseEntry], timeout: 2.0)
+        return antiDPIPreflightVerdict(
+            candidate: results.first(where: { $0.id == candId }),
+            baseline: results.first(where: { $0.id == baseId })
+        )
     }
 
     /// `{"id", "antiDpi": {"tlsFragment": {...}|null, "udpNoise": {...}|null}}`: sets the server's
@@ -654,6 +743,50 @@ public enum ServerCommands {
         guard !serverId.isEmpty && serverId.count <= 128, let rawOverride = request["antiDpi"] else {
             return .error("Invalid or empty server ID")
         }
+        let force = request["force"]?.boolValue == true
+
+        // Connectivity preflight (outside StateLock: a URL-test can take seconds). `xray run -test`
+        // only proves the schema; a server or censor can still silently drop e.g. a fragmented
+        // REALITY ClientHello, which would leave a fail-closed tunnel with no traffic. Turning masks
+        // OFF is never gated, so the way back is always open.
+        var preflightFingerprint: JSONValue? = nil
+        do {
+            let snapshot = ServerStore.load(paths: paths, persistIfMigrated: false, prober: prober)
+            let servers = snapshot["servers"]?.arrayValue ?? []
+            if let current = servers.compactMap({ $0.objectValue }).first(where: { $0["id"]?.stringValue == serverId }) {
+                var candidateCfg = current["xrayConfig"]?.objectValue ?? [:]
+                let update: [String: JSONValue]
+                do {
+                    update = try AntiDPI.validatedOverride(rawOverride, for: current)
+                    try AntiDPI.apply(update, to: &candidateCfg)
+                } catch {
+                    return .error("\(error)")
+                }
+                let addsMask = update.values.contains { $0 != .null }
+                if addsMask && !force && current["xrayConfig"]?.objectValue != candidateCfg {
+                    switch antiDpiPreflight(
+                        serverId: serverId,
+                        candidateConfig: candidateCfg,
+                        servers: servers,
+                        paths: paths,
+                        runner: runner,
+                        prober: prober
+                    ) {
+                    case .passed:
+                        preflightFingerprint = antiDpiFingerprint(serverId: serverId, servers: servers)
+                    case .rejected(let reason):
+                        return .error(reason)
+                    case .unverified(let reason):
+                        return .ok(.object([
+                            "status": .string("unverified"),
+                            "serverId": .string(serverId),
+                            "reason": .string(reason),
+                            "activated": .bool(false),
+                        ]))
+                    }
+                }
+            }
+        }
 
         var errOutcome: CommandOutput? = nil
         var activated = false
@@ -665,6 +798,11 @@ public enum ServerCommands {
                 guard let idx = servers.firstIndex(where: { $0.objectValue?["id"]?.stringValue == serverId }),
                       let previous = servers[idx].objectValue else {
                     errOutcome = .error("Server profile with ID '\(serverId)' not found")
+                    return
+                }
+                if let preflightFingerprint,
+                   antiDpiFingerprint(serverId: serverId, servers: servers) != preflightFingerprint {
+                    errOutcome = .error("The server profile changed while its connection was being checked; try again")
                     return
                 }
                 let update: [String: JSONValue]
