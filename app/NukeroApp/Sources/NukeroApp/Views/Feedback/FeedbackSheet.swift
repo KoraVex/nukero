@@ -106,6 +106,9 @@ public struct FeedbackSheet: View {
         }
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("sakugaQuietMode") private var quietMode = false
+
     private var stars: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
@@ -116,7 +119,9 @@ public struct FeedbackSheet: View {
                     } label: {
                         Image(systemName: filled ? "star.fill" : "star")
                             .font(.system(size: 28, weight: .semibold))
-                            .foregroundStyle(filled ? VGTokens.Colors.statusWarning : VGTokens.Colors.textSecondary)
+                            .foregroundStyle(filled ? SakugaTheme.accentText : SakugaTheme.dim)
+                            .scaleEffect(!reduceMotion && !quietMode && hoverRating == value ? 1.14 : 1)
+                            .animation(reduceMotion || quietMode ? nil : .spring(duration: 0.2), value: hoverRating)
                             .frame(width: 36, height: 36)
                             .contentShape(Rectangle())
                     }
@@ -184,8 +189,7 @@ public struct FeedbackSheet: View {
 
     private var attachments: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Toggle(L("Приложить диагностику (логи и аудит без ключей, адресов и Wi-Fi)"), isOn: $attachDiagnostics)
-                .toggleStyle(.checkbox)
+            SakugaCheckbox(isChecked: $attachDiagnostics, label: L("Приложить диагностику (логи и аудит без ключей, адресов и Wi-Fi)"))
                 .font(VGTokens.Typography.caption)
             DisclosureGroup(isExpanded: $showPreview) {
                 ScrollView {

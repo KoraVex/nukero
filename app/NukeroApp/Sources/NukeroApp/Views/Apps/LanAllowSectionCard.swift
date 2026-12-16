@@ -91,17 +91,16 @@ public struct LanAllowSectionCard: View {
                             .padding(6)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(isExpanded ? L("Свернуть список устройств") : L("Настроить устройства"))
                     .help(isExpanded ? L("Свернуть список устройств") : L("Настроить устройства"))
 
-                    Toggle("", isOn: Binding(
+                    SakugaCompactToggle(isOn: Binding(
                         get: { vm.lanAllowStatus.enabled },
                         set: { next in
                             if next { isExpanded = true }
                             Task { await vm.setLanAllowEnabled(next) }
                         }
-                    ))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
+                    ), label: L("Доступ песочницы к локальным устройствам"))
                     .disabled(vm.isApplyingLanAllow)
                 }
 

@@ -2,10 +2,10 @@ import Foundation
 
 public enum NavigationSection: String, CaseIterable, Identifiable {
     case dashboard = "Обзор"
+    case server = "Серверы"
     case apps = "Приложения"
     case websites = "Сайты и домены"
     case traffic = "Монитор трафика"
-    case server = "Сервер"
     case diagnostics = "Диагностика и логи"
 
     public var id: String { rawValue }

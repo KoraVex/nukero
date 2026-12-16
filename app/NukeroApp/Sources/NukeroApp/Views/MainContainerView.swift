@@ -7,6 +7,7 @@ public struct MainContainerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.sakugaFX) private var fx
     @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
+    @State private var diagnosticsTab: DiagnosticsView.SubTab = .audit
     @State private var selectedSection: NavigationSection = .dashboard
     @State private var isSidebarVisible: Bool = true
     @State private var showingUpdateSheet: Bool = false
@@ -172,6 +173,7 @@ public struct MainContainerView: View {
                             let oldIndex = NavigationSection.allCases.firstIndex(of: selectedSection) ?? 0
                             let dir: CGFloat = index >= oldIndex ? 1 : -1
                             withAnimation(isCalm ? .easeInOut(duration: 0.15) : .spring(response: 0.28, dampingFraction: 0.65)) {
+                                diagnosticsTab = .audit
                                 selectedSection = section
                             }
                             if !isCalm {
@@ -220,95 +222,106 @@ public struct MainContainerView: View {
                     Spacer()
                 }
 
-                SakugaCheckbox(
-                    isChecked: Binding(
-                        get: { vm.launchAtLogin },
-                        set: { vm.setLaunchAtLogin($0) }
-                    ),
-                    label: L("Запуск при входе"),
-                    lightMode: true
-                )
+                DisclosureGroup {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            SakugaCheckbox(
+                                isChecked: Binding(
+                                    get: { vm.launchAtLogin },
+                                    set: { vm.setLaunchAtLogin($0) }
+                                ),
+                                label: L("Запуск при входе"),
+                                lightMode: true
+                            )
 
-                SakugaCheckbox(
-                    isChecked: $quietMode,
-                    label: L("Тихий режим"),
-                    lightMode: true
-                )
-                .help(L("Отключить анимационные эффекты и манга-надписи"))
+                            SakugaCheckbox(
+                                isChecked: $quietMode,
+                                label: L("Тихий режим"),
+                                lightMode: true
+                            )
+                            .help(L("Отключить анимационные эффекты и манга-надписи"))
 
-                Button {
-                    showingHotkeySettings = true
-                } label: {
-                    HStack(spacing: VGPrimitives.Space.s6) {
-                        Image(systemName: "keyboard")
-                            .font(VGTokens.Typography.caption)
-                            .accessibilityHidden(true)
-                        Text(GlobalHotkeyManager.shared.isEnabled
-                            ? L("Хоткей: %@", GlobalHotkeyManager.shared.shortcut.display)
-                            : L("Хоткей: выключен"))
-                            .font(VGTokens.Typography.caption)
-                        Spacer()
-                    }
-                    .foregroundStyle(VGTokens.Colors.textSecondary)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .sheet(isPresented: $showingHotkeySettings) {
-                    HotkeySettingsSheet(vm: vm)
-                }
-
-                Menu {
-                    ForEach(AppLanguage.allCases) { language in
-                        Button {
-                            guard language != languageChoice else { return }
-                            languageChoice = language
-                            L10n.setPreference(language)
-                            showingLanguageRestart = true
-                        } label: {
-                            if language == languageChoice {
-                                Label(language.menuTitle, systemImage: "checkmark")
-                            } else {
-                                Text(language.menuTitle)
+                            Button {
+                                showingHotkeySettings = true
+                            } label: {
+                                HStack(spacing: VGPrimitives.Space.s6) {
+                                    Image(systemName: "keyboard")
+                                        .font(VGTokens.Typography.caption)
+                                        .accessibilityHidden(true)
+                                    Text(GlobalHotkeyManager.shared.isEnabled
+                                        ? L("Хоткей: %@", GlobalHotkeyManager.shared.shortcut.display)
+                                        : L("Хоткей: выключен"))
+                                        .font(VGTokens.Typography.caption)
+                                    Spacer()
+                                }
+                                .foregroundStyle(VGTokens.Colors.textSecondary)
+                                .contentShape(Rectangle())
                             }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: VGPrimitives.Space.s6) {
-                        Image(systemName: "globe")
-                            .font(VGTokens.Typography.caption)
-                            .accessibilityHidden(true)
-                        Text(L("Язык: %@", languageChoice.menuTitle))
-                            .font(VGTokens.Typography.caption)
-                        Spacer()
-                    }
-                    .foregroundStyle(VGTokens.Colors.textSecondary)
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel(L("Язык интерфейса"))
-                .alert(L("Перезапустить Nukero?"), isPresented: $showingLanguageRestart) {
-                    Button(L("Перезапустить")) { AppRelauncher.relaunch() }
-                    Button(L("Позже"), role: .cancel) {}
-                } message: {
-                    Text(L("Язык интерфейса сменится после перезапуска приложения. Защита при этом не прерывается."))
-                }
+                            .buttonStyle(.plain)
+                            .sheet(isPresented: $showingHotkeySettings) {
+                                HotkeySettingsSheet(vm: vm)
+                            }
 
-                Button {
-                    vm.showingFeedbackSheet = true
-                } label: {
-                    HStack(spacing: VGPrimitives.Space.s6) {
-                        Image(systemName: "star.bubble")
-                            .font(VGTokens.Typography.caption)
-                            .accessibilityHidden(true)
-                        Text(L("Оценить и написать отзыв"))
-                            .font(VGTokens.Typography.caption)
-                        Spacer()
+                            Menu {
+                                ForEach(AppLanguage.allCases) { language in
+                                    Button {
+                                        guard language != languageChoice else { return }
+                                        languageChoice = language
+                                        L10n.setPreference(language)
+                                        showingLanguageRestart = true
+                                    } label: {
+                                        if language == languageChoice {
+                                            Label(language.menuTitle, systemImage: "checkmark")
+                                        } else {
+                                            Text(language.menuTitle)
+                                        }
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: VGPrimitives.Space.s6) {
+                                    Image(systemName: "globe")
+                                        .font(VGTokens.Typography.caption)
+                                        .accessibilityHidden(true)
+                                    Text(L("Язык: %@", languageChoice.menuTitle))
+                                        .font(VGTokens.Typography.caption)
+                                    Spacer()
+                                }
+                                .foregroundStyle(VGTokens.Colors.textSecondary)
+                            }
+                            .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityLabel(L("Язык интерфейса"))
+                            .alert(L("Перезапустить Nukero?"), isPresented: $showingLanguageRestart) {
+                                Button(L("Перезапустить")) { AppRelauncher.relaunch() }
+                                Button(L("Позже"), role: .cancel) {}
+                            } message: {
+                                Text(L("Язык интерфейса сменится после перезапуска приложения. Защита при этом не прерывается."))
+                            }
+
+                            Button {
+                                vm.showingFeedbackSheet = true
+                            } label: {
+                                HStack(spacing: VGPrimitives.Space.s6) {
+                                    Image(systemName: "star.bubble")
+                                        .font(VGTokens.Typography.caption)
+                                        .accessibilityHidden(true)
+                                    Text(L("Оценить и написать отзыв"))
+                                        .font(VGTokens.Typography.caption)
+                                    Spacer()
+                                }
+                                .foregroundStyle(VGTokens.Colors.textSecondary)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(3)
                     }
-                    .foregroundStyle(VGTokens.Colors.textSecondary)
-                    .contentShape(Rectangle())
+                    .frame(maxHeight: 152)
+                } label: {
+                    Label(L("Настройки"), systemImage: "gearshape")
                 }
-                .buttonStyle(.plain)
+                .disclosureGroupStyle(SakugaDisclosureStyle())
 
                 let hasUpdate = releaseUpdater.isUpdateAvailable || releaseUpdater.backendSyncNeeded || vm.repoBackendUpdateNeeded || (vm.updateCheckResult?.updateAvailable == true)
                 Button {
@@ -318,7 +331,7 @@ public struct MainContainerView: View {
                         Image(systemName: "arrow.triangle.2.circlepath")
                             .font(VGTokens.Typography.caption)
                             .accessibilityHidden(true)
-                        Text(hasUpdate ? L("Доступно обновление") : L("Обновление…"))
+                        Text(hasUpdate ? L("Доступно обновление") : L("Обновления"))
                             .font(hasUpdate ? VGTokens.Typography.captionEmphasis : VGTokens.Typography.caption)
                         Spacer()
                         if hasUpdate {
@@ -357,7 +370,7 @@ public struct MainContainerView: View {
                         .help(L("Показать боковую панель (⌥⌘S)"))
                         .accessibilityLabel(L("Показать боковую панель"))
 
-                        Text("Nukero Control Center")
+                        Text("Nukero")
                             .font(VGTokens.Typography.captionStrong)
                             .foregroundStyle(VGTokens.Colors.textSecondary)
 
@@ -377,7 +390,10 @@ public struct MainContainerView: View {
                 Group {
                     switch selectedSection {
                     case .dashboard:
-                        DashboardView(vm: vm)
+                        DashboardView(vm: vm) { tab in
+                            diagnosticsTab = tab
+                            selectedSection = .diagnostics
+                        }
                     case .apps:
                         AppsManagementView(vm: vm)
                     case .websites:
@@ -387,7 +403,7 @@ public struct MainContainerView: View {
                     case .server:
                         ServerConfigView(vm: vm)
                     case .diagnostics:
-                        DiagnosticsView(vm: vm)
+                        DiagnosticsView(vm: vm, initialTab: diagnosticsTab)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -449,8 +465,7 @@ public struct MainContainerView: View {
             case .subscription(let url, let host):
                 Text(L("Добавить подписку с хоста «%@»?", host))
                     .font(VGTokens.Typography.body)
-                Toggle(L("Передавать HWID устройства (для панелей с лимитом устройств)"), isOn: $deepLinkSendHwid)
-                    .toggleStyle(.checkbox)
+                SakugaCheckbox(isChecked: $deepLinkSendHwid, label: L("Передавать HWID устройства (для панелей с лимитом устройств)"))
                     .font(VGTokens.Typography.caption)
                 HStack {
                     SakugaButton(L("Отмена"), variant: .secondary, impact: .light, compact: true) {

@@ -135,10 +135,10 @@ public enum VGTokens {
 
     // MARK: Typography Scale (Dynamic Type compatible)
     public enum Typography {
-        public static let pageTitle: Font = .title2.weight(.semibold)
-        public static let sheetTitle: Font = .title3.weight(.semibold)
-        public static let sectionTitle: Font = .headline
-        public static let cardTitle: Font = .subheadline.weight(.semibold)
+        public static let pageTitle: Font = .system(.title2, design: .rounded, weight: .heavy)
+        public static let sheetTitle: Font = .system(.title3, design: .rounded, weight: .bold)
+        public static let sectionTitle: Font = .system(.headline, design: .rounded, weight: .bold)
+        public static let cardTitle: Font = .system(.subheadline, design: .rounded, weight: .bold)
 
         public static let body: Font = .callout
         public static let bodyEmphasis: Font = .callout.weight(.medium)
@@ -184,9 +184,9 @@ public enum VGTokens {
 
     // MARK: Spacing
     public enum Spacing {
-        public static let pagePadding: CGFloat = VGPrimitives.Space.s24
+        public static let pagePadding: CGFloat = VGPrimitives.Space.s16
         public static let sheetPadding: CGFloat = VGPrimitives.Space.s20
-        public static let sectionGap: CGFloat = VGPrimitives.Space.s20
+        public static let sectionGap: CGFloat = VGPrimitives.Space.s14
         public static let cardPadding: CGFloat = VGPrimitives.Space.s16
         public static let cardPaddingCompact: CGFloat = VGPrimitives.Space.s12
         public static let gridGap: CGFloat = VGPrimitives.Space.s12

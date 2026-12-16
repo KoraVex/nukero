@@ -385,38 +385,6 @@
         }
       }
     },
-    "16-точечная проверка PF, GID 888/889/890, DNS, utun99 и просмотр логов": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "16-point check of PF, GID 888/889/890, DNS, utun99 and log viewer"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "16 项检查：PF、GID 888/889/890、DNS、utun99，并查看日志"
-          }
-        }
-      }
-    },
-    "16-точечный аудит утечек и санитизированные логи сервисов": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "16-point leak audit and sanitized service logs"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "16 项泄漏审计与脱敏服务日志"
-          }
-        }
-      }
-    },
     "2. Сервер": {
       "localizations": {
         "en": {
@@ -1633,22 +1601,6 @@
         }
       }
     },
-    "Весь трафик и DNS идут через защищённый туннель": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All traffic and DNS go through the protected tunnel"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "所有流量和 DNS 均通过受保护的隧道"
-          }
-        }
-      }
-    },
     "Ветка HEAD %@ • новых коммитов: %@": {
       "localizations": {
         "en": {
@@ -1837,22 +1789,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在恢复 Nukero 保护..."
-          }
-        }
-      }
-    },
-    "Восстановление": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recovering"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在恢复"
           }
         }
       }
@@ -2861,22 +2797,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "域名“%@”→ 走 VPN"
-          }
-        }
-      }
-    },
-    "Домен или URL (например, 2ip.io или https://ai.com)…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Domain or URL (e.g. 2ip.io or https://ai.com)…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "域名或 URL（例如 2ip.io 或 https://ai.com）…"
           }
         }
       }
@@ -4081,22 +4001,6 @@
         }
       }
     },
-    "Маршрутизация трафика приложений через туннель, напрямую или с блокировкой": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Route app traffic through the tunnel, directly or block it"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "让应用流量走隧道、直连或被阻止"
-          }
-        }
-      }
-    },
     "Метка (напр. ТВ-приставка)": {
       "localizations": {
         "en": {
@@ -4125,22 +4029,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "流量监控"
-          }
-        }
-      }
-    },
-    "На macOS системные приложения резолвят домены через общий демон mDNSResponder, поэтому правила приложений гарантированно управляют маршрутизацией трафика (и прямым DNS-клиентом приложения, если он встроен). Для разделения DNS по сайтам используйте вкладку «Сайты и домены».": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "On macOS, system apps resolve domains through the shared mDNSResponder daemon, so app rules reliably control traffic routing (and the app's own DNS client, if it has one). To split DNS by site, use the “Websites & Domains” tab."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 macOS 上，系统应用通过共享的 mDNSResponder 守护进程解析域名，因此应用规则能可靠地控制流量路由（以及应用内置的 DNS 客户端，如有）。如需按网站拆分 DNS，请使用“网站与域名”标签页。"
           }
         }
       }
@@ -8289,22 +8177,6 @@
         }
       }
     },
-    "Профили серверов VLESS, Trojan, VMess, Shadowsocks, WireGuard и AmneziaWG, Auto-Failover": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "VLESS, Trojan, VMess, Shadowsocks, WireGuard and AmneziaWG server profiles, Auto-Failover"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "VLESS、Trojan、VMess、Shadowsocks、WireGuard 和 AmneziaWG 服务器配置，Auto-Failover"
-          }
-        }
-      }
-    },
     "Профиль": {
       "localizations": {
         "en": {
@@ -9089,22 +8961,6 @@
         }
       }
     },
-    "Сетевой фильтр деактивирован. Прямой доступ разрешён (режим Captive Portal).": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The network filter is deactivated. Direct access is allowed (Captive Portal mode)."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "网络过滤已停用。允许直接访问（Captive Portal 模式）。"
-          }
-        }
-      }
-    },
     "Системные компоненты Nukero устарели и не знают этот формат. Обновите их кнопкой «Обновить» на главном экране и повторите импорт.": {
       "localizations": {
         "en": {
@@ -9601,22 +9457,6 @@
         }
       }
     },
-    "Состояние изоляции трафика, демонов и проверка утечек": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Traffic isolation, daemon state and leak check"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "流量隔离、守护进程状态与泄漏检查"
-          }
-        }
-      }
-    },
     "Сохранить": {
       "localizations": {
         "en": {
@@ -9853,22 +9693,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "当前用户会话仍包含 GID 888（nukero）。请注销或重启 Mac，以完全隔离浏览器配置文件。"
-          }
-        }
-      }
-    },
-    "Технические детали: Dual-GID изоляция (888 / 889 / 890) и PF Kill-Switch": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Technical details: Dual-GID isolation (888 / 889 / 890) and PF Kill-Switch"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "技术细节：Dual-GID 隔离（888 / 889 / 890）与 PF Kill-Switch"
           }
         }
       }
@@ -15309,6 +15133,294 @@
           "stringUnit": {
             "state": "translated",
             "value": "UDP 在加密连接内发送到服务器：对方和网站只能看到服务器 IP。隧道不可用时 UDP 会被拦截而不会直连。关闭后，仅拒绝不匹配任何规则的 UDP；匹配“代理”规则（应用、域名、IP）的 UDP 仍走隧道。"
+          }
+        }
+      }
+    },
+    "Обновления": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新"
+          }
+        }
+      }
+    },
+    "Выбрать сервер": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a server"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择服务器"
+          }
+        }
+      }
+    },
+    "Развёрнуто": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expanded"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已展开"
+          }
+        }
+      }
+    },
+    "Свёрнуто": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapsed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已折叠"
+          }
+        }
+      }
+    },
+    "Подключение и подписки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connections and subscriptions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接与订阅"
+          }
+        }
+      }
+    },
+    "Домены": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domains"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "域名"
+          }
+        }
+      }
+    },
+    "Профили и пресеты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profiles and presets"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置与预设"
+          }
+        }
+      }
+    },
+    "DNS и IP": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DNS and IP"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DNS 和 IP"
+          }
+        }
+      }
+    },
+    "Туннель работает. Трафик идёт по вашим правилам.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tunnel active. Traffic follows your routing rules."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隧道已连接。流量按你的规则路由。"
+          }
+        }
+      }
+    },
+    "Трафик идёт напрямую. Сетевой фильтр отключён.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traffic goes directly to the network. The network filter is off."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "流量直连，网络过滤器已关闭。"
+          }
+        }
+      }
+    },
+    "Подключение и защита": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection and protection"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接与保护"
+          }
+        }
+      }
+    },
+    "16 проверок туннеля, DNS и фильтра": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "16 tunnel, DNS and firewall checks"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "16 项隧道、DNS 和防火墙检查"
+          }
+        }
+      }
+    },
+    "Проверки и отчёты": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checks and reports"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查与报告"
+          }
+        }
+      }
+    },
+    "Домен или URL…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domain or URL…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "域名或网址…"
+          }
+        }
+      }
+    },
+    "Источник лога": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log source"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日志来源"
+          }
+        }
+      }
+    },
+    "Правила трафика и локальная сеть": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traffic rules and local network"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "流量规则与局域网"
+          }
+        }
+      }
+    },
+    "Для системного DNS задайте правила в разделе «Сайты и домены».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For system DNS, set rules in Websites & Domains."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在“网站与域名”中设置系统 DNS 规则。"
+          }
+        }
+      }
+    },
+    "Действия с сервером %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actions for server %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器 %@ 的操作"
           }
         }
       }

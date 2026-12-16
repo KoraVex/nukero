@@ -2,6 +2,7 @@ import SwiftUI
 
 public struct DashboardView: View {
     @Bindable var vm: NukeroViewModel
+    let showDiagnostics: (DiagnosticsView.SubTab) -> Void
     private let releaseUpdater = GitHubReleaseUpdater.shared
     private let feedback = FeedbackService.shared
     /// Hides the rating card for this session after "Later" without waiting for a re-render of the policy.
@@ -13,7 +14,7 @@ public struct DashboardView: View {
         VStack(spacing: 0) {
             VGPageHeader(
                 title: L("Обзор"),
-                subtitle: L("Состояние изоляции трафика, демонов и проверка утечек")
+                subtitle: L("Подключение и защита")
             ) {
                 Button {
                     Task { await vm.refreshStatus(fast: false) }
@@ -102,66 +103,73 @@ public struct DashboardView: View {
                         }
                     }
 
-                    VStack(alignment: .leading, spacing: 12) {
-                        VGSectionHeader(L("Компоненты безопасности"))
-
-                        Grid(horizontalSpacing: 14, verticalSpacing: 14) {
-                            GridRow {
-                                upstreamDaemonCard
-
-                                daemonCard(
-                                    title: "nukero-singbox",
-                                    subtitle: "TUN gVisor • GID 890",
-                                    isRunning: vm.status.singboxRunning.running,
-                                    icon: "network.badge.shield.half.filled",
-                                    iconTint: VGTokens.Colors.accentPrimary,
-                                    details: [
-                                        ("PID", VGFormatters.formatPID(vm.status.singboxRunning.pid)),
-                                        (L("Интерфейс"), vm.status.utunInterface ?? "utun99"),
-                                        (L("IP-адресация"), "172.19.0.1/30"),
-                                        (L("Стек"), "gVisor (Hijack-DNS)")
-                                    ]
-                                )
-                            }
-
-                            GridRow {
-                                daemonCard(
-                                    title: "PF Kill-Switch",
-                                    subtitle: "XNU Packet Filter Fail-Closed",
-                                    isRunning: vm.status.pfEnabled && !vm.isPauseActive,
-                                    icon: "lock.shield",
-                                    iconTint: vm.isPauseActive
-                                        ? VGTokens.Colors.statusWarning
-                                        : (vm.status.pfEnabled ? VGTokens.Colors.statusProtected : VGTokens.Colors.statusDanger),
-                                    details: [
-                                        (L("Статус PF"), vm.isPauseActive ? L("Пауза (Captive)") : (vm.status.pfEnabled ? L("Включён") : L("Отключён"))),
-                                        (L("Правил в анкоре"), "\(vm.status.pfRulesCount)"),
-                                        (L("Заблокировано"), L("%@ пак.", "\(vm.status.pfBlockedPackets)")),
-                                        (L("Изоляция"), "Dual-GID 889 / 890"),
-                                        ("NetWatch", vm.status.netwatchActive == true ? L("Активен") : (vm.status.netwatchActive == false ? L("Остановлен") : "—"))
-                                    ]
-                                )
-
-                                daemonCard(
-                                    title: L("Выходной туннель"),
-                                    subtitle: "Egress & DNS Posture",
-                                    isRunning: vm.isProtectionActive && vm.status.exitIp != nil,
-                                    icon: "globe.americas.fill",
-                                    iconTint: VGTokens.Colors.statusProtected,
-                                    details: [
-                                        (L("Выходной IP"), vm.status.exitIp ?? "—"),
-                                        (L("Локация"), vm.status.exitLocation ?? "—"),
-                                        (L("Прямые исключения"), DirectExceptions.summary(for: vm.rules).text),
-                                        (L("DNS-резолв"), "1.1.1.1 Remote DoH")
-                                    ]
-                                )
-                            }
-                        }
-                    }
-
                     auditSection
+
+                    VGCard(padding: VGTokens.Spacing.cardPaddingCompact) {
+                        DisclosureGroup {
+                            componentGrid
+                        } label: {
+                            Label(L("Компоненты безопасности"), systemImage: "cpu")
+                        }
+                        .disclosureGroupStyle(SakugaDisclosureStyle())
+                    }
                 }
                 .padding(VGTokens.Spacing.pagePadding)
+            }
+        }
+    }
+
+    private var componentGrid: some View {
+        Grid(horizontalSpacing: 14, verticalSpacing: 14) {
+            GridRow {
+                upstreamDaemonCard
+
+                daemonCard(
+                    title: "nukero-singbox",
+                    subtitle: "TUN gVisor • GID 890",
+                    isRunning: vm.status.singboxRunning.running,
+                    icon: "network.badge.shield.half.filled",
+                    iconTint: VGTokens.Colors.accentPrimary,
+                    details: [
+                        ("PID", VGFormatters.formatPID(vm.status.singboxRunning.pid)),
+                        (L("Интерфейс"), vm.status.utunInterface ?? "utun99"),
+                        (L("IP-адресация"), "172.19.0.1/30"),
+                        (L("Стек"), "gVisor (Hijack-DNS)")
+                    ]
+                )
+            }
+
+            GridRow {
+                daemonCard(
+                    title: "PF Kill-Switch",
+                    subtitle: "XNU Packet Filter Fail-Closed",
+                    isRunning: vm.status.pfEnabled && !vm.isPauseActive,
+                    icon: "lock.shield",
+                    iconTint: vm.isPauseActive
+                        ? VGTokens.Colors.statusWarning
+                        : (vm.status.pfEnabled ? VGTokens.Colors.statusProtected : VGTokens.Colors.statusDanger),
+                    details: [
+                        (L("Статус PF"), vm.isPauseActive ? L("Пауза (Captive)") : (vm.status.pfEnabled ? L("Включён") : L("Отключён"))),
+                        (L("Правил в анкоре"), "\(vm.status.pfRulesCount)"),
+                        (L("Заблокировано"), L("%@ пак.", "\(vm.status.pfBlockedPackets)")),
+                        (L("Изоляция"), "Dual-GID 889 / 890"),
+                        ("NetWatch", vm.status.netwatchActive == true ? L("Активен") : (vm.status.netwatchActive == false ? L("Остановлен") : "—"))
+                    ]
+                )
+
+                daemonCard(
+                    title: L("Выходной туннель"),
+                    subtitle: "Egress & DNS Posture",
+                    isRunning: vm.isProtectionActive && vm.status.exitIp != nil,
+                    icon: "globe.americas.fill",
+                    iconTint: VGTokens.Colors.statusProtected,
+                    details: [
+                        (L("Выходной IP"), vm.status.exitIp ?? "—"),
+                        (L("Локация"), vm.status.exitLocation ?? "—"),
+                        (L("Прямые исключения"), DirectExceptions.summary(for: vm.rules).text),
+                        (L("DNS-резолв"), "1.1.1.1 Remote DoH")
+                    ]
+                )
             }
         }
     }
@@ -179,16 +187,16 @@ public struct DashboardView: View {
             ? L("Защита Nukero активна")
             : (isPaused ? L("Пауза для Wi-Fi (Captive Portal)") : (vm.isTunnelRecovering ? L("PF Kill-Switch активен") : L("Защита Nukero отключена")))
         let heroSubtitle = vm.isProtectionActive
-            ? L("Весь трафик и DNS идут через защищённый туннель")
+            ? L("Туннель работает. Трафик идёт по вашим правилам.")
             : (isPaused
                 ? L("Временный режим авторизации Wi-Fi. Песочница GID 888 заблокирована; защита восстановится автоматически.")
                 : (vm.isTunnelRecovering
                     ? L("PF Kill-Switch активен — туннель восстанавливается. Прямые утечки заблокированы.")
-                    : L("Сетевой фильтр деактивирован. Прямой доступ разрешён (режим Captive Portal).")))
+                    : L("Трафик идёт напрямую. Сетевой фильтр отключён.")))
 
         return VGCard(
             padding: VGTokens.Spacing.cardPadding,
-            accentBorder: statusTint.opacity(0.28)
+            accentBorder: statusTint
         ) {
             VStack(spacing: VGPrimitives.Space.s14) {
                 HStack(spacing: VGTokens.Spacing.cardPadding) {
@@ -214,13 +222,6 @@ public struct DashboardView: View {
                                     let countdown = VGFormatters.formatCountdown(until: pauseEnd, now: context.date) ?? "00:00"
                                     VGStatusBadge(L("Пауза %@", "\(countdown)"), tone: .warning, showDot: true)
                                 }
-                            } else {
-                                VGStatusBadge(
-                                    vm.isProtectionActive ? L("Активен") : (isPaused ? L("Пауза") : (vm.isTunnelRecovering ? L("Восстановление") : L("Отключён"))),
-                                    tone: vm.isProtectionActive ? .protected : ((isPaused || vm.isTunnelRecovering) ? .warning : .danger),
-                                    showDot: true
-                                )
-                                .help(L("Технические детали: Dual-GID изоляция (888 / 889 / 890) и PF Kill-Switch"))
                             }
                         }
 
@@ -258,10 +259,7 @@ public struct DashboardView: View {
 
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: VGTokens.Spacing.sectionGap) {
-                        summaryMetric(
-                            label: L("Сервер"),
-                            value: vm.activeServer?.name ?? vm.status.activeServerName ?? "—"
-                        )
+                        serverLink
 
                         Divider().frame(height: 22).opacity(0.5)
 
@@ -280,10 +278,7 @@ public struct DashboardView: View {
                     }
 
                     VStack(alignment: .leading, spacing: VGTokens.Spacing.inlineGap) {
-                        summaryMetric(
-                            label: L("Сервер"),
-                            value: vm.activeServer?.name ?? vm.status.activeServerName ?? "—"
-                        )
+                        serverLink
                         HStack(spacing: VGPrimitives.Space.s6) {
                             summaryMetric(
                                 label: L("Выходной IP"),
@@ -298,6 +293,29 @@ public struct DashboardView: View {
                 }
             }
         }
+    }
+
+    private var serverLink: some View {
+        Button {
+            vm.requestedNavigationSection = .server
+        } label: {
+            HStack(spacing: 8) {
+                if let name = vm.activeServer?.name ?? vm.status.activeServerName {
+                    summaryMetric(label: L("Сервер"), value: name)
+                } else {
+                    Label(L("Выбрать сервер"), systemImage: "server.rack")
+                        .font(VGTokens.Typography.cardTitle)
+                        .foregroundStyle(SakugaTheme.ink)
+                }
+                Image(systemName: "chevron.right")
+                    .font(VGTokens.Typography.iconSmall)
+                    .foregroundStyle(SakugaTheme.accentText)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(L("Серверы"))
     }
 
     private func summaryMetric(label: String, value: String, monospaced: Bool = false) -> some View {
@@ -416,7 +434,7 @@ public struct DashboardView: View {
                             .monospacedDigit()
                             .foregroundStyle(report.passed ? VGTokens.Colors.statusProtected : VGTokens.Colors.statusWarning)
                     } else {
-                        Text(L("16-точечная проверка PF, GID 888/889/890, DNS, utun99 и просмотр логов"))
+                        Text(L("16 проверок туннеля, DNS и фильтра"))
                             .font(VGTokens.Typography.body)
                             .foregroundStyle(VGTokens.Colors.textSecondary)
                     }
@@ -425,7 +443,7 @@ public struct DashboardView: View {
                 Spacer()
 
                 SakugaButton(L("Открыть логи"), variant: .secondary, impact: .medium, compact: true) {
-                    vm.requestedNavigationSection = .diagnostics
+                    showDiagnostics(.logs)
                 }
 
                 SakugaButton(
@@ -436,7 +454,7 @@ public struct DashboardView: View {
                     compact: true,
                     isLoading: vm.isRunningAudit
                 ) {
-                    vm.requestedNavigationSection = .diagnostics
+                    showDiagnostics(.audit)
                     Task { await vm.runSecurityAudit() }
                 }
                 .disabled(vm.isRunningAudit)

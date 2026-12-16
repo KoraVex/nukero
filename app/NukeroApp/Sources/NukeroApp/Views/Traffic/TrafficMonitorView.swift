@@ -229,8 +229,8 @@ public struct TrafficMonitorView: View {
     }
 
     private var metricsGrid: some View {
-        Grid(horizontalSpacing: 14, verticalSpacing: 14) {
-            GridRow {
+        VGCard(padding: VGTokens.Spacing.cardPaddingCompact) {
+            HStack(spacing: 12) {
                 metricCard(
                     title: L("Загрузка"),
                     icon: "arrow.down.circle.fill",
@@ -238,7 +238,7 @@ public struct TrafficMonitorView: View {
                     value: VGFormatters.formatSpeed(monitor.downloadSpeed),
                     subtitle: L("Всего: %@", "\(VGFormatters.formatBytes(monitor.downloadTotal))")
                 )
-
+                Divider()
                 metricCard(
                     title: L("Отдача"),
                     icon: "arrow.up.circle.fill",
@@ -246,7 +246,7 @@ public struct TrafficMonitorView: View {
                     value: VGFormatters.formatSpeed(monitor.uploadSpeed),
                     subtitle: L("Всего: %@", "\(VGFormatters.formatBytes(monitor.uploadTotal))")
                 )
-
+                Divider()
                 metricCard(
                     title: L("Соединения"),
                     icon: "network",
@@ -259,33 +259,31 @@ public struct TrafficMonitorView: View {
     }
 
     private func metricCard(title: String, icon: String, tint: Color, value: String, subtitle: String) -> some View {
-        VGCard(padding: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Image(systemName: icon)
-                        .font(VGTokens.Typography.iconMedium)
-                        .foregroundStyle(tint)
-                        .accessibilityHidden(true)
-                    Text(title)
-                        .font(VGTokens.Typography.captionEmphasis)
-                        .foregroundStyle(VGTokens.Colors.textSecondary)
-                    Spacer()
-                }
-
-                Text(value)
-                    .font(VGTokens.Typography.metricCompact)
-                    .monospacedDigit()
-                    .foregroundStyle(VGTokens.Colors.textPrimary)
-                    .lineLimit(1)
-
-                Text(subtitle)
-                    .font(VGTokens.Typography.caption)
-                    .monospacedDigit()
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(VGTokens.Typography.iconMedium)
+                    .foregroundStyle(tint)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(VGTokens.Typography.captionEmphasis)
                     .foregroundStyle(VGTokens.Colors.textSecondary)
-                    .lineLimit(1)
+                Spacer()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Text(value)
+                .font(VGTokens.Typography.metricCompact)
+                .monospacedDigit()
+                .foregroundStyle(VGTokens.Colors.textPrimary)
+                .lineLimit(1)
+
+            Text(subtitle)
+                .font(VGTokens.Typography.caption)
+                .monospacedDigit()
+                .foregroundStyle(VGTokens.Colors.textSecondary)
+                .lineLimit(1)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var connectionsSection: some View {
