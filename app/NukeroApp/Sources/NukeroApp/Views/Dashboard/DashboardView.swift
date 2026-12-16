@@ -13,6 +13,10 @@ public struct DashboardView: View {
     @State private var showingServerPicker: Bool = false
     @State private var isHoveringServer: Bool = false
     @State private var showingTechDetails: Bool = false
+    /// Width of the page content; drives the two-column layout from the mockup.
+    @State private var contentWidth: CGFloat = 0
+    private static let sideBySideMinWidth: CGFloat = 700
+    private static let factsRowMinWidth: CGFloat = 560
     private let monitor = TrafficMonitorService.shared
 
     public var body: some View {
@@ -108,20 +112,26 @@ public struct DashboardView: View {
                         }
                     }
 
-                    ViewThatFits(in: .horizontal) {
+                    if contentWidth == 0 || contentWidth >= Self.sideBySideMinWidth {
                         HStack(alignment: .top, spacing: VGTokens.Spacing.sectionGap) {
                             internetCard.frame(maxWidth: .infinity, maxHeight: .infinity)
                             securityCard.frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                         .fixedSize(horizontal: false, vertical: true)
-                        .frame(minWidth: 640)
-
+                    } else {
                         VStack(spacing: VGTokens.Spacing.sectionGap) {
                             internetCard
                             securityCard
                         }
                     }
                 }
+                .background(
+                    GeometryReader { geo in
+                        Color.clear
+                            .onAppear { contentWidth = geo.size.width }
+                            .onChange(of: geo.size.width) { _, width in contentWidth = width }
+                    }
+                )
                 .padding(VGTokens.Spacing.pagePadding)
             }
         }
@@ -208,17 +218,19 @@ public struct DashboardView: View {
 
                 Rectangle().fill(SakugaTheme.divider).frame(height: 1).accessibilityHidden(true)
 
-                ViewThatFits(in: .horizontal) {
+                if contentWidth == 0 || contentWidth >= Self.factsRowMinWidth {
                     HStack(alignment: .center, spacing: VGPrimitives.Space.s12) {
                         serverPicker
                             .frame(maxWidth: .infinity, alignment: .leading)
                         factDivider
                         exitIpFact
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .frame(minWidth: 200, alignment: .leading)
                         factDivider
                         sessionFact
-                            .frame(minWidth: 96, alignment: .leading)
+                            .fixedSize()
                     }
+                } else {
                     VStack(alignment: .leading, spacing: VGPrimitives.Space.s10) {
                         serverPicker
                         HStack(spacing: VGPrimitives.Space.s16) {
@@ -374,7 +386,7 @@ public struct DashboardView: View {
     private var exitIpFact: some View {
         HStack(spacing: VGPrimitives.Space.s6) {
             VStack(alignment: .leading, spacing: 2) {
-                factLabel(vm.status.exitLocation.map { L("Выходной IP · %@", $0) } ?? L("Выходной IP"))
+                factLabel(exitCity.map { L("Выходной IP · %@", $0) } ?? L("Выходной IP"))
                 Text(vm.status.exitIp ?? "—")
                     .font(VGTokens.Typography.monoBody.weight(.semibold))
                     .foregroundStyle(VGTokens.Colors.textPrimary)
@@ -384,6 +396,13 @@ public struct DashboardView: View {
                 VGCopyButton(ip, helpText: L("Скопировать выходной IP"))
             }
         }
+    }
+
+    /// "Frankfurt am Main, DE (AS… Ltd.)" → "Frankfurt am Main": the row keeps only the city.
+    private var exitCity: String? {
+        guard let location = vm.status.exitLocation?.trimmingCharacters(in: .whitespaces), !location.isEmpty else { return nil }
+        let city = location.split(separator: ",").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? location
+        return city.isEmpty ? location : city
     }
 
     private var sessionFact: some View {
