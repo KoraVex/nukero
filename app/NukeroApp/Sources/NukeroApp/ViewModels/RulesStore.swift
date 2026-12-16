@@ -1,6 +1,28 @@
 import Foundation
 import Observation
 
+/// The parts of `UserRules` a page edits and applies on its own: the Apps page owns `apps`, the Sites
+/// page owns the rest. Together they cover every field.
+public enum RulesSection: Hashable, CaseIterable, Sendable {
+    case apps
+    case sites
+
+    public static let all: Set<RulesSection> = Set(allCases)
+
+    /// Copies this section's fields from `source` into `target`, leaving the other section untouched.
+    public func copy(from source: UserRules, into target: inout UserRules) {
+        switch self {
+        case .apps:
+            target.apps = source.apps
+        case .sites:
+            target.domains = source.domains
+            target.ipRules = source.ipRules
+            target.presets = source.presets
+            target.dns = source.dns
+        }
+    }
+}
+
 @MainActor
 @Observable
 public final class RulesStore {
@@ -8,9 +30,16 @@ public final class RulesStore {
     public var hasUnappliedChanges: Bool = false
     public var lastAppliedRules: UserRules = .empty
     public var isApplyingRules: Bool = false
+    /// Sections waiting to be sent, and the ones being sent now. One apply runs at a time, so a change
+    /// on one page can never be overwritten by an older snapshot sent for the other page.
+    private var pendingSections: Set<RulesSection> = []
+    private var inFlightSections: Set<RulesSection> = []
+    private var isCommitting = false
+
     /// True while an app-list change from the Apps tab is being applied.
-    public private(set) var isApplyingApps: Bool = false
-    private var queuedApps: [AppRule]? = nil
+    public var isApplyingApps: Bool { pendingSections.contains(.apps) || inFlightSections.contains(.apps) }
+    /// True while a sites, presets, DNS or IP change from the Sites tab is being applied.
+    public var isApplyingSites: Bool { pendingSections.contains(.sites) || inFlightSections.contains(.sites) }
 
     private let service: NukeroService
     private let onToast: (String, Bool) -> Void
@@ -37,20 +66,13 @@ public final class RulesStore {
         }
     }
 
+    /// Applies every edited section. Goes through the same queue as the per-page commits.
     public func applyChanges() async {
         guard !isApplyingRules else { return }
         isApplyingRules = true
         defer { isApplyingRules = false }
-
-        let snapshot = rules
-        do {
-            try await service.applyRules(snapshot)
-            self.lastAppliedRules = snapshot
-            self.hasUnappliedChanges = (self.rules != snapshot)
+        if await commit(rules, sections: RulesSection.all) {
             onToast(L("Правила успешно применены в sing-box"), false)
-            await onRefreshStatus()
-        } catch {
-            onToast(L("Ошибка применения правил: %@", "\(error.localizedDescription)"), true)
         }
     }
 
@@ -59,37 +81,48 @@ public final class RulesStore {
         self.hasUnappliedChanges = false
     }
 
-    /// Applies a new app list at once. Only the app part of the rules changes: the applied snapshot
-    /// keeps the last applied domains, IP rules, presets and DNS, so domain edits still waiting for
-    /// «Применить» on their own tab stay pending. A change made while one is being applied is queued and
-    /// only the newest list is sent next. On failure the list returns to what is really applied.
+    /// Applies a new app list at once (see `commit(_:sections:)`).
     @discardableResult
     public func commitApps(_ apps: [AppRule]) async -> Bool {
-        rules.apps = apps
-        if isApplyingApps {
-            queuedApps = apps
-            return true
-        }
-        isApplyingApps = true
-        defer { isApplyingApps = false }
+        var next = rules
+        next.apps = apps
+        return await commit(next, sections: [.apps])
+    }
 
-        var next: [AppRule]? = apps
+    /// Applies the given sections of `next` at once. Only those sections change: the snapshot sent keeps
+    /// the last applied values of every other section, so an edit still pending elsewhere is not applied
+    /// by accident. While an apply runs, a new change is queued and its sections are sent next, read from
+    /// `rules` at that moment, so only the newest values go out. If an apply fails, the sections it sent
+    /// return to what is really applied (unless a newer change for them is already queued).
+    /// A queued call returns `true` at once; the running call reports the outcome.
+    @discardableResult
+    public func commit(_ next: UserRules, sections: Set<RulesSection>) async -> Bool {
+        for section in sections { section.copy(from: next, into: &rules) }
+        pendingSections.formUnion(sections)
+        if isCommitting { return true }
+        isCommitting = true
+        defer {
+            isCommitting = false
+            inFlightSections = []
+        }
+
         var succeeded = true
-        while let target = next {
-            queuedApps = nil
+        while !pendingSections.isEmpty {
+            let batch = pendingSections
+            pendingSections = []
+            inFlightSections = batch
             var snapshot = lastAppliedRules
-            snapshot.apps = target
+            for section in batch { section.copy(from: rules, into: &snapshot) }
             do {
                 try await service.applyRules(snapshot)
-                lastAppliedRules.apps = target
+                lastAppliedRules = snapshot
                 succeeded = true
             } catch {
                 onToast(L("Ошибка применения правил: %@", "\(error.localizedDescription)"), true)
                 succeeded = false
-            }
-            next = queuedApps
-            if !succeeded && next == nil {
-                rules.apps = lastAppliedRules.apps
+                for section in batch where !pendingSections.contains(section) {
+                    section.copy(from: lastAppliedRules, into: &rules)
+                }
             }
         }
         hasUnappliedChanges = rules != lastAppliedRules
@@ -145,13 +178,34 @@ public final class RulesStore {
     }
 
     public func sanitizeDomain(_ input: String) -> String {
+        Self.cleanDomain(input)
+    }
+
+    /// Turns a pasted address into a bare host: drops the scheme, `www.`, path, query and port.
+    nonisolated public static func cleanDomain(_ input: String) -> String {
         var text = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if text.hasPrefix("https://") { text = String(text.dropFirst(8)) }
-        if text.hasPrefix("http://") { text = String(text.dropFirst(7)) }
+        if let schemeEnd = text.range(of: "://") { text = String(text[schemeEnd.upperBound...]) }
+        if let cut = text.firstIndex(where: { $0 == "?" || $0 == "#" }) { text = String(text[..<cut]) }
         if let slashIndex = text.firstIndex(of: "/") { text = String(text[..<slashIndex]) }
+        if let at = text.lastIndex(of: "@") { text = String(text[text.index(after: at)...]) }
         if let colonIndex = text.firstIndex(of: ":") { text = String(text[..<colonIndex]) }
         if text.hasPrefix("www.") { text = String(text.dropFirst(4)) }
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Splits what was typed or pasted into hosts: one or several sites or links, separated by spaces,
+    /// new lines, commas or semicolons. Each is cleaned with `cleanDomain`; invalid ones are dropped and
+    /// repeats are kept once, in the order given.
+    nonisolated public static func parseDomainList(_ input: String) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ",;"))
+        for token in input.components(separatedBy: separators) where !token.isEmpty {
+            let host = cleanDomain(token)
+            guard isValidDomainHost(host), seen.insert(host).inserted else { continue }
+            result.append(host)
+        }
+        return result
     }
 
     nonisolated public static func canonicalProcessTarget(from processPath: String) -> (name: String, path: String) {

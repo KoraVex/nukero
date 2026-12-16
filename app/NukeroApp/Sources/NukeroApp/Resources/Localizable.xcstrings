@@ -673,22 +673,6 @@
         }
       }
     },
-    "UDP:443 — браузеры перейдут на TCP" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "UDP:443 — browsers will fall back to TCP"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "UDP:443：浏览器将改用 TCP"
-          }
-        }
-      }
-    },
     "VPN-туннель: %@" : {
       "localizations" : {
         "en" : {
@@ -1569,22 +1553,6 @@
         }
       }
     },
-    "Включить правило для %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enable rule for %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "为 %@ 启用规则"
-          }
-        }
-      }
-    },
     "Включить принудительно" : {
       "localizations" : {
         "en" : {
@@ -2401,22 +2369,6 @@
         }
       }
     },
-    "Добавьте домен в поле выше, чтобы направить его в туннель, напрямую или заблокировать." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add a domain in the field above to send it through the tunnel, directly, or block it."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在上方输入框中添加域名，可让它走隧道、直连或被阻止。"
-          }
-        }
-      }
-    },
     "Добавьте первый сервер или подписку" : {
       "localizations" : {
         "en" : {
@@ -2541,22 +2493,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "域名：%@"
-          }
-        }
-      }
-    },
-    "Домены не найдены" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No domains found"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未找到域名"
           }
         }
       }
@@ -4977,22 +4913,6 @@
         }
       }
     },
-    "Нет пользовательских правил сайтов" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No custom website rules"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "没有自定义网站规则"
-          }
-        }
-      }
-    },
     "Нет прав на запись в /Applications" : {
       "localizations" : {
         "en" : {
@@ -5521,38 +5441,6 @@
         }
       }
     },
-    "Отключить правило" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disable rule"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "停用规则"
-          }
-        }
-      }
-    },
-    "Отключить правило для %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disable rule for %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "停用 %@ 的规则"
-          }
-        }
-      }
-    },
     "Открыть инспектор маршрута" : {
       "localizations" : {
         "en" : {
@@ -5693,22 +5581,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "清除搜索"
-          }
-        }
-      }
-    },
-    "Очистить поле домена" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clear domain field"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "清空域名输入框"
           }
         }
       }
@@ -6881,22 +6753,6 @@
         }
       }
     },
-    "Поиск по доменам…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Search domains…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜索域名…"
-          }
-        }
-      }
-    },
     "Поиск по процессу, домену или IP…" : {
       "localizations" : {
         "en" : {
@@ -6993,22 +6849,6 @@
         }
       }
     },
-    "Пользовательские правила маршрутизации и системные пресеты" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Custom routing rules and system presets"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自定义路由规则与系统预设"
-          }
-        }
-      }
-    },
     "Попробуйте изменить поисковый запрос или выберите .app вручную." : {
       "localizations" : {
         "en" : {
@@ -7037,22 +6877,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请尝试其他搜索词或路由筛选条件。"
-          }
-        }
-      }
-    },
-    "Попробуйте изменить фильтр или строку поиска." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Try a different filter or search."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请尝试其他筛选条件或搜索词。"
           }
         }
       }
@@ -8321,22 +8145,6 @@
         }
       }
     },
-    "Системные пресеты маршрутизации" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "System routing presets"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "系统路由预设"
-          }
-        }
-      }
-    },
     "Системный / Фоновый" : {
       "localizations" : {
         "en" : {
@@ -9053,22 +8861,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "删除规则"
-          }
-        }
-      }
-    },
-    "Удалить правило для %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete rule for %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "删除 %@ 的规则"
           }
         }
       }
@@ -10337,22 +10129,6 @@
         }
       }
     },
-    "Локальный rule-set (или выберите AdGuard DoH)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Local rule-set (or choose AdGuard DoH)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "本地规则集（或选择 AdGuard DoH）"
-          }
-        }
-      }
-    },
     "Использует встроенный локальный список category-ads-all.srs (+RAM для sing-box). Альтернатива без расхода памяти — выбрать AdGuard в настройках DNS (DoH) ниже." : {
       "localizations" : {
         "en" : {
@@ -10369,38 +10145,6 @@
         }
       }
     },
-    "Удалённый DNS (DoH, через туннель)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remote DNS (DoH, via tunnel)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "远程 DNS（DoH，经由隧道）"
-          }
-        }
-      }
-    },
-    "Прямой DNS (DoH, для direct-правил)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Direct DNS (DoH, for direct rules)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "直连 DNS（DoH，用于直连规则）"
-          }
-        }
-      }
-    },
     "Свой DoH" : {
       "localizations" : {
         "en" : {
@@ -10413,86 +10157,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自定义 DoH"
-          }
-        }
-      }
-    },
-    "Свой удалённый DoH (IPv4 + SNI)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Custom Remote DoH (IPv4 + SNI)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自定义远程 DoH（IPv4 + SNI）"
-          }
-        }
-      }
-    },
-    "Свой прямой DoH (IPv4 + SNI)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Custom Direct DoH (IPv4 + SNI)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自定义直连 DoH（IPv4 + SNI）"
-          }
-        }
-      }
-    },
-    "IPv4 / CIDR правила (%@)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IPv4 / CIDR rules (%@)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IPv4 / CIDR 规则（%@）"
-          }
-        }
-      }
-    },
-    "IPv4 или CIDR (например, 203.0.113.0/24)…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IPv4 or CIDR (e.g., 203.0.113.0/24)…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IPv4 或 CIDR（例如 203.0.113.0/24）…"
-          }
-        }
-      }
-    },
-    "DNS (DoH) и IP/CIDR-правила" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DNS (DoH) & IP/CIDR Rules"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DNS (DoH) 与 IP/CIDR 规则"
           }
         }
       }
@@ -11521,22 +11185,6 @@
         }
       }
     },
-    "Профиль «%@» выбран — нажмите «Применить»" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Profile “%@” selected — press “Apply”"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已选择配置“%@”——请点击“应用”"
-          }
-        }
-      }
-    },
     "Профиль «%@» импортирован" : {
       "localizations" : {
         "en" : {
@@ -11581,22 +11229,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "配置“%@”已导出"
-          }
-        }
-      }
-    },
-    "Профиль правил:" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rule profile:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "规则配置："
           }
         }
       }
@@ -12653,22 +12285,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保存配置文件"
-          }
-        }
-      }
-    },
-    "Сохранить и выбрать" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save and select"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "保存并选择"
           }
         }
       }
@@ -14081,54 +13697,6 @@
         }
       }
     },
-    "Домены" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Domains"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "域名"
-          }
-        }
-      }
-    },
-    "Профили и пресеты" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Profiles and presets"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "配置与预设"
-          }
-        }
-      }
-    },
-    "DNS и IP" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DNS and IP"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DNS 和 IP"
-          }
-        }
-      }
-    },
     "Туннель работает. Трафик идёт по вашим правилам." : {
       "localizations" : {
         "en" : {
@@ -14189,22 +13757,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "检查与报告"
-          }
-        }
-      }
-    },
-    "Домен или URL…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Domain or URL…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "域名或网址…"
           }
         }
       }
@@ -16861,6 +16413,758 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "绕过 VPN"
+          }
+        }
+      }
+    },
+    "Профиль «%@» применён" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profile “%@” applied"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已应用配置“%@”"
+          }
+        }
+      }
+    },
+    "Сохранить и применить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save and apply"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存并应用"
+          }
+        }
+      }
+    },
+    "Он заменит все правила: приложения, сайты, наборы и DNS. Отменить можно сразу после применения." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It replaces every rule: apps, sites, presets and DNS. You can undo it right after."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它将替换所有规则：应用、网站、预设和 DNS。应用后可立即撤销。"
+          }
+        }
+      }
+    },
+    "Применить профиль «%@»?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply profile “%@”?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用配置“%@”？"
+          }
+        }
+      }
+    },
+    "Профиль правил: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rule profile: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "规则配置：%@"
+          }
+        }
+      }
+    },
+    "Профиль:" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profile:"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配置："
+          }
+        }
+      }
+    },
+    "Режим «%@» включён" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mode “%@” on"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已启用模式“%@”"
+          }
+        }
+      }
+    },
+    "%@: правило на паузе" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: rule paused"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@：规则已暂停"
+          }
+        }
+      }
+    },
+    "%@: правило снова действует" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: rule active again"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@：规则已恢复"
+          }
+        }
+      }
+    },
+    "%@: правило удалено" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: rule removed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@：规则已删除"
+          }
+        }
+      }
+    },
+    "DNS для сайтов «напрямую» (DoH)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS for “direct” sites (DoH)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“直连”网站的 DNS（DoH）"
+          }
+        }
+      }
+    },
+    "DNS изменён" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS changed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS 已更改"
+          }
+        }
+      }
+    },
+    "DNS через туннель (DoH)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS through the tunnel (DoH)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "经隧道的 DNS（DoH）"
+          }
+        }
+      }
+    },
+    "DNS-серверы и правила по IP-адресам · IP-правил: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS servers and IP address rules · IP rules: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS 服务器和 IP 地址规则 · IP 规则：%@"
+          }
+        }
+      }
+    },
+    "IPv4 или сеть, напр. 203.0.113.0/24" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPv4 or network, e.g. 203.0.113.0/24"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPv4 或网段，例如 203.0.113.0/24"
+          }
+        }
+      }
+    },
+    "«%@» включён" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” on"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”已开启"
+          }
+        }
+      }
+    },
+    "«%@» выключен" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” off"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”已关闭"
+          }
+        }
+      }
+    },
+    "Браузеры перейдут на TCP" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Browsers switch to TCP"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浏览器将改用 TCP"
+          }
+        }
+      }
+    },
+    "Встроенный список" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Built-in list"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内置列表"
+          }
+        }
+      }
+    },
+    "Готовые наборы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready-made presets"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预设"
+          }
+        }
+      }
+    },
+    "Добавлено сайтов: %@ → %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sites added: %@ → %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已添加网站：%@ → %@"
+          }
+        }
+      }
+    },
+    "Какие сайты идут через VPN, а какие мимо" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which sites go through the VPN and which bypass it"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "哪些网站走 VPN，哪些绕过"
+          }
+        }
+      }
+    },
+    "Найти или добавить сайт — можно ссылку или несколько через запятую" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find or add a site — a link, or several separated by commas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查找或添加网站——可粘贴链接，或用逗号分隔多个"
+          }
+        }
+      }
+    },
+    "Найти или добавить сайт" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find or add a site"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查找或添加网站"
+          }
+        }
+      }
+    },
+    "Нужен IPv4-адрес или сеть, например 203.0.113.0/24" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter an IPv4 address or network, e.g. 203.0.113.0/24"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入 IPv4 地址或网段，例如 203.0.113.0/24"
+          }
+        }
+      }
+    },
+    "Нужны IPv4-адрес сервера и его имя (SNI)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server's IPv4 address and its name (SNI) are required"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要服务器的 IPv4 地址及其名称（SNI）"
+          }
+        }
+      }
+    },
+    "Открыть сайт" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open site"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开网站"
+          }
+        }
+      }
+    },
+    "Очистить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除"
+          }
+        }
+      }
+    },
+    "Пока пусто — выберите этот режим у сайта или при добавлении" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empty for now — pick this mode on a site or when adding one"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无——可在网站上或添加时选择此模式"
+          }
+        }
+      }
+    },
+    "Правила по IP-адресам" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IP address rules"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IP 地址规则"
+          }
+        }
+      }
+    },
+    "Приостановить правило" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause rule"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂停规则"
+          }
+        }
+      }
+    },
+    "Расширенные настройки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Advanced settings"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高级设置"
+          }
+        }
+      }
+    },
+    "Российские сайты открываются с вашего обычного IP — так работают банки и Госуслуги." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Russian sites open from your usual IP — that is how banks and Gosuslugi work."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "俄罗斯网站使用您的常规 IP 打开——银行和 Gosuslugi 需要这样。"
+          }
+        }
+      }
+    },
+    "Сайты нейросетей всегда идут через VPN, даже если включён набор «Сервисы РФ напрямую»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI sites always go through the VPN, even with “Russian services direct” on."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI 网站始终走 VPN，即使开启了“俄罗斯服务直连”。"
+          }
+        }
+      }
+    },
+    "Свои сайты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your sites"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义网站"
+          }
+        }
+      }
+    },
+    "Свой DoH для «напрямую»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom DoH for “direct”"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“直连”的自定义 DoH"
+          }
+        }
+      }
+    },
+    "Свой DoH через туннель" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom DoH through the tunnel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "经隧道的自定义 DoH"
+          }
+        }
+      }
+    },
+    "Скопировать адрес" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy address"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制地址"
+          }
+        }
+      }
+    },
+    "Среди ваших сайтов такого нет — его можно добавить строкой выше" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not among your sites — you can add it in the line above"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不在您的网站中——可在上方一行添加"
+          }
+        }
+      }
+    },
+    "Среди ваших сайтов такого нет" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not among your sites"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不在您的网站中"
+          }
+        }
+      }
+    },
+    "Через туннель" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Through the tunnel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "经隧道"
+          }
+        }
+      }
+    },
+    "вся зона" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "whole zone"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "整个域区"
+          }
+        }
+      }
+    },
+    "и поддомены" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "and subdomains"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "及子域名"
+          }
+        }
+      }
+    },
+    "как" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "as"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设为"
+          }
+        }
+      }
+    },
+    "нового IP-правила" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the new IP rule"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新 IP 规则"
+          }
+        }
+      }
+    },
+    "новых сайтов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "new sites"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新网站"
+          }
+        }
+      }
+    },
+    "уже есть: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "already added: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已存在：%@"
           }
         }
       }
