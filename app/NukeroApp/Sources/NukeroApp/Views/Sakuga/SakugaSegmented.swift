@@ -16,6 +16,8 @@ public struct SakugaSegmented<ID: Hashable>: View {
     let items: [Item]
     @Binding var selection: ID
     let label: String
+    /// Thin outline and no offset shadow, for a filter that sits next to a list.
+    let light: Bool
 
     @Environment(\.sakugaFX) private var fx
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -32,14 +34,15 @@ public struct SakugaSegmented<ID: Hashable>: View {
     @State private var stageRect: CGRect = .zero
     @FocusState private var focused: Bool
 
-    public init(items: [Item], selection: Binding<ID>, label: String) {
+    public init(items: [Item], selection: Binding<ID>, label: String, light: Bool = false) {
         self.items = items
         _selection = selection
         self.label = label
+        self.light = light
     }
 
     private var calm: Bool { quietMode || reduceMotion }
-    private static var height: CGFloat { 36 }
+    private var height: CGFloat { light ? 30 : 36 }
 
     public var body: some View {
         HStack(spacing: 4) {
@@ -49,10 +52,10 @@ public struct SakugaSegmented<ID: Hashable>: View {
                     select(item.id)
                 } label: {
                     Text(item.title)
-                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                        .font(.system(size: light ? 12 : 13, weight: .heavy, design: .rounded))
                         .foregroundStyle(isOn && thumbVisible ? SakugaTheme.card : SakugaTheme.ink)
                         .lineLimit(1)
-                        .padding(.horizontal, 13)
+                        .padding(.horizontal, light ? 11 : 13)
                         .frame(maxHeight: .infinity)
                         .contentShape(Capsule())
                 }
@@ -67,12 +70,12 @@ public struct SakugaSegmented<ID: Hashable>: View {
                 )
             }
         }
-        .padding(4)
-        .frame(height: Self.height)
+        .padding(light ? 3 : 4)
+        .frame(height: height)
         .background(alignment: .topLeading) { thumbLayer }
         .background(Capsule().fill(SakugaTheme.card))
-        .overlay(Capsule().strokeBorder(SakugaTheme.ink, lineWidth: 2.5))
-        .background(Capsule().fill(SakugaTheme.softShadow).offset(x: 4, y: 5))
+        .overlay(Capsule().strokeBorder(light ? SakugaTheme.divider : SakugaTheme.ink, lineWidth: light ? 1.5 : 2.5))
+        .background(Capsule().fill(light ? .clear : SakugaTheme.softShadow).offset(x: 4, y: 5))
         .overlay(alignment: .topLeading) { wordLayer }
         .coordinateSpace(name: "sakugaSegmented")
         .sakugaStageFrame($stageRect)

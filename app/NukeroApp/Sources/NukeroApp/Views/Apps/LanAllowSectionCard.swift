@@ -33,254 +33,229 @@ public struct LanAllowSectionCard: View {
         return !vm.lanAllowStatus.hosts.contains(where: { $0.ip == gw }) && !vm.isApplyingLanAllow
     }
 
+    /// The sandboxed Nukero browser and CLI (GID 888) see no home-network device unless it is listed
+    /// here. Folded by default; the technical limits live under «Технические детали».
     public var body: some View {
-        VGCard(padding: 14) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
-                    Image(systemName: "network.badge.shield.half.filled")
-                        .font(VGTokens.Typography.sectionTitle)
-                        .foregroundStyle(vm.lanAllowStatus.enabled ? VGTokens.Colors.statusProtected : VGTokens.Colors.textSecondary)
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            if isExpanded {
+                expanded
+                    .padding(.leading, 44)
+                    .padding(.trailing, 14)
+                    .padding(.bottom, 12)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(SakugaTheme.card))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(SakugaTheme.divider, lineWidth: 1.5))
+    }
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 8) {
-                            Text(L("Доступ песочницы к локальным устройствам"))
-                                .font(VGTokens.Typography.cardTitle)
-                                .foregroundStyle(VGTokens.Colors.textPrimary)
-
-                            if vm.lanAllowStatus.enabled {
-                                Text(L("LAN: %@ устр. • DNS :53/:853 блок", "\(vm.lanAllowStatus.hosts.count)"))
-                                    .font(VGTokens.Typography.captionEmphasis)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 2)
-                                    .background(VGTokens.Colors.statusProtected.opacity(0.14))
-                                    .foregroundStyle(VGTokens.Colors.statusProtected)
-                                    .clipShape(Capsule())
-                            }
-                        }
-
-                        Text(L("Точечный доступ из GID 888 к роутеру или ТВ-приставке (только RFC1918 IPv4, без DNS и выхода в WAN)"))
-                            .font(VGTokens.Typography.caption)
-                            .foregroundStyle(VGTokens.Colors.textSecondary)
+    private var header: some View {
+        HStack(spacing: 10) {
+            Button {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { isExpanded.toggle() }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 11, weight: .heavy))
+                        .foregroundStyle(SakugaTheme.dim)
+                        .rotationEffect(.degrees(isExpanded ? 0 : -90))
+                        .frame(width: 14)
+                    Image(systemName: "house")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(vm.lanAllowStatus.enabled ? VGTokens.Colors.statusProtected : SakugaTheme.dim)
+                        .frame(width: 18)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(L("Песочница: доступ к роутеру и ТВ"))
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(SakugaTheme.ink)
+                        Text(L("Браузер-песочница видит только эти устройства · %@", "\(vm.lanAllowStatus.hosts.count)"))
+                            .font(.system(size: 12))
+                            .foregroundStyle(SakugaTheme.dim)
                     }
-
-                    Spacer()
-
-                    SakugaButton(
-                        vm.isDiscoveringLanDevices ? L("Поиск...") : L("Найти в Wi-Fi"),
-                        systemImage: vm.isDiscoveringLanDevices ? nil : "wifi.circle",
-                        variant: .secondary,
-                        impact: .light,
-                        compact: true
-                    ) {
-                        withAnimation(.snappy(duration: 0.2)) {
-                            isExpanded = true
-                        }
-                        Task { await vm.discoverLanDevices() }
-                    }
-                    .disabled(vm.isDiscoveringLanDevices)
-                    .help(L("Найти устройства в текущей локальной Wi-Fi подсети"))
-
-                    Button {
-                        withAnimation(.snappy(duration: 0.2)) {
-                            isExpanded.toggle()
-                        }
-                    } label: {
-                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                            .font(VGTokens.Typography.captionEmphasis)
-                            .foregroundStyle(VGTokens.Colors.textSecondary)
-                            .padding(6)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(isExpanded ? L("Свернуть список устройств") : L("Настроить устройства"))
-                    .help(isExpanded ? L("Свернуть список устройств") : L("Настроить устройства"))
-
-                    SakugaCompactToggle(isOn: Binding(
-                        get: { vm.lanAllowStatus.enabled },
-                        set: { next in
-                            if next { isExpanded = true }
-                            Task { await vm.setLanAllowEnabled(next) }
-                        }
-                    ), label: L("Доступ песочницы к локальным устройствам"))
-                    .disabled(vm.isApplyingLanAllow)
+                    Spacer(minLength: 8)
                 }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(isExpanded ? L("развёрнуто") : L("свёрнуто"))
 
-                if isExpanded {
-                    Divider().opacity(0.45)
+            SakugaCompactToggle(isOn: Binding(
+                get: { vm.lanAllowStatus.enabled },
+                set: { next in
+                    if next { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { isExpanded = true } }
+                    Task { await vm.setLanAllowEnabled(next) }
+                }
+            ), label: L("Песочница: доступ к роутеру и ТВ"))
+            .disabled(vm.isApplyingLanAllow)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
 
-                    HStack(spacing: 8) {
-                        TextField(L("IPv4 (напр. 192.168.1.50)"), text: $newIP)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 185)
-                            .onSubmit {
-                                guard canAddHost else { return }
-                                submitHost()
+    @ViewBuilder
+    private var expanded: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !vm.lanAllowStatus.enabled && !vm.lanAllowStatus.hosts.isEmpty {
+                Text(L("Доступ выключен: включите переключатель справа, чтобы разрешить выбранные устройства в песочнице."))
+                    .font(VGTokens.Typography.caption)
+                    .foregroundStyle(VGTokens.Colors.statusWarning)
+            }
+
+            if vm.lanAllowStatus.hosts.isEmpty {
+                Text(L("Список устройств пуст."))
+                    .font(VGTokens.Typography.caption)
+                    .foregroundStyle(SakugaTheme.dim)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(vm.lanAllowStatus.hosts) { host in
+                        HStack(spacing: 10) {
+                            Text(host.label.isEmpty ? L("Устройство") : host.label)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(SakugaTheme.ink)
+                            Text(host.ip)
+                                .font(VGTokens.Typography.monoCaption.weight(.bold))
+                                .foregroundStyle(SakugaTheme.dim)
+                            Spacer()
+                            Button {
+                                Task { await vm.removeLanAllowHost(ip: host.ip) }
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(SakugaTheme.dim)
+                                    .frame(width: 24, height: 24)
+                                    .contentShape(Rectangle())
                             }
-
-                        TextField(L("Метка (напр. ТВ-приставка)"), text: $newLabel)
-                            .textFieldStyle(.roundedBorder)
-                            .onSubmit {
-                                guard canAddHost else { return }
-                                submitHost()
-                            }
-
-                        SakugaButton(L("Добавить"), systemImage: "plus", variant: .primary, impact: .medium, compact: true) {
-                            submitHost()
+                            .buttonStyle(.plain)
+                            .disabled(vm.isApplyingLanAllow)
+                            .help(L("Удалить %@", "\(host.ip)"))
+                            .accessibilityLabel(L("Удалить %@", "\(host.ip)"))
                         }
-                        .disabled(!canAddHost)
-
-                        if canAddGateway, let gw = vm.lanAllowStatus.defaultGateway {
-                            SakugaButton(L("Добавить роутер (%@)", "\(gw)"), variant: .secondary, impact: .light, compact: true) {
-                                Task { await vm.addDefaultGatewayToLanAllow() }
-                            }
-                        }
+                        .padding(.vertical, 5)
+                        .overlay(alignment: .bottom) { Rectangle().fill(SakugaTheme.divider).frame(height: 1) }
                     }
+                }
+            }
 
-                    if !isIPValidOrEmpty {
-                        Text(L("Разрешены только одиночные RFC1918 IPv4 (10.x.x.x, 172.16–31.x.x, 192.168.x.x) без подсетей."))
-                            .font(VGTokens.Typography.caption)
-                            .foregroundStyle(VGTokens.Colors.statusDanger)
-                    }
+            HStack(spacing: 8) {
+                TextField(L("Адрес, напр. 192.168.1.50"), text: $newIP)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 180)
+                    .onSubmit { if canAddHost { submitHost() } }
+                TextField(L("Название, напр. ТВ-приставка"), text: $newLabel)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { if canAddHost { submitHost() } }
+                SakugaButton(L("Добавить"), systemImage: "plus", variant: .secondary, impact: .light, compact: true) {
+                    submitHost()
+                }
+                .disabled(!canAddHost)
+                SakugaButton(
+                    vm.isDiscoveringLanDevices ? L("Поиск...") : L("Найти в Wi-Fi"),
+                    systemImage: vm.isDiscoveringLanDevices ? nil : "wifi",
+                    variant: .secondary,
+                    impact: .light,
+                    compact: true,
+                    isLoading: vm.isDiscoveringLanDevices
+                ) {
+                    Task { await vm.discoverLanDevices() }
+                }
+                .disabled(vm.isDiscoveringLanDevices)
+                .help(L("Найти устройства в текущей локальной Wi-Fi подсети"))
+            }
 
-                    if vm.isDiscoveringLanDevices {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                                .controlSize(.small)
-                            Text(L("Сканирование локальной подсети Wi-Fi..."))
-                                .font(VGTokens.Typography.caption)
-                                .foregroundStyle(VGTokens.Colors.textSecondary)
-                        }
-                    } else if vm.hasDiscoveredLanDevices {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 6) {
-                                Text(L("Найденные устройства"))
-                                    .font(VGTokens.Typography.captionEmphasis)
-                                    .foregroundStyle(VGTokens.Colors.textSecondary)
-                                if let subnet = vm.discoveredLanSubnet {
-                                    Text("(\(subnet))")
-                                        .font(VGTokens.Typography.caption)
-                                        .monospaced()
-                                        .foregroundStyle(VGTokens.Colors.textSecondary)
-                                }
-                                Spacer()
-                                Button(L("Скрыть")) {
-                                    withAnimation(.snappy(duration: 0.2)) {
-                                        vm.clearDiscoveredLanDevices()
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                                .font(VGTokens.Typography.caption)
-                                .foregroundStyle(VGTokens.Colors.textSecondary)
-                            }
+            if !isIPValidOrEmpty {
+                Text(L("Нужен один адрес домашней сети: 10.x.x.x, 172.16–31.x.x или 192.168.x.x."))
+                    .font(VGTokens.Typography.caption)
+                    .foregroundStyle(VGTokens.Colors.statusDanger)
+            }
 
-                            if vm.discoveredLanDevices.isEmpty {
-                                Text(L("Устройства в локальной подсети не найдены."))
-                                    .font(VGTokens.Typography.caption)
-                                    .foregroundStyle(VGTokens.Colors.textSecondary)
-                            } else {
-                                ForEach(vm.discoveredLanDevices) { device in
-                                    let isAlreadyAdded = vm.lanAllowStatus.hosts.contains(where: { $0.ip == device.ip })
-                                    HStack(spacing: 10) {
-                                        Text(device.ip)
-                                            .font(VGTokens.Typography.body)
-                                            .monospaced()
-                                            .foregroundStyle(VGTokens.Colors.textPrimary)
+            if canAddGateway, let gw = vm.lanAllowStatus.defaultGateway {
+                Button(L("＋ Добавить роутер (%@)", "\(gw)")) {
+                    Task { await vm.addDefaultGatewayToLanAllow() }
+                }
+                .buttonStyle(.plain)
+                .font(VGTokens.Typography.captionStrong)
+                .foregroundStyle(SakugaTheme.accentText)
+            }
 
-                                        if !device.suggestedLabel.isEmpty {
-                                            Text("· \(device.suggestedLabel)")
-                                                .font(VGTokens.Typography.body)
-                                                .foregroundStyle(VGTokens.Colors.textSecondary)
-                                                .lineLimit(1)
-                                        }
+            if vm.hasDiscoveredLanDevices && !vm.isDiscoveringLanDevices {
+                discovered
+            }
 
-                                        if !device.services.isEmpty {
-                                            Text(device.services.joined(separator: ", "))
-                                                .font(VGTokens.Typography.captionEmphasis)
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 2)
-                                                .background(VGTokens.Colors.backgroundContent)
-                                                .foregroundStyle(VGTokens.Colors.textSecondary)
-                                                .clipShape(Capsule())
-                                        }
-
-                                        Spacer()
-
-                                        if isAlreadyAdded {
-                                            Text(L("Добавлено"))
-                                                .font(VGTokens.Typography.captionEmphasis)
-                                                .foregroundStyle(VGTokens.Colors.statusProtected)
-                                        } else {
-                                            SakugaButton(L("Добавить"), systemImage: "plus", variant: .secondary, impact: .light, compact: true) {
-                                                Task { await vm.addLanAllowHost(ip: device.ip, label: device.suggestedLabel) }
-                                            }
-                                            .disabled(vm.isApplyingLanAllow)
-                                        }
-                                    }
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .background(VGTokens.Colors.backgroundContent.opacity(0.45))
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                                }
-                            }
-                        }
-                    }
-
-                    if !vm.lanAllowStatus.enabled && !vm.lanAllowStatus.hosts.isEmpty {
-                        Text(L("Доступ выключен: включите переключатель справа, чтобы разрешить выбранные устройства в песочнице."))
-                            .font(VGTokens.Typography.caption)
-                            .foregroundStyle(VGTokens.Colors.statusWarning)
-                    }
-
-                    if vm.lanAllowStatus.hosts.isEmpty {
-                        Text(vm.lanAllowStatus.enabled
-                             ? L("Список пуст: таблица PF очищена (действует Zero-LAN). Добавьте IP устройства.")
-                             : L("Список устройств пуст."))
-                            .font(VGTokens.Typography.caption)
-                            .foregroundStyle(VGTokens.Colors.textSecondary)
-                    } else {
-                        if vm.hasDiscoveredLanDevices || vm.isDiscoveringLanDevices {
-                            Divider().opacity(0.35)
-                        }
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(L("Разрешённые устройства (%@)", "\(vm.lanAllowStatus.hosts.count)"))
-                                .font(VGTokens.Typography.captionEmphasis)
-                                .foregroundStyle(VGTokens.Colors.textSecondary)
-
-                            ForEach(vm.lanAllowStatus.hosts) { host in
-                                HStack(spacing: 10) {
-                                    Text(host.ip)
-                                        .font(VGTokens.Typography.body)
-                                        .monospaced()
-                                        .foregroundStyle(VGTokens.Colors.textPrimary)
-
-                                    if !host.label.isEmpty {
-                                        Text("— \(host.label)")
-                                            .font(VGTokens.Typography.body)
-                                            .foregroundStyle(VGTokens.Colors.textSecondary)
-                                    }
-
-                                    Spacer()
-
-                                    Button(role: .destructive) {
-                                        Task { await vm.removeLanAllowHost(ip: host.ip) }
-                                    } label: {
-                                        Image(systemName: "trash")
-                                            .foregroundStyle(VGTokens.Colors.textSecondary)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .disabled(vm.isApplyingLanAllow)
-                                    .help(L("Удалить %@", "\(host.ip)"))
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(VGTokens.Colors.backgroundContent.opacity(0.6))
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                            }
-                        }
-                    }
-
+            DisclosureGroup {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L("Разрешены только одиночные RFC1918 IPv4 (10.x.x.x, 172.16–31.x.x, 192.168.x.x) без подсетей."))
+                    Text(L("DNS-порты 53 и 853 закрыты всегда. Действует только для песочницы (GID 888), остальной трафик это не меняет."))
                     Text(L("Совет: ssh, adb и ping работают сразу; HTTP-клиентам (curl/fetch) в уже открытом терминале нужен перезапуск команды для обновления NO_PROXY."))
-                        .font(VGTokens.Typography.caption)
-                        .foregroundStyle(VGTokens.Colors.textSecondary)
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(SakugaTheme.dim)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
+            } label: {
+                Text(L("Технические детали"))
+                    .font(VGTokens.Typography.captionStrong)
+                    .foregroundStyle(SakugaTheme.dim)
+            }
+        }
+    }
+
+    private var discovered: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(L("Найденные устройства"))
+                    .font(VGTokens.Typography.captionStrong)
+                    .foregroundStyle(SakugaTheme.dim)
+                if let subnet = vm.discoveredLanSubnet {
+                    Text("(\(subnet))")
+                        .font(VGTokens.Typography.monoCaption)
+                        .foregroundStyle(SakugaTheme.dim)
+                }
+                Spacer()
+                Button(L("Скрыть")) {
+                    withAnimation(.snappy(duration: 0.2)) { vm.clearDiscoveredLanDevices() }
+                }
+                .buttonStyle(.plain)
+                .font(VGTokens.Typography.caption)
+                .foregroundStyle(SakugaTheme.dim)
+            }
+            if vm.discoveredLanDevices.isEmpty {
+                Text(L("Устройства в локальной подсети не найдены."))
+                    .font(VGTokens.Typography.caption)
+                    .foregroundStyle(SakugaTheme.dim)
+            } else {
+                ForEach(vm.discoveredLanDevices) { device in
+                    let isAlreadyAdded = vm.lanAllowStatus.hosts.contains(where: { $0.ip == device.ip })
+                    HStack(spacing: 10) {
+                        Text(device.suggestedLabel.isEmpty ? L("Устройство") : device.suggestedLabel)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(SakugaTheme.ink)
+                            .lineLimit(1)
+                        Text(device.ip)
+                            .font(VGTokens.Typography.monoCaption.weight(.bold))
+                            .foregroundStyle(SakugaTheme.dim)
+                        if !device.services.isEmpty {
+                            Text(device.services.joined(separator: ", "))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(SakugaTheme.dim)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        if isAlreadyAdded {
+                            Text(L("Добавлено"))
+                                .font(VGTokens.Typography.captionStrong)
+                                .foregroundStyle(VGTokens.Colors.statusProtected)
+                        } else {
+                            Button(L("＋ Добавить")) {
+                                Task { await vm.addLanAllowHost(ip: device.ip, label: device.suggestedLabel) }
+                            }
+                            .buttonStyle(.plain)
+                            .font(VGTokens.Typography.captionStrong)
+                            .foregroundStyle(SakugaTheme.accentText)
+                            .disabled(vm.isApplyingLanAllow)
+                        }
+                    }
+                    .padding(.vertical, 3)
                 }
             }
         }

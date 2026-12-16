@@ -9,8 +9,9 @@ public struct AppPickerSheet: View {
     @State private var searchQuery: String = ""
     @State private var isLoading: Bool = true
 
-    public init(vm: NukeroViewModel) {
+    public init(vm: NukeroViewModel, initialQuery: String = "") {
         self.vm = vm
+        _searchQuery = State(initialValue: initialQuery)
     }
 
     private var filteredApps: [DiscoveredApp] {

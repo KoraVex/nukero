@@ -147,9 +147,22 @@ extension NukeroViewModel {
         rulesStore.discardChanges()
     }
 
+    /// Adds an app rule and applies it at once (the Apps tab has no «Применить» bar).
     public func addApp(name: String, bundlePath: String, action: RuleAction = .proxy) {
-        rulesStore.addApp(name: name, bundlePath: bundlePath, action: action)
+        guard !rules.apps.contains(where: { $0.bundlePath == bundlePath }) else {
+            showToast(L("Приложение уже добавлено"), isError: true)
+            return
+        }
+        let next = rules.apps + [AppRule(name: name, bundlePath: bundlePath, action: action, enabled: true)]
+        Task { _ = await rulesStore.commitApps(next) }
     }
+
+    @discardableResult
+    public func commitApps(_ apps: [AppRule]) async -> Bool {
+        await rulesStore.commitApps(apps)
+    }
+
+    public var isApplyingApps: Bool { rulesStore.isApplyingApps }
 
     public func removeApp(at indexSet: IndexSet) {
         rulesStore.removeApp(at: indexSet)
