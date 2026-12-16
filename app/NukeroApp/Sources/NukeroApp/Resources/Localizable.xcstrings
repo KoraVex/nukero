@@ -1809,22 +1809,6 @@
         }
       }
     },
-    "Все": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全部"
-          }
-        }
-      }
-    },
     "Все %@ проверок успешно пройдены: утечек нет": {
       "localizations": {
         "en": {
@@ -5425,22 +5409,6 @@
         }
       }
     },
-    "Нет доступа macOS (TCC) к %@ (Operation not permitted).\nПричина: репозиторий находится в защищённой папке (Desktop), а при пересборке приложения с ad-hoc подписью macOS сбрасывает разрешение TCC.\nРешение:\n1) Выдайте доступ в «Системные настройки → Конфиденциальность и безопасность → Файлы и папки → Nukero» (или выполните: tccutil reset SystemPolicyDesktopFolder com.nukero.app),\n2) либо перенесите репозиторий в ~/Developer/nukero (не требует TCC), или запустите ./update.sh --no-pull из терминала.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No macOS (TCC) access to %@ (Operation not permitted).\nCause: the repository is in a protected folder (Desktop), and when the app is rebuilt with an ad-hoc signature macOS resets the TCC permission.\nFix:\n1) Grant access in “System Settings → Privacy & Security → Files and Folders → Nukero” (or run: tccutil reset SystemPolicyDesktopFolder com.nukero.app),\n2) or move the repository to ~/Developer/nukero (no TCC needed), or run ./update.sh --no-pull from Terminal."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有 macOS（TCC）权限访问 %@（Operation not permitted）。\n原因：仓库位于受保护的文件夹（桌面），而应用以 ad-hoc 签名重新构建后，macOS 会重置 TCC 权限。\n解决方法：\n1) 在“系统设置 → 隐私与安全性 → 文件和文件夹 → Nukero”中授予权限（或运行：tccutil reset SystemPolicyDesktopFolder com.nukero.app），\n2) 或将仓库移到 ~/Developer/nukero（无需 TCC），或在终端中运行 ./update.sh --no-pull。"
-          }
-        }
-      }
-    },
     "Нет пользовательских правил сайтов": {
       "localizations": {
         "en": {
@@ -5997,22 +5965,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已关闭"
-          }
-        }
-      }
-    },
-    "Отключить анимационные эффекты и манга-надписи": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Turn off animation effects and manga captions"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "关闭动画效果和漫画字幕"
           }
         }
       }
@@ -8177,22 +8129,6 @@
         }
       }
     },
-    "Профиль": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Profile"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "配置"
-          }
-        }
-      }
-    },
     "Профиль сервера удален": {
       "localizations": {
         "en": {
@@ -9041,22 +8977,6 @@
         }
       }
     },
-    "Системные логи": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "System logs"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "系统日志"
-          }
-        }
-      }
-    },
     "Системные логи (последние 150 строк)": {
       "localizations": {
         "en": {
@@ -9693,22 +9613,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "当前用户会话仍包含 GID 888（nukero）。请注销或重启 Mac，以完全隔离浏览器配置文件。"
-          }
-        }
-      }
-    },
-    "Тихий режим": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quiet mode"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安静模式"
           }
         }
       }
@@ -10445,22 +10349,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "重启应用后界面语言才会更改。保护不会中断。"
-          }
-        }
-      }
-    },
-    "Язык: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Language: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "语言：%@"
           }
         }
       }
@@ -12877,38 +12765,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "配置文件过大"
-          }
-        }
-      }
-    },
-    "Хоткей: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shortcut: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "快捷键：%@"
-          }
-        }
-      }
-    },
-    "Хоткей: выключен": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shortcut: off"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "快捷键：已关闭"
           }
         }
       }
@@ -15421,6 +15277,726 @@
           "stringUnit": {
             "state": "translated",
             "value": "服务器 %@ 的操作"
+          }
+        }
+      }
+    },
+    "%@ дн.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 天"
+          }
+        }
+      }
+    },
+    "5 мин": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 分钟"
+          }
+        }
+      }
+    },
+    "Nukero откроется в строке меню после входа в macOS": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nukero opens in the menu bar after you log in to macOS"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录 macOS 后 Nukero 会出现在菜单栏中"
+          }
+        }
+      }
+    },
+    "Без адресов серверов, ключей и личных путей": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No server addresses, keys or personal paths"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不含服务器地址、密钥或个人路径"
+          }
+        }
+      }
+    },
+    "Без взрывов, надписей-звуков и пружин; полезно на слабых Mac и для записи экрана": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No bursts, sound-word captions or springs; handy on slower Macs and for screen recordings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭爆发、拟声字和弹簧动画；适合性能较弱的 Mac 和录屏"
+          }
+        }
+      }
+    },
+    "Быстрые действия": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick actions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快捷操作"
+          }
+        }
+      }
+    },
+    "Быстрые действия (⌘K)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick actions (⌘K)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快捷操作 (⌘K)"
+          }
+        }
+      }
+    },
+    "Вернуть защиту после паузы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume protection after the pause"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停后恢复保护"
+          }
+        }
+      }
+    },
+    "Версия %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本 %@"
+          }
+        }
+      }
+    },
+    "Включить или выключить защиту": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn protection on or off"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启或关闭保护"
+          }
+        }
+      }
+    },
+    "Внешний вид": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外观"
+          }
+        }
+      }
+    },
+    "Выключить защиту": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn protection off"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭保护"
+          }
+        }
+      }
+    },
+    "Выходной IP скопирован": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit IP copied"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制出口 IP"
+          }
+        }
+      }
+    },
+    "Горячая клавиша": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Global shortcut"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全局快捷键"
+          }
+        }
+      }
+    },
+    "Горячая клавиша\nвыключена": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Global shortcut\nis off"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全局快捷键\n已关闭"
+          }
+        }
+      }
+    },
+    "Горячая клавиша %@ включает и выключает защиту": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcut %@ turns protection on and off"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快捷键 %@ 可开启或关闭保护"
+          }
+        }
+      }
+    },
+    "Горячая клавиша выключена": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Global shortcut is off"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全局快捷键已关闭"
+          }
+        }
+      }
+    },
+    "Диагностика": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "诊断"
+          }
+        }
+      }
+    },
+    "Длительность сессии": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session length"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话时长"
+          }
+        }
+      }
+    },
+    "За несколько дней до конца срока или трафика": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A few days before the term or the data allowance runs out"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在期限或流量用尽前几天提醒"
+          }
+        }
+      }
+    },
+    "Как Nukero запускается, выглядит и сообщает о себе": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How Nukero starts, looks and keeps you informed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nukero 的启动、外观和通知方式"
+          }
+        }
+      }
+    },
+    "Меняется после перезапуска; защита не прерывается": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies after a restart; protection keeps running"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重启后生效；保护不会中断"
+          }
+        }
+      }
+    },
+    "Написать отзыв": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write feedback"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写反馈"
+          }
+        }
+      }
+    },
+    "Настроить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configure"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置"
+          }
+        }
+      }
+    },
+    "Обновить статус": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh status"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新状态"
+          }
+        }
+      }
+    },
+    "Обновления и отзывы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updates and feedback"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新与反馈"
+          }
+        }
+      }
+    },
+    "Общие": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "General"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通用"
+          }
+        }
+      }
+    },
+    "Открыть системные логи": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open system logs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开系统日志"
+          }
+        }
+      }
+    },
+    "Открыть: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开：%@"
+          }
+        }
+      }
+    },
+    "Пара слов помогает понять, что улучшать": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A few words help us see what to improve"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "几句话就能帮助我们改进"
+          }
+        }
+      }
+    },
+    "Пауза для входа в Wi-Fi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause for Wi-Fi sign-in"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停以登录 Wi-Fi"
+          }
+        }
+      }
+    },
+    "Подключиться: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接：%@"
+          }
+        }
+      }
+    },
+    "Показывает текущую скорость рядом со значком щита": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows the current speed next to the shield icon"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在盾牌图标旁显示当前速度"
+          }
+        }
+      }
+    },
+    "Проверка новых версий и системных компонентов": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check for new versions and system components"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查新版本和系统组件"
+          }
+        }
+      }
+    },
+    "Работает в любом приложении, даже когда окно Nukero закрыто": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works in any app, even when the Nukero window is closed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在任何应用中都有效，即使 Nukero 窗口已关闭"
+          }
+        }
+      }
+    },
+    "Сдержанные анимации": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calm animations"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "简化动画"
+          }
+        }
+      }
+    },
+    "Сейчас выключена — включите её в настройке сочетания.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Currently off — turn it on in the shortcut settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前已关闭——请在快捷键设置中开启。"
+          }
+        }
+      }
+    },
+    "Сочетание клавиш включает и выключает защиту из любого приложения": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The shortcut turns protection on and off from any app"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该快捷键可在任何应用中开启或关闭保护"
+          }
+        }
+      }
+    },
+    "Строка меню и уведомления": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu bar and notifications"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "菜单栏与通知"
+          }
+        }
+      }
+    },
+    "Что сделать?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What do you want to do?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要做什么？"
+          }
+        }
+      }
+    },
+    "вкл / выкл\nиз любого окна": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "on / off\nfrom any window"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在任意窗口\n开启 / 关闭"
+          }
+        }
+      }
+    },
+    "Все": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部"
+          }
+        }
+      }
+    },
+    "Системные логи": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System logs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统日志"
+          }
+        }
+      }
+    },
+    "Профиль": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置"
+          }
+        }
+      }
+    },
+    "Нет доступа macOS (TCC) к %@ (Operation not permitted).\nПричина: репозиторий находится в защищённой папке (Desktop), а при пересборке приложения с ad-hoc подписью macOS сбрасывает разрешение TCC.\nРешение:\n1) Выдайте доступ в «Системные настройки → Конфиденциальность и безопасность → Файлы и папки → Nukero» (или выполните: tccutil reset SystemPolicyDesktopFolder com.nukero.app),\n2) либо перенесите репозиторий в ~/Developer/nukero (не требует TCC), или запустите ./update.sh --no-pull из терминала.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No macOS (TCC) access to %@ (Operation not permitted).\nCause: the repository is in a protected folder (Desktop), and when the app is rebuilt with an ad-hoc signature macOS resets the TCC permission.\nFix:\n1) Grant access in “System Settings → Privacy & Security → Files and Folders → Nukero” (or run: tccutil reset SystemPolicyDesktopFolder com.nukero.app),\n2) or move the repository to ~/Developer/nukero (no TCC needed), or run ./update.sh --no-pull from Terminal."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有 macOS（TCC）权限访问 %@（Operation not permitted）。\n原因：仓库位于受保护的文件夹（桌面），而应用以 ad-hoc 签名重新构建后，macOS 会重置 TCC 权限。\n解决方法：\n1) 在“系统设置 → 隐私与安全性 → 文件和文件夹 → Nukero”中授予权限（或运行：tccutil reset SystemPolicyDesktopFolder com.nukero.app），\n2) 或将仓库移到 ~/Developer/nukero（无需 TCC），或在终端中运行 ./update.sh --no-pull。"
           }
         }
       }

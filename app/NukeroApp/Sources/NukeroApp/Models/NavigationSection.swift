@@ -7,6 +7,7 @@ public enum NavigationSection: String, CaseIterable, Identifiable {
     case websites = "Сайты и домены"
     case traffic = "Монитор трафика"
     case diagnostics = "Диагностика и логи"
+    case settings = "Настройки"
 
     public var id: String { rawValue }
 
@@ -21,6 +22,10 @@ public enum NavigationSection: String, CaseIterable, Identifiable {
         case .traffic: return "waveform.path.ecg"
         case .server: return "server.rack"
         case .diagnostics: return "stethoscope"
+        case .settings: return "gearshape"
         }
     }
+
+    /// Sections listed in the main block of the sidebar; `settings` sits apart under a divider.
+    public static var primary: [NavigationSection] { allCases.filter { $0 != .settings } }
 }
