@@ -15121,54 +15121,6 @@
         }
       }
     },
-    "Горячая клавиша\nвыключена": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Global shortcut\nis off"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全局快捷键\n已关闭"
-          }
-        }
-      }
-    },
-    "Горячая клавиша %@ включает и выключает защиту": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shortcut %@ turns protection on and off"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "快捷键 %@ 可开启或关闭保护"
-          }
-        }
-      }
-    },
-    "Горячая клавиша выключена": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Global shortcut is off"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全局快捷键已关闭"
-          }
-        }
-      }
-    },
     "Диагностика": {
       "localizations": {
         "en": {
@@ -15489,22 +15441,6 @@
         }
       }
     },
-    "Сочетание клавиш включает и выключает защиту из любого приложения": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The shortcut turns protection on and off from any app"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "该快捷键可在任何应用中开启或关闭保护"
-          }
-        }
-      }
-    },
     "Строка меню и уведомления": {
       "localizations": {
         "en": {
@@ -15533,22 +15469,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "要做什么？"
-          }
-        }
-      }
-    },
-    "вкл / выкл\nиз любого окна": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "on / off\nfrom any window"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在任意窗口\n开启 / 关闭"
           }
         }
       }

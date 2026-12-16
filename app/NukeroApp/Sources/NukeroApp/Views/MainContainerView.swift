@@ -221,31 +221,9 @@ public struct MainContainerView: View {
 
             Spacer(minLength: 0)
 
-            // Sidebar footer: protection status + session clock, global hotkey, updates and feedback.
+            // Sidebar footer: protection status + session clock, updates and feedback.
             VStack(alignment: .leading, spacing: VGPrimitives.Space.s10) {
-                VStack(alignment: .leading, spacing: VGPrimitives.Space.s8) {
-                    sidebarStatusLine
-
-                    Button {
-                        selectSection(.settings)
-                    } label: {
-                        HStack(spacing: VGPrimitives.Space.s8) {
-                            HotkeyKeycaps(display: hotkeyDisplay, isEnabled: hotkeyEnabled)
-                            Text(hotkeyEnabled ? L("вкл / выкл\nиз любого окна") : L("Горячая клавиша\nвыключена"))
-                                .font(VGTokens.Typography.caption)
-                                .foregroundStyle(SakugaTheme.dim)
-                                .multilineTextAlignment(.leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(L("Сочетание клавиш включает и выключает защиту из любого приложения"))
-                    .accessibilityLabel(hotkeyEnabled
-                        ? L("Горячая клавиша %@ включает и выключает защиту", hotkeyDisplay)
-                        : L("Горячая клавиша выключена"))
-                }
+                sidebarStatusLine
                 .padding(VGPrimitives.Space.s10)
                 .background(RoundedRectangle(cornerRadius: SakugaTheme.Metrics.controlRadius, style: .continuous).fill(SakugaTheme.card))
                 .overlay(RoundedRectangle(cornerRadius: SakugaTheme.Metrics.controlRadius, style: .continuous).strokeBorder(SakugaTheme.divider, lineWidth: 1))
@@ -292,8 +270,6 @@ public struct MainContainerView: View {
         }
     }
 
-    private var hotkeyEnabled: Bool { GlobalHotkeyManager.shared.isEnabled }
-    private var hotkeyDisplay: String { GlobalHotkeyManager.shared.shortcut.display }
 
     private var serversBadge: String? {
         guard warnAboutSubscriptionExpiry, let alert = vm.activeSubscriptionAlert, let days = alert.state.daysLeft else { return nil }
