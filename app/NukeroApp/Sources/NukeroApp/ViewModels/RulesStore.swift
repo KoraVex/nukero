@@ -8,6 +8,9 @@ public final class RulesStore {
     public var hasUnappliedChanges: Bool = false
     public var lastAppliedRules: UserRules = .empty
     public var isApplyingRules: Bool = false
+    /// True while an app-list change from the Apps tab is being applied.
+    public private(set) var isApplyingApps: Bool = false
+    private var queuedApps: [AppRule]? = nil
 
     private let service: NukeroService
     private let onToast: (String, Bool) -> Void
@@ -54,6 +57,44 @@ public final class RulesStore {
     public func discardChanges() {
         self.rules = self.lastAppliedRules
         self.hasUnappliedChanges = false
+    }
+
+    /// Applies a new app list at once. Only the app part of the rules changes: the applied snapshot
+    /// keeps the last applied domains, IP rules, presets and DNS, so domain edits still waiting for
+    /// «Применить» on their own tab stay pending. A change made while one is being applied is queued and
+    /// only the newest list is sent next. On failure the list returns to what is really applied.
+    @discardableResult
+    public func commitApps(_ apps: [AppRule]) async -> Bool {
+        rules.apps = apps
+        if isApplyingApps {
+            queuedApps = apps
+            return true
+        }
+        isApplyingApps = true
+        defer { isApplyingApps = false }
+
+        var next: [AppRule]? = apps
+        var succeeded = true
+        while let target = next {
+            queuedApps = nil
+            var snapshot = lastAppliedRules
+            snapshot.apps = target
+            do {
+                try await service.applyRules(snapshot)
+                lastAppliedRules.apps = target
+                succeeded = true
+            } catch {
+                onToast(L("Ошибка применения правил: %@", "\(error.localizedDescription)"), true)
+                succeeded = false
+            }
+            next = queuedApps
+            if !succeeded && next == nil {
+                rules.apps = lastAppliedRules.apps
+            }
+        }
+        hasUnappliedChanges = rules != lastAppliedRules
+        if succeeded { await onRefreshStatus() }
+        return succeeded
     }
 
     public func addApp(name: String, bundlePath: String, action: RuleAction = .proxy) {

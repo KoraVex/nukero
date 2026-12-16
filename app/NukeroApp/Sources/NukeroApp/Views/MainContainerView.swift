@@ -384,7 +384,7 @@ public struct MainContainerView: View {
                             selectedSection = .diagnostics
                         }
                     case .apps:
-                        AppsManagementView(vm: vm)
+                        AppsManagementView(vm: vm) { selectSection(.websites) }
                     case .websites:
                         WebsitesManagementView(vm: vm)
                     case .traffic:
