@@ -24,4 +24,19 @@ final class FailoverPreviewTests: XCTestCase {
         XCTAssertEqual(FailoverPreview.next(servers: servers, activeId: "a", latencies: latencies)?.id, "c")
         XCTAssertNil(FailoverPreview.next(servers: servers, activeId: "a", latencies: latencies, excluded: ["c"]))
     }
+
+    func testOwnerOrderComesFirstThenAutomaticRule() {
+        let servers = [server("awg-main", "amneziawg"), server("awg-2", "amneziawg"), server("nl", "vless"), server("fi", "vless")]
+        let latencies = ["awg-2": ping("awg-2", 10), "nl": ping("nl", 31), "fi": ping("fi", 58)]
+        let ranked = FailoverPreview.ranked(servers: servers, activeId: "awg-main", latencies: latencies, order: ["awg-2", "gone"])
+        XCTAssertEqual(ranked.map(\.id), ["awg-2", "nl", "fi"])
+    }
+
+    func testDisplayOrderKeepsExcludedAndUnreachable() {
+        let servers = [server("a", "vless"), server("b", "vless"), server("c", "vless")]
+        let latencies = ["b": ping("b", 20, reachable: false), "c": ping("c", 90)]
+        let shown = FailoverPreview.displayOrder(servers: servers, activeId: "a", latencies: latencies)
+        XCTAssertEqual(shown.map(\.id), ["c", "b"])
+        XCTAssertEqual(FailoverPreview.next(servers: servers, activeId: "a", latencies: latencies, order: ["b", "c"])?.id, "c")
+    }
 }
