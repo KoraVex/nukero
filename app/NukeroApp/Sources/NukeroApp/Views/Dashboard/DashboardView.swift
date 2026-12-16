@@ -13,6 +13,7 @@ public struct DashboardView: View {
     @State private var showingServerPicker: Bool = false
     @State private var isHoveringServer: Bool = false
     @State private var showingTechDetails: Bool = false
+    @State private var showingBackups: Bool = false
     /// Width of the page content; drives the two-column layout from the mockup.
     @State private var contentWidth: CGFloat = 0
     private static let sideBySideMinWidth: CGFloat = 700
@@ -682,7 +683,13 @@ public struct DashboardView: View {
     }
 
     private var nextBackup: ServerProfile? {
-        FailoverPreview.next(servers: vm.servers, activeId: vm.activeServer?.id, latencies: vm.serverLatencies)
+        FailoverPreview.next(
+            servers: vm.servers,
+            activeId: vm.activeServer?.id,
+            latencies: vm.serverLatencies,
+            order: vm.failoverBackupOrder,
+            excluded: vm.failoverExcluded
+        )
     }
 
     private var failoverCaption: String {
@@ -692,7 +699,9 @@ public struct DashboardView: View {
             return L("Сейчас на запасном; вернёмся на %@", preferred.name)
         }
         if let backup = nextBackup {
-            return L("При сбое — на %@ (выбран автоматически)", backup.name)
+            return vm.failoverBackupOrder == nil
+                ? L("При сбое — на %@ (выбран автоматически)", backup.name)
+                : L("При сбое — на %@ (ваш порядок)", backup.name)
         }
         return L("При сбое Nukero сам выберет рабочий сервер")
     }
@@ -715,6 +724,15 @@ public struct DashboardView: View {
                     .font(VGTokens.Typography.captionEmphasis)
                     .foregroundStyle(SakugaTheme.accentText)
             }
+            Button(L("Запасные")) { showingBackups = true }
+                .buttonStyle(.plain)
+                .font(VGTokens.Typography.captionEmphasis)
+                .foregroundStyle(SakugaTheme.accentText)
+                .disabled(!vm.isFailoverAvailable || vm.servers.count < 2)
+                .help(L("Выбрать, на какие серверы и в каком порядке переключаться при сбое"))
+                .sheet(isPresented: $showingBackups) {
+                    BackupServersSheet(vm: vm)
+                }
             SakugaCompactToggle(
                 isOn: Binding(get: { vm.autoFailoverEnabled }, set: { on in Task { await vm.setAutoFailover(on) } }),
                 label: L("Автопереключение")

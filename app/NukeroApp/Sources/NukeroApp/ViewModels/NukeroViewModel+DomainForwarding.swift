@@ -267,6 +267,15 @@ extension NukeroViewModel {
         await serverFailoverController.setAutoFailover(enabled)
     }
 
+    /// Owner's backup order (`nil` = automatic) and never-picked servers, as the backend reports them.
+    public var failoverBackupOrder: [String]? { backendFailover?.order }
+    public var failoverExcluded: Set<String> { Set(backendFailover?.excluded ?? []) }
+
+    @discardableResult
+    public func setFailoverBackups(order: [String]?, excluded: [String]) async -> Bool {
+        await serverFailoverController.setFailoverBackups(order: order, excluded: excluded)
+    }
+
     public func refreshTunnelHealth() async {
         await serverFailoverController.refreshTunnelHealth()
     }
