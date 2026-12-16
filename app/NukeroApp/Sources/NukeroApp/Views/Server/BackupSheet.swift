@@ -39,12 +39,10 @@ public struct BackupSheet: View {
             Text(L("Резервная копия"))
                 .font(VGTokens.Typography.sheetTitle)
 
-            Picker("", selection: $mode) {
-                Text(L("Создать")).tag(Mode.export)
-                Text(L("Восстановить")).tag(Mode.restore)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            SakugaTabs(items: [
+                SakugaTabItem(id: Mode.export, title: L("Создать")),
+                SakugaTabItem(id: Mode.restore, title: L("Восстановить"))
+            ], selection: $mode)
             .disabled(isWorking)
             .onChange(of: mode) { _, _ in
                 password = ""

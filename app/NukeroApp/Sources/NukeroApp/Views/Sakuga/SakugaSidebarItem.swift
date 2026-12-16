@@ -5,6 +5,8 @@ struct SakugaSidebarItem: View {
     let section: NavigationSection
     let isSelected: Bool
     let isCalm: Bool
+    /// Short attention badge (e.g. days left on a subscription); `nil` hides it.
+    var badge: String? = nil
     let action: (CGRect) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -38,6 +40,16 @@ struct SakugaSidebarItem: View {
                     .truncationMode(.tail)
 
                 Spacer(minLength: 0)
+
+                if let badge {
+                    Text(badge)
+                        .font(VGTokens.Typography.captionEmphasis)
+                        .monospacedDigit()
+                        .foregroundStyle(SakugaTheme.background)
+                        .padding(.horizontal, VGPrimitives.Space.s6)
+                        .padding(.vertical, 1)
+                        .background(Capsule(style: .continuous).fill(VGTokens.Colors.statusWarning))
+                }
             }
             .padding(.horizontal, VGPrimitives.Space.s10)
             .padding(.vertical, VGPrimitives.Space.s8)
@@ -66,7 +78,7 @@ struct SakugaSidebarItem: View {
             }
         }
         .sakugaStageFrame($stageRect)
-        .accessibilityLabel(section.title)
+        .accessibilityLabel(badge.map { "\(section.title), \($0)" } ?? section.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 

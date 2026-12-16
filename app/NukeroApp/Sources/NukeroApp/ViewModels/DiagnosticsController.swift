@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 @Observable
 public final class DiagnosticsController {
     public var auditReport: AuditReport? = nil
+    /// The last finished audit, kept across launches so the Overview can say «2 ч назад · 16 из 16».
+    public private(set) var lastAudit: AuditSummary? = AuditSummary.load()
     public var isRunningAudit: Bool = false
     public var diagnosticsSnapshot: DiagnosticsLogsSnapshot? = nil
     public var isLoadingDiagnostics: Bool = false
@@ -56,6 +58,9 @@ public final class DiagnosticsController {
         do {
             let report = try await service.runAudit()
             self.auditReport = report
+            let summary = AuditSummary(date: Date(), passed: report.passed, passedCount: report.passedCount, total: report.total)
+            summary.save()
+            self.lastAudit = summary
             if report.passed {
                 onToast(L("Все проверки пройдены: Утечек нет!"), false)
             } else if report.failedCount > 0 {
@@ -218,5 +223,26 @@ public final class DiagnosticsController {
         } catch {
             onToast(L("Не удалось сохранить отчёт: %@", error.localizedDescription), true)
         }
+    }
+}
+
+/// Date and score of the last leak audit (`UserDefaults`, no test details).
+public struct AuditSummary: Equatable, Sendable {
+    public let date: Date
+    public let passed: Bool
+    public let passedCount: Int
+    public let total: Int
+
+    private static let key = "lastAuditSummary"
+
+    public static func load(_ defaults: UserDefaults = .standard) -> AuditSummary? {
+        guard let raw = defaults.dictionary(forKey: key),
+              let at = raw["at"] as? Double, let passed = raw["passed"] as? Bool,
+              let count = raw["passedCount"] as? Int, let total = raw["total"] as? Int, total > 0 else { return nil }
+        return AuditSummary(date: Date(timeIntervalSince1970: at), passed: passed, passedCount: count, total: total)
+    }
+
+    public func save(_ defaults: UserDefaults = .standard) {
+        defaults.set(["at": date.timeIntervalSince1970, "passed": passed, "passedCount": passedCount, "total": total], forKey: Self.key)
     }
 }

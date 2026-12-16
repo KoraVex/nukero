@@ -144,7 +144,8 @@ public struct VGPageHeader<Actions: View>: View {
                 actions
             }
             .padding(.horizontal, VGTokens.Spacing.pagePadding)
-            .padding(.vertical, VGTokens.Spacing.cardPadding)
+            .padding(.vertical, VGTokens.Spacing.cardPaddingCompact)
+            .background(SakugaTheme.card)
 
             Divider()
                 .opacity(0.6)
@@ -282,6 +283,7 @@ public struct VGKeyValueRow: View {
 
 public struct VGSearchField: View {
     let placeholder: String
+    @FocusState private var hasFocus: Bool
     @Binding var text: String
 
     public init(_ placeholder: String, text: Binding<String>) {
@@ -297,12 +299,14 @@ public struct VGSearchField: View {
                 .accessibilityHidden(true)
 
             TextField(placeholder, text: $text)
+                .focused($hasFocus)
                 .textFieldStyle(.plain)
                 .font(VGTokens.Typography.body)
 
             if !text.isEmpty {
                 Button {
                     text = ""
+                    hasFocus = true
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(VGTokens.Typography.caption)
@@ -313,15 +317,14 @@ public struct VGSearchField: View {
             }
         }
         .padding(.horizontal, VGPrimitives.Space.s10)
-        .padding(.vertical, text.isEmpty ? VGPrimitives.Space.s6 : VGPrimitives.Space.s2)
-        .frame(minHeight: 30)
+        .frame(height: VGPrimitives.Space.s32)
         .background(
             RoundedRectangle(cornerRadius: VGTokens.Radius.control, style: .continuous)
-                .fill(VGTokens.Colors.surfaceLevel2)
+                .fill(SakugaTheme.card)
         )
         .overlay(
             RoundedRectangle(cornerRadius: VGTokens.Radius.control, style: .continuous)
-                .strokeBorder(VGTokens.Colors.borderSubtle, lineWidth: VGComponentTokens.Card.borderWidth)
+                .strokeBorder(hasFocus ? SakugaTheme.accentText : SakugaTheme.dim, lineWidth: hasFocus ? 2 : 1)
         )
     }
 }
@@ -453,7 +456,9 @@ public struct VGCopyButton: View {
     let onCopied: (() -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isCopied = false
+    @AppStorage("sakugaQuietMode") private var quietMode = false
+    @State private var copyID: UUID?
+    private var isCopied: Bool { copyID != nil }
 
     public init(
         _ valueToCopy: String,
@@ -470,16 +475,9 @@ public struct VGCopyButton: View {
     public var body: some View {
         Button {
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(valueToCopy, forType: .string)
-            withAnimation(VGTokens.Motion.snappy(reduceMotion: reduceMotion)) {
-                isCopied = true
-            }
+            guard NSPasteboard.general.setString(valueToCopy, forType: .string) else { return }
+            copyID = UUID()
             onCopied?()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                withAnimation(VGTokens.Motion.snappy(reduceMotion: reduceMotion)) {
-                    isCopied = false
-                }
-            }
         } label: {
             HStack(spacing: VGPrimitives.Space.s4) {
                 Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
@@ -497,9 +495,17 @@ public struct VGCopyButton: View {
                 minHeight: VGComponentTokens.Button.minIconHitTarget
             )
             .padding(.horizontal, label == nil ? 0 : VGPrimitives.Space.s8)
-            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+            .background(Capsule().fill(VGTokens.Colors.statusProtected.opacity(isCopied ? 0.13 : 0)))
+            .contentTransition(reduceMotion || quietMode ? .identity : .symbolEffect(.replace))
+            .animation(reduceMotion || quietMode ? nil : .spring(duration: 0.24), value: isCopied)
         }
         .buttonStyle(VGIconButtonStyle())
+        .task(id: copyID) {
+            guard copyID != nil else { return }
+            do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
+            copyID = nil
+        }
+        .onChange(of: valueToCopy) { copyID = nil }
         .help(helpText)
         .accessibilityLabel(isCopied ? L("Скопировано") : (label ?? helpText))
     }
@@ -668,5 +674,41 @@ public struct VGSurfaceButtonStyle: ButtonStyle {
             return isHighlighted ? highlightTint.opacity(0.18) : VGTokens.Colors.surfaceHover
         }
         return isHighlighted ? highlightTint.opacity(0.14) : VGTokens.Colors.surfaceLevel1
+    }
+}
+
+/// Keep the entire heading clickable, including the space before the chevron.
+struct SakugaDisclosureStyle: DisclosureGroupStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("sakugaQuietMode") private var quietMode = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(reduceMotion || quietMode ? nil : .spring(duration: 0.26, bounce: 0.08)) {
+                    configuration.isExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    configuration.label
+                        .font(VGTokens.Typography.cardTitle)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(VGTokens.Typography.iconSmall)
+                        .rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
+                        .foregroundStyle(SakugaTheme.accentText)
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(SakugaTheme.ink)
+                .frame(minHeight: 28)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(configuration.isExpanded ? L("Развёрнуто") : L("Свёрнуто"))
+
+            if configuration.isExpanded {
+                configuration.content.transition(.opacity)
+            }
+        }
     }
 }

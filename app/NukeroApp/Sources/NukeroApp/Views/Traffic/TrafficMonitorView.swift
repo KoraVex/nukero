@@ -13,6 +13,8 @@ public struct TrafficMonitorView: View {
     @State private var inspectedConnection: ClashConnection? = nil
     @State private var showCloseAllAlert: Bool = false
     @State private var isHoveringList: Bool = false
+    /// Freezes the list for reading; the stream keeps running for the Overview's session ledger.
+    @State private var isPaused: Bool = false
     @State private var frozenConnections: [ClashConnection] = []
     @State private var cachedFilteredConnections: [ClashConnection] = []
     @State private var cachedGroupedEntries: [GroupedTrafficEntry] = []
@@ -64,17 +66,14 @@ public struct TrafficMonitorView: View {
                     )
 
                     SakugaButton(
-                        monitor.isMonitoring ? L("Пауза") : L("Возобновить"),
-                        systemImage: monitor.isMonitoring ? "pause.fill" : "play.fill",
+                        isPaused ? L("Возобновить") : L("Пауза"),
+                        systemImage: isPaused ? "play.fill" : "pause.fill",
                         variant: .secondary,
                         impact: .medium,
                         compact: true
                     ) {
-                        if monitor.isMonitoring {
-                            monitor.stopMonitoring()
-                        } else {
-                            monitor.startMonitoring()
-                        }
+                        isPaused.toggle()
+                        if !isPaused { recomputeConnectionLists() }
                     }
 
                     SakugaButton(
@@ -144,10 +143,10 @@ public struct TrafficMonitorView: View {
         .onDisappear {
             aggregationTask?.cancel()
             aggregationTask = nil
-            monitor.stopMonitoring()
+            monitor.stopMonitoring(owner: "traffic")
         }
         .onChange(of: monitor.connectionsVersion) { _, _ in
-            if !isHoveringList {
+            if !isHoveringList && !isPaused {
                 recomputeConnectionLists()
             }
         }
@@ -229,8 +228,8 @@ public struct TrafficMonitorView: View {
     }
 
     private var metricsGrid: some View {
-        Grid(horizontalSpacing: 14, verticalSpacing: 14) {
-            GridRow {
+        VGCard(padding: VGTokens.Spacing.cardPaddingCompact) {
+            HStack(spacing: 12) {
                 metricCard(
                     title: L("Загрузка"),
                     icon: "arrow.down.circle.fill",
@@ -238,7 +237,7 @@ public struct TrafficMonitorView: View {
                     value: VGFormatters.formatSpeed(monitor.downloadSpeed),
                     subtitle: L("Всего: %@", "\(VGFormatters.formatBytes(monitor.downloadTotal))")
                 )
-
+                Divider()
                 metricCard(
                     title: L("Отдача"),
                     icon: "arrow.up.circle.fill",
@@ -246,7 +245,7 @@ public struct TrafficMonitorView: View {
                     value: VGFormatters.formatSpeed(monitor.uploadSpeed),
                     subtitle: L("Всего: %@", "\(VGFormatters.formatBytes(monitor.uploadTotal))")
                 )
-
+                Divider()
                 metricCard(
                     title: L("Соединения"),
                     icon: "network",
@@ -259,33 +258,31 @@ public struct TrafficMonitorView: View {
     }
 
     private func metricCard(title: String, icon: String, tint: Color, value: String, subtitle: String) -> some View {
-        VGCard(padding: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Image(systemName: icon)
-                        .font(VGTokens.Typography.iconMedium)
-                        .foregroundStyle(tint)
-                        .accessibilityHidden(true)
-                    Text(title)
-                        .font(VGTokens.Typography.captionEmphasis)
-                        .foregroundStyle(VGTokens.Colors.textSecondary)
-                    Spacer()
-                }
-
-                Text(value)
-                    .font(VGTokens.Typography.metricCompact)
-                    .monospacedDigit()
-                    .foregroundStyle(VGTokens.Colors.textPrimary)
-                    .lineLimit(1)
-
-                Text(subtitle)
-                    .font(VGTokens.Typography.caption)
-                    .monospacedDigit()
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(VGTokens.Typography.iconMedium)
+                    .foregroundStyle(tint)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(VGTokens.Typography.captionEmphasis)
                     .foregroundStyle(VGTokens.Colors.textSecondary)
-                    .lineLimit(1)
+                Spacer()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Text(value)
+                .font(VGTokens.Typography.metricCompact)
+                .monospacedDigit()
+                .foregroundStyle(VGTokens.Colors.textPrimary)
+                .lineLimit(1)
+
+            Text(subtitle)
+                .font(VGTokens.Typography.caption)
+                .monospacedDigit()
+                .foregroundStyle(VGTokens.Colors.textSecondary)
+                .lineLimit(1)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var connectionsSection: some View {
@@ -308,7 +305,7 @@ public struct TrafficMonitorView: View {
                 VGCard(padding: VGTokens.Spacing.cardPadding) {
                     VGLoadingStateView(
                         L("Подключение к Clash API (sing-box)…"),
-                        paused: !vm.isProtectionActive || !monitor.isMonitoring
+                        paused: !vm.isProtectionActive || isPaused
                     )
                 }
             } else if let err = monitor.lastError, monitor.connections.isEmpty {

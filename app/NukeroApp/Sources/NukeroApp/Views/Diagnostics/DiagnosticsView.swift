@@ -42,7 +42,12 @@ public struct DiagnosticsView: View {
     @State private var isPreparingSupportReport: Bool = false
 
     public init(vm: NukeroViewModel) {
+        self.init(vm: vm, initialTab: .audit)
+    }
+
+    init(vm: NukeroViewModel, initialTab: SubTab) {
         self.vm = vm
+        _selectedTab = State(initialValue: initialTab)
     }
 
     private var currentRawText: String {
@@ -82,7 +87,7 @@ public struct DiagnosticsView: View {
         VStack(spacing: 0) {
             VGPageHeader(
                 title: L("Диагностика и логи"),
-                subtitle: L("16-точечный аудит утечек и санитизированные логи сервисов")
+                subtitle: L("Проверки и отчёты")
             ) {
                 ViewThatFits(in: .horizontal) {
                     diagnosticsHeaderActions(iconOnly: false)
@@ -90,6 +95,17 @@ public struct DiagnosticsView: View {
                     diagnosticsHeaderActions(iconOnly: true)
                 }
             }
+
+            SakugaTabs(
+                items: [
+                    SakugaTabItem(id: SubTab.audit, title: auditTabLabel),
+                    SakugaTabItem(id: SubTab.logs, title: SubTab.logs.title)
+                ],
+                selection: $selectedTab
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, VGTokens.Spacing.pagePadding)
+            .padding(.top, VGTokens.Spacing.cardPaddingCompact)
 
             if selectedTab == .audit {
                 ScrollView {
@@ -139,14 +155,6 @@ public struct DiagnosticsView: View {
     @ViewBuilder
     private func diagnosticsHeaderActions(iconOnly: Bool) -> some View {
         HStack(spacing: iconOnly ? 8 : 10) {
-            SakugaTabs(
-                items: [
-                    SakugaTabItem(id: SubTab.audit, title: auditTabLabel),
-                    SakugaTabItem(id: SubTab.logs, title: SubTab.logs.title)
-                ],
-                selection: $selectedTab
-            )
-
             SakugaButton(L("Отчёт MD"), systemImage: "doc.on.doc", variant: .secondary, impact: .medium, iconOnly: iconOnly) {
                 vm.copyDiagnosticsMarkdownReport()
             }
@@ -444,14 +452,14 @@ public struct DiagnosticsView: View {
                             .frame(minWidth: 160, maxWidth: 220)
                     }
 
-                    VStack(alignment: .leading, spacing: VGTokens.Spacing.inlineGap) {
-                        SakugaTabs(
-                            items: LogSource.allCases.map { SakugaTabItem(id: $0, title: $0.rawValue) },
-                            selection: $selectedSource,
-                            compact: true
-                        )
+                    HStack(spacing: VGTokens.Spacing.inlineGap) {
+                        Picker(L("Источник лога"), selection: $selectedSource) {
+                            ForEach(LogSource.allCases) { source in
+                                Text(source.rawValue).tag(source)
+                            }
+                        }
+                        .labelsHidden()
                         .fixedSize()
-
                         VGSearchField(L("Фильтр строк…"), text: $logSearchQuery)
                     }
                 }

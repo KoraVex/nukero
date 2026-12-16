@@ -374,30 +374,7 @@ public struct MenuBarExtraView: View {
                     }
 
                     if vm.servers.count > 10 {
-                        HStack(spacing: 6) {
-                            Image(systemName: "magnifyingglass")
-                                .font(VGTokens.Typography.caption)
-                                .foregroundStyle(VGTokens.Colors.textSecondary)
-                            TextField(L("Поиск серверов…"), text: $serverSearchQuery)
-                                .textFieldStyle(.plain)
-                                .font(VGTokens.Typography.caption)
-                            if !serverSearchQuery.isEmpty {
-                                Button {
-                                    serverSearchQuery = ""
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .font(VGTokens.Typography.caption)
-                                        .foregroundStyle(VGTokens.Colors.textSecondary)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(
-                            RoundedRectangle(cornerRadius: VGTokens.Radius.control, style: .continuous)
-                                .fill(VGTokens.Colors.surfaceLevel2)
-                        )
+                        VGSearchField(L("Поиск серверов…"), text: $serverSearchQuery)
                     }
 
                     let subNames = Dictionary(uniqueKeysWithValues: vm.subscriptions.map { ($0.id, $0.name) })

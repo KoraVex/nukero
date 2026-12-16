@@ -67,6 +67,11 @@ public enum VGFormatters {
         return L("%@/с", "\(formatBytes(b))")
     }
 
+    /// Megabits per second with one decimal (`51.9`) for the Overview's speed tiles.
+    public static func formatMbps(_ bytesPerSec: Int64) -> String {
+        String(format: "%.1f", Double(max(0, bytesPerSec)) * 8 / 1_000_000)
+    }
+
     /// Compact ASCII speed string for the menu bar (e.g. `0K`, `42K`, `3.2M`).
     public static func formatSpeedCompact(_ bytesPerSec: Int64) -> String {
         let b = max(0, bytesPerSec)
@@ -122,6 +127,13 @@ public enum VGFormatters {
         let mins = remaining / 60
         let secs = remaining % 60
         return String(format: "%02d:%02d", mins, secs)
+    }
+
+    /// Elapsed time as `H:MM:SS` (or `MM:SS` under an hour) for the protection session clock.
+    public static func formatElapsed(since start: Date, now: Date = Date()) -> String {
+        let total = max(0, Int(now.timeIntervalSince(start)))
+        let h = total / 3600, m = (total / 60) % 60, s = total % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%02d:%02d", m, s)
     }
 
     /// Converts raw ANSI log text into clean AttributedString with semantic level highlighting

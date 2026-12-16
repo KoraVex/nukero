@@ -7,15 +7,15 @@ public struct MainContainerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.sakugaFX) private var fx
     @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
+    @State private var diagnosticsTab: DiagnosticsView.SubTab = .audit
     @State private var selectedSection: NavigationSection = .dashboard
     @State private var isSidebarVisible: Bool = true
     @State private var showingUpdateSheet: Bool = false
     @State private var showingOnboarding: Bool = false
     @State private var didEvaluateOnboarding: Bool = false
-    @State private var languageChoice: AppLanguage = L10n.preference
-    @State private var showingLanguageRestart: Bool = false
     @State private var pendingDeepLink: DeepLinkPayload? = nil
-    @State private var showingHotkeySettings: Bool = false
+    @State private var showingCommandPalette: Bool = false
+    @AppStorage(SubscriptionAlertNotifier.enabledKey) private var warnAboutSubscriptionExpiry: Bool = true
     @State private var deepLinkSendHwid: Bool = false
 
     public init(vm: NukeroViewModel) {
@@ -59,8 +59,10 @@ public struct MainContainerView: View {
                     vm.requestedOpenUpdateSheet = false
                 }
             }
+            .onChange(of: vm.isProtectionActive) { _, _ in syncSessionLedgerMonitoring() }
             .onAppear {
                 vm.setControlCenterVisible(true)
+                syncSessionLedgerMonitoring()
                 consumePendingDeepLink()
                 GitHubReleaseUpdater.shared.checkBundledBackendSync()
                 // With a local repository the backend prompt depends on the repository's hash.
@@ -99,6 +101,14 @@ public struct MainContainerView: View {
             }
             .sheet(isPresented: $showingOnboarding) {
                 OnboardingView(vm: vm)
+            }
+            .sheet(isPresented: $showingCommandPalette) {
+                CommandPaletteSheet(vm: vm) { section in
+                    selectSection(section)
+                } openDiagnostics: { tab in
+                    diagnosticsTab = tab
+                    selectedSection = .diagnostics
+                }
             }
             .sheet(isPresented: $vm.showingFeedbackSheet) {
                 FeedbackSheet(vm: vm) { vm.showingFeedbackSheet = false }
@@ -159,183 +169,199 @@ public struct MainContainerView: View {
                 .padding(.horizontal, VGPrimitives.Space.s14)
                 .accessibilityHidden(true)
 
+            Button {
+                showingCommandPalette = true
+            } label: {
+                HStack(spacing: VGPrimitives.Space.s8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(VGTokens.Typography.caption)
+                        .accessibilityHidden(true)
+                    Text(L("Быстрые действия"))
+                        .font(VGTokens.Typography.caption)
+                    Spacer(minLength: 0)
+                    Text("⌘K")
+                        .font(VGTokens.Typography.monoCaption)
+                        .foregroundStyle(SakugaTheme.ink)
+                        .padding(.horizontal, VGPrimitives.Space.s6)
+                        .padding(.vertical, 1)
+                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(SakugaTheme.surface2))
+                }
+                .foregroundStyle(SakugaTheme.dim)
+                .padding(.horizontal, VGPrimitives.Space.s10)
+                .frame(height: 32)
+                .background(RoundedRectangle(cornerRadius: SakugaTheme.Metrics.controlRadius, style: .continuous).fill(SakugaTheme.card))
+                .overlay(RoundedRectangle(cornerRadius: SakugaTheme.Metrics.controlRadius, style: .continuous).strokeBorder(SakugaTheme.divider, lineWidth: 1))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut("k", modifiers: .command)
+            .help(L("Быстрые действия (⌘K)"))
+            .padding(.horizontal, VGPrimitives.Space.s12)
+            .padding(.top, VGPrimitives.Space.s12)
+
             // Sakuga Sidebar Navigation
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: VGPrimitives.Space.s6) {
-                    ForEach(Array(NavigationSection.allCases.enumerated()), id: \.element.id) { index, section in
-                        SakugaSidebarItem(
-                            section: section,
-                            isSelected: selectedSection == section,
-                            isCalm: isCalm
-                        ) { rect in
-                            guard selectedSection != section else { return }
-                            let oldIndex = NavigationSection.allCases.firstIndex(of: selectedSection) ?? 0
-                            let dir: CGFloat = index >= oldIndex ? 1 : -1
-                            withAnimation(isCalm ? .easeInOut(duration: 0.15) : .spring(response: 0.28, dampingFraction: 0.65)) {
-                                selectedSection = section
-                            }
-                            if !isCalm {
-                                fx?.triggerTabLand(rect: rect, direction: dir)
-                            }
-                        }
+                    ForEach(NavigationSection.primary) { section in
+                        sidebarItem(section)
                     }
+
+                    Rectangle()
+                        .fill(SakugaTheme.divider)
+                        .frame(height: 1)
+                        .padding(.vertical, VGPrimitives.Space.s4)
+                        .padding(.horizontal, VGPrimitives.Space.s4)
+                        .accessibilityHidden(true)
+
+                    sidebarItem(.settings)
                 }
                 .padding(.horizontal, VGPrimitives.Space.s12)
-                .padding(.vertical, VGPrimitives.Space.s12)
+                .padding(.vertical, VGPrimitives.Space.s10)
             }
 
             Spacer(minLength: 0)
 
-            Rectangle()
-                .fill(SakugaTheme.divider)
-                .frame(height: 1.5)
-                .padding(.horizontal, VGPrimitives.Space.s14)
-                .accessibilityHidden(true)
-
-            // Sidebar Footer: Status + Launch at Login + Updates
+            // Sidebar footer: protection status + session clock, global hotkey, updates and feedback.
             VStack(alignment: .leading, spacing: VGPrimitives.Space.s10) {
-                HStack(spacing: VGPrimitives.Space.s6) {
-                    Circle()
-                        .fill(vm.isProtectionActive ? VGTokens.Colors.statusProtected : ((vm.isPauseActive || vm.isTunnelRecovering) ? VGTokens.Colors.statusWarning : VGTokens.Colors.statusDanger))
-                        .frame(width: 7, height: 7)
-                        .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: VGPrimitives.Space.s8) {
+                    sidebarStatusLine
 
-                    if let pauseEnd = vm.pauseEndDate, vm.isPauseActive {
-                        TimelineView(.periodic(from: .now, by: 1.0)) { context in
-                            let countdown = VGFormatters.formatCountdown(until: pauseEnd, now: context.date) ?? "00:00"
-                            Text(L("Пауза Wi-Fi (%@)", "\(countdown)"))
-                                .font(VGTokens.Typography.captionEmphasis)
-                                .monospacedDigit()
-                                .foregroundStyle(VGTokens.Colors.statusWarning)
+                    Button {
+                        selectSection(.settings)
+                    } label: {
+                        HStack(spacing: VGPrimitives.Space.s8) {
+                            HotkeyKeycaps(display: hotkeyDisplay, isEnabled: hotkeyEnabled)
+                            Text(hotkeyEnabled ? L("вкл / выкл\nиз любого окна") : L("Горячая клавиша\nвыключена"))
+                                .font(VGTokens.Typography.caption)
+                                .foregroundStyle(SakugaTheme.dim)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
                         }
-                    } else if vm.isTunnelRecovering {
-                        Text(L("Kill-Switch активен"))
-                            .font(VGTokens.Typography.captionEmphasis)
-                            .foregroundStyle(VGTokens.Colors.statusWarning)
-                    } else {
-                        Text(vm.isProtectionActive ? L("Защита активна") : L("Защита отключена"))
-                            .font(VGTokens.Typography.captionEmphasis)
-                            .foregroundStyle(VGTokens.Colors.textPrimary)
+                        .contentShape(Rectangle())
                     }
-                    Spacer()
+                    .buttonStyle(.plain)
+                    .help(L("Сочетание клавиш включает и выключает защиту из любого приложения"))
+                    .accessibilityLabel(hotkeyEnabled
+                        ? L("Горячая клавиша %@ включает и выключает защиту", hotkeyDisplay)
+                        : L("Горячая клавиша выключена"))
                 }
-
-                SakugaCheckbox(
-                    isChecked: Binding(
-                        get: { vm.launchAtLogin },
-                        set: { vm.setLaunchAtLogin($0) }
-                    ),
-                    label: L("Запуск при входе"),
-                    lightMode: true
-                )
-
-                SakugaCheckbox(
-                    isChecked: $quietMode,
-                    label: L("Тихий режим"),
-                    lightMode: true
-                )
-                .help(L("Отключить анимационные эффекты и манга-надписи"))
-
-                Button {
-                    showingHotkeySettings = true
-                } label: {
-                    HStack(spacing: VGPrimitives.Space.s6) {
-                        Image(systemName: "keyboard")
-                            .font(VGTokens.Typography.caption)
-                            .accessibilityHidden(true)
-                        Text(GlobalHotkeyManager.shared.isEnabled
-                            ? L("Хоткей: %@", GlobalHotkeyManager.shared.shortcut.display)
-                            : L("Хоткей: выключен"))
-                            .font(VGTokens.Typography.caption)
-                        Spacer()
-                    }
-                    .foregroundStyle(VGTokens.Colors.textSecondary)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .sheet(isPresented: $showingHotkeySettings) {
-                    HotkeySettingsSheet(vm: vm)
-                }
-
-                Menu {
-                    ForEach(AppLanguage.allCases) { language in
-                        Button {
-                            guard language != languageChoice else { return }
-                            languageChoice = language
-                            L10n.setPreference(language)
-                            showingLanguageRestart = true
-                        } label: {
-                            if language == languageChoice {
-                                Label(language.menuTitle, systemImage: "checkmark")
-                            } else {
-                                Text(language.menuTitle)
-                            }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: VGPrimitives.Space.s6) {
-                        Image(systemName: "globe")
-                            .font(VGTokens.Typography.caption)
-                            .accessibilityHidden(true)
-                        Text(L("Язык: %@", languageChoice.menuTitle))
-                            .font(VGTokens.Typography.caption)
-                        Spacer()
-                    }
-                    .foregroundStyle(VGTokens.Colors.textSecondary)
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel(L("Язык интерфейса"))
-                .alert(L("Перезапустить Nukero?"), isPresented: $showingLanguageRestart) {
-                    Button(L("Перезапустить")) { AppRelauncher.relaunch() }
-                    Button(L("Позже"), role: .cancel) {}
-                } message: {
-                    Text(L("Язык интерфейса сменится после перезапуска приложения. Защита при этом не прерывается."))
-                }
-
-                Button {
-                    vm.showingFeedbackSheet = true
-                } label: {
-                    HStack(spacing: VGPrimitives.Space.s6) {
-                        Image(systemName: "star.bubble")
-                            .font(VGTokens.Typography.caption)
-                            .accessibilityHidden(true)
-                        Text(L("Оценить и написать отзыв"))
-                            .font(VGTokens.Typography.caption)
-                        Spacer()
-                    }
-                    .foregroundStyle(VGTokens.Colors.textSecondary)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                .padding(VGPrimitives.Space.s10)
+                .background(RoundedRectangle(cornerRadius: SakugaTheme.Metrics.controlRadius, style: .continuous).fill(SakugaTheme.card))
+                .overlay(RoundedRectangle(cornerRadius: SakugaTheme.Metrics.controlRadius, style: .continuous).strokeBorder(SakugaTheme.divider, lineWidth: 1))
 
                 let hasUpdate = releaseUpdater.isUpdateAvailable || releaseUpdater.backendSyncNeeded || vm.repoBackendUpdateNeeded || (vm.updateCheckResult?.updateAvailable == true)
-                Button {
-                    showingUpdateSheet = true
-                } label: {
-                    HStack(spacing: VGPrimitives.Space.s6) {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(VGTokens.Typography.caption)
-                            .accessibilityHidden(true)
-                        Text(hasUpdate ? L("Доступно обновление") : L("Обновление…"))
-                            .font(hasUpdate ? VGTokens.Typography.captionEmphasis : VGTokens.Typography.caption)
-                        Spacer()
-                        if hasUpdate {
+                HStack(spacing: VGPrimitives.Space.s8) {
+                    Button {
+                        showingUpdateSheet = true
+                    } label: {
+                        HStack(spacing: VGPrimitives.Space.s6) {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(VGTokens.Typography.caption)
+                                .accessibilityHidden(true)
+                            Text(hasUpdate ? L("Обновить") : L("Обновления"))
+                                .font(VGTokens.Typography.captionEmphasis)
                             Circle()
-                                .fill(VGTokens.Colors.accentPrimary)
+                                .fill(hasUpdate ? SakugaTheme.accent : VGTokens.Colors.statusProtected)
                                 .frame(width: 7, height: 7)
                                 .accessibilityHidden(true)
                         }
+                        .foregroundStyle(SakugaTheme.ink)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, VGPrimitives.Space.s6)
                     }
-                    .foregroundStyle(hasUpdate ? VGTokens.Colors.textPrimary : VGTokens.Colors.textSecondary)
-                    .padding(.horizontal, VGTokens.Spacing.inlineGap)
-                    .padding(.vertical, VGPrimitives.Space.s6)
+                    .buttonStyle(VGSurfaceButtonStyle(isHighlighted: hasUpdate, highlightTint: VGTokens.Colors.accentPrimary))
+                    .accessibilityLabel(hasUpdate ? L("Доступно обновление") : L("Обновления"))
+
+                    Button {
+                        vm.showingFeedbackSheet = true
+                    } label: {
+                        Image(systemName: "star.bubble")
+                            .font(VGTokens.Typography.captionEmphasis)
+                            .foregroundStyle(SakugaTheme.accentText)
+                            .frame(width: 22)
+                            .padding(.vertical, VGPrimitives.Space.s6)
+                    }
+                    .buttonStyle(VGSurfaceButtonStyle())
+                    .help(L("Оценить и написать отзыв"))
+                    .accessibilityLabel(L("Оценить и написать отзыв"))
                 }
-                .buttonStyle(VGSurfaceButtonStyle(isHighlighted: hasUpdate, highlightTint: VGTokens.Colors.accentPrimary))
             }
-            .padding(VGPrimitives.Space.s14)
+            .padding(VGPrimitives.Space.s12)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var hotkeyEnabled: Bool { GlobalHotkeyManager.shared.isEnabled }
+    private var hotkeyDisplay: String { GlobalHotkeyManager.shared.shortcut.display }
+
+    private var serversBadge: String? {
+        guard warnAboutSubscriptionExpiry, let alert = vm.activeSubscriptionAlert, let days = alert.state.daysLeft else { return nil }
+        return L("%@ дн.", "\(days)")
+    }
+
+    private func sidebarItem(_ section: NavigationSection) -> some View {
+        SakugaSidebarItem(
+            section: section,
+            isSelected: selectedSection == section,
+            isCalm: isCalm,
+            badge: section == .server ? serversBadge : nil
+        ) { rect in
+            guard selectedSection != section else { return }
+            let all = NavigationSection.allCases
+            let dir: CGFloat = (all.firstIndex(of: section) ?? 0) >= (all.firstIndex(of: selectedSection) ?? 0) ? 1 : -1
+            selectSection(section)
+            if !isCalm {
+                fx?.triggerTabLand(rect: rect, direction: dir)
+            }
+        }
+    }
+
+    private func selectSection(_ section: NavigationSection) {
+        withAnimation(isCalm ? .easeInOut(duration: 0.15) : .spring(response: 0.28, dampingFraction: 0.65)) {
+            diagnosticsTab = .audit
+            selectedSection = section
+        }
+    }
+
+    private var sidebarStatusTint: Color {
+        vm.isProtectionActive ? VGTokens.Colors.statusProtected
+            : ((vm.isPauseActive || vm.isTunnelRecovering) ? VGTokens.Colors.statusWarning : VGTokens.Colors.statusDanger)
+    }
+
+    private var sidebarStatusLine: some View {
+        TimelineView(.periodic(from: .now, by: 1.0)) { context in
+            HStack(spacing: VGPrimitives.Space.s6) {
+                Circle()
+                    .fill(sidebarStatusTint)
+                    .frame(width: 8, height: 8)
+                    .accessibilityHidden(true)
+
+                Group {
+                    if let pauseEnd = vm.pauseEndDate, vm.isPauseActive {
+                        Text(L("Пауза Wi-Fi (%@)", VGFormatters.formatCountdown(until: pauseEnd, now: context.date) ?? "00:00"))
+                            .foregroundStyle(VGTokens.Colors.statusWarning)
+                    } else if vm.isTunnelRecovering {
+                        Text(L("Kill-Switch активен"))
+                            .foregroundStyle(VGTokens.Colors.statusWarning)
+                    } else {
+                        Text(vm.isProtectionActive ? L("Защита активна") : L("Защита отключена"))
+                            .foregroundStyle(SakugaTheme.ink)
+                    }
+                }
+                .font(VGTokens.Typography.captionEmphasis)
+                .monospacedDigit()
+                .lineLimit(1)
+
+                Spacer(minLength: 0)
+
+                if let start = vm.protectionSessionStart {
+                    Text(VGFormatters.formatElapsed(since: start, now: context.date))
+                        .font(VGTokens.Typography.monoCaption)
+                        .foregroundStyle(SakugaTheme.dim)
+                        .help(L("Длительность сессии"))
+                }
+            }
         }
     }
 
@@ -357,7 +383,7 @@ public struct MainContainerView: View {
                         .help(L("Показать боковую панель (⌥⌘S)"))
                         .accessibilityLabel(L("Показать боковую панель"))
 
-                        Text("Nukero Control Center")
+                        Text("Nukero")
                             .font(VGTokens.Typography.captionStrong)
                             .foregroundStyle(VGTokens.Colors.textSecondary)
 
@@ -377,7 +403,10 @@ public struct MainContainerView: View {
                 Group {
                     switch selectedSection {
                     case .dashboard:
-                        DashboardView(vm: vm)
+                        DashboardView(vm: vm) { tab in
+                            diagnosticsTab = tab
+                            selectedSection = .diagnostics
+                        }
                     case .apps:
                         AppsManagementView(vm: vm)
                     case .websites:
@@ -387,7 +416,9 @@ public struct MainContainerView: View {
                     case .server:
                         ServerConfigView(vm: vm)
                     case .diagnostics:
-                        DiagnosticsView(vm: vm)
+                        DiagnosticsView(vm: vm, initialTab: diagnosticsTab)
+                    case .settings:
+                        SettingsView(vm: vm) { showingUpdateSheet = true }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -402,6 +433,20 @@ public struct MainContainerView: View {
         }
         .animation(VGTokens.Motion.snappy(reduceMotion: reduceMotion), value: vm.toastMessage)
         .animation(VGTokens.Motion.snappy(reduceMotion: reduceMotion), value: vm.hasUnappliedChanges)
+    }
+
+    /// While the window is open and protection is on, keep the `/connections` stream for the Overview's
+    /// session ledger (the Traffic Monitor view adds its own demand on top).
+    private func syncSessionLedgerMonitoring() {
+        let monitor = TrafficMonitorService.shared
+        if vm.isProtectionActive {
+            if let url = vm.status.clashApiUrl, let secret = vm.status.clashApiSecret {
+                monitor.configure(url: url, secret: secret)
+            }
+            monitor.startMonitoring(owner: "window")
+        } else {
+            monitor.stopMonitoring(owner: "window")
+        }
     }
 
     private func consumePendingDeepLink() {
@@ -449,8 +494,7 @@ public struct MainContainerView: View {
             case .subscription(let url, let host):
                 Text(L("Добавить подписку с хоста «%@»?", host))
                     .font(VGTokens.Typography.body)
-                Toggle(L("Передавать HWID устройства (для панелей с лимитом устройств)"), isOn: $deepLinkSendHwid)
-                    .toggleStyle(.checkbox)
+                SakugaCheckbox(isChecked: $deepLinkSendHwid, label: L("Передавать HWID устройства (для панелей с лимитом устройств)"))
                     .font(VGTokens.Typography.caption)
                 HStack {
                     SakugaButton(L("Отмена"), variant: .secondary, impact: .light, compact: true) {

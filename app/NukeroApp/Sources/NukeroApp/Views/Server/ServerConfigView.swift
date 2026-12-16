@@ -25,7 +25,7 @@ public struct ServerConfigView: View {
         VStack(spacing: 0) {
             VGPageHeader(
                 title: L("Серверы"),
-                subtitle: L("Профили серверов VLESS, Trojan, VMess, Shadowsocks, WireGuard и AmneziaWG, Auto-Failover")
+                subtitle: L("Подключение и подписки")
             ) {
                 ViewThatFits(in: .horizontal) {
                     serverHeaderActions(iconOnly: false)
@@ -37,7 +37,7 @@ public struct ServerConfigView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: VGTokens.Spacing.sectionGap) {
                     // Auto-Failover Compact Card
-                    autoFailoverSection
+                    if !vm.servers.isEmpty { autoFailoverSection }
 
                     if vm.status.needsReconnect == true, let active = vm.activeServer {
                         VGCard(padding: 12, accentBorder: VGTokens.Colors.statusWarning.opacity(0.6)) {
@@ -71,11 +71,8 @@ public struct ServerConfigView: View {
                             VGEmptyStateView(
                                 icon: "server.rack",
                                 title: L("Нет сохранённых серверов"),
-                                message: L("Добавьте профиль: ссылку vless://, trojan://, vmess:// или ss://, ключ vpn:// или конфигурацию WireGuard / AmneziaWG (.conf)."),
-                                actionTitle: L("Добавить сервер")
-                            ) {
-                                showingAddSheet = true
-                            }
+                                message: L("Добавьте профиль: ссылку vless://, trojan://, vmess:// или ss://, ключ vpn:// или конфигурацию WireGuard / AmneziaWG (.conf).")
+                            )
                         }
                     } else {
                         VStack(alignment: .leading, spacing: 14) {
@@ -218,13 +215,13 @@ public struct ServerConfigView: View {
     @ViewBuilder
     private func serverHeaderActions(iconOnly: Bool) -> some View {
         HStack(spacing: 8) {
-            SakugaButton(L("Пинг"), systemImage: "speedometer", variant: .secondary, impact: .medium, iconOnly: iconOnly, isLoading: vm.isPingingServers) {
+            SakugaButton(L("Пинг"), systemImage: "speedometer", variant: .secondary, impact: .medium, compact: true, iconOnly: iconOnly, isLoading: vm.isPingingServers) {
                 Task { await vm.pingAllServers() }
             }
             .disabled(vm.isPingingServers || vm.servers.isEmpty)
             .help(L("Измерить реальную сквозную задержку до всех серверов"))
 
-            SakugaButton(L("Обновить"), systemImage: "arrow.clockwise", variant: .secondary, impact: .medium, iconOnly: iconOnly, isLoading: vm.isLoadingServers) {
+            SakugaButton(L("Обновить"), systemImage: "arrow.clockwise", variant: .secondary, impact: .light, compact: true, iconOnly: true, isLoading: vm.isLoadingServers) {
                 Task {
                     await vm.loadServers()
                     await vm.refreshStatus(fast: false)
@@ -233,17 +230,21 @@ public struct ServerConfigView: View {
             .disabled(vm.isLoadingServers)
             .help(L("Обновить список серверов и статус"))
 
-            SakugaButton(L("Из буфера"), systemImage: "doc.on.clipboard", variant: .secondary, impact: .medium, iconOnly: iconOnly) {
-                handleClipboardImport()
+            Button(action: handleClipboardImport) {
+                Image(systemName: "doc.on.clipboard")
             }
+            .buttonStyle(VGIconButtonStyle())
+            .accessibilityLabel(L("Из буфера"))
             .help(L("Импортировать сервер или подписку из буфера обмена"))
 
-            SakugaButton(L("Резервная копия"), systemImage: "archivebox", variant: .secondary, impact: .medium, iconOnly: iconOnly) {
-                showingBackupSheet = true
+            Button { showingBackupSheet = true } label: {
+                Image(systemName: "archivebox")
             }
+            .buttonStyle(VGIconButtonStyle())
+            .accessibilityLabel(L("Резервная копия"))
             .help(L("Зашифрованная резервная копия серверов, подписок и правил"))
 
-            SakugaButton(L("Добавить сервер"), systemImage: "plus", variant: .primary, impact: .medium, iconOnly: iconOnly) {
+            SakugaButton(L("Добавить сервер"), systemImage: "plus", variant: .primary, impact: .medium, compact: true) {
                 addSheetInitialInput = ""
                 showingAddSheet = true
             }
@@ -269,34 +270,7 @@ public struct ServerConfigView: View {
 
     private var serverToolbar: some View {
         HStack(spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .font(VGTokens.Typography.caption)
-                    .foregroundStyle(VGTokens.Colors.textSecondary)
-                TextField(L("Поиск серверов…"), text: $searchQuery)
-                    .textFieldStyle(.plain)
-                    .font(VGTokens.Typography.body)
-                if !searchQuery.isEmpty {
-                    Button {
-                        searchQuery = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(VGTokens.Typography.caption)
-                            .foregroundStyle(VGTokens.Colors.textSecondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: VGTokens.Radius.control, style: .continuous)
-                    .fill(VGTokens.Colors.surfaceLevel2)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: VGTokens.Radius.control, style: .continuous)
-                    .strokeBorder(VGTokens.Colors.borderSubtle, lineWidth: 1)
-            )
+            VGSearchField(L("Поиск серверов…"), text: $searchQuery)
 
             Picker(L("Сортировка"), selection: Binding(
                 get: { vm.sortMode },
@@ -664,7 +638,7 @@ public struct ServerConfigView: View {
     private func serverCard(server: ServerProfile) -> some View {
         let iconTint = server.isActive ? VGTokens.Colors.statusProtected : VGTokens.Colors.accentPrimary
         return VGCard(
-            padding: VGTokens.Spacing.cardPadding,
+            padding: VGTokens.Spacing.cardPaddingCompact,
             accentBorder: server.isActive ? VGTokens.Colors.statusProtected.opacity(0.4) : nil
         ) {
             VStack(alignment: .leading, spacing: VGTokens.Spacing.gridGap) {
@@ -699,6 +673,40 @@ public struct ServerConfigView: View {
 
                     Spacer(minLength: VGTokens.Spacing.gridGap)
 
+                    if let ping = vm.serverLatencies[server.id] {
+                        latencyBadge(for: ping)
+                    }
+
+                    if server.isActive {
+                        VGStatusBadge(L("Активен"), tone: .protected, showDot: true)
+                    } else {
+                        SakugaButton(
+                            L("Подключить"),
+                            systemImage: "bolt.fill",
+                            variant: .primary,
+                            impact: .medium,
+                            compact: true,
+                            isLoading: vm.activatingServerId == server.id
+                        ) {
+                            Task { await vm.activateServer(id: server.id) }
+                        }
+                        .disabled(vm.activatingServerId != nil)
+                    }
+
+                    Menu {
+                        serverActions(server)
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(VGTokens.Typography.iconMedium)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel(L("Действия с сервером %@", server.name))
+                    .help(L("Действия с сервером %@", server.name))
+                }
+
+                HStack(spacing: VGTokens.Spacing.inlineGap) {
                     if server.orphaned {
                         VGStatusBadge(L("Нет в подписке"), tone: .warning)
                             .help(L("Сервер пропал из подписки, но оставлен, потому что он активен или служит входным релеем. Если он вернётся в подписку, отметка снимется; если перестанет использоваться, следующее обновление его удалит."))
@@ -733,145 +741,116 @@ public struct ServerConfigView: View {
                             .help(L("Ссылка просила отключить проверку TLS-сертификата. Xray 26 так больше не умеет, поэтому сертификат проверяется. Если у сервера самоподписанный сертификат, подключиться не получится — попросите у провайдера ссылку с пином (pcs=…)."))
                     }
 
-                    if let ping = vm.serverLatencies[server.id] {
-                        latencyBadge(for: ping)
-                    }
-
-                    if server.isActive {
-                        VGStatusBadge(L("Активен"), tone: .protected, showDot: true)
-                    } else {
-                        HStack(spacing: VGTokens.Spacing.inlineGap) {
-                            SakugaButton(
-                                L("Подключить"),
-                                systemImage: "bolt.fill",
-                                variant: .primary,
-                                impact: .medium,
-                                isLoading: vm.activatingServerId == server.id
-                            ) {
-                                Task { await vm.activateServer(id: server.id) }
-                            }
-                            .disabled(vm.activatingServerId != nil)
-
-                            Button {
-                                serverToDelete = server
-                                showingDeleteConfirmation = true
-                            } label: {
-                                Image(systemName: "trash")
-                                    .font(VGTokens.Typography.body)
-                            }
-                            .buttonStyle(VGIconButtonStyle(isDestructive: true))
-                            .help(L("Удалить профиль сервера"))
-                            .accessibilityLabel(L("Удалить сервер %@", "\(server.name)"))
-                        }
-                    }
+                    Text(serverMetadataLine(for: server))
+                        .font(VGTokens.Typography.monoCaption)
+                        .foregroundStyle(VGTokens.Colors.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
-
-                Divider().opacity(0.45)
-
-                Text(serverMetadataLine(for: server))
-                    .font(VGTokens.Typography.monoCaption)
-                    .foregroundStyle(VGTokens.Colors.textSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
             }
         }
-        .contextMenu {
-            if !server.isActive {
-                Button {
-                    Task { await vm.activateServer(id: server.id) }
-                } label: {
-                    Label(L("Подключить"), systemImage: "bolt.fill")
+        .contextMenu { serverActions(server) }
+    }
+
+    @ViewBuilder
+    private func serverActions(_ server: ServerProfile) -> some View {
+        if !server.isActive {
+            Button {
+                Task { await vm.activateServer(id: server.id) }
+            } label: {
+                Label(L("Подключить"), systemImage: "bolt.fill")
+            }
+        }
+
+        Button {
+            serverToRename = server
+        } label: {
+            Label(L("Переименовать…"), systemImage: "pencil")
+        }
+        .disabled(vm.isUpdatingServer)
+
+        Button {
+            serverToReplace = server
+        } label: {
+            Label(L("Заменить конфигурацию…"), systemImage: "arrow.triangle.2.circlepath.doc.on.clipboard")
+        }
+        .disabled(vm.isUpdatingServer || vm.activatingServerId != nil)
+
+        Button {
+            guard !isExportingServer else { return }
+            isExportingServer = true
+            Task {
+                let res = await vm.exportServer(id: server.id)
+                isExportingServer = false
+                if let res {
+                    exportedServer = res
                 }
             }
+        } label: {
+            Label(L("Экспортировать / QR…"), systemImage: "qrcode")
+        }
+        .disabled(isExportingServer)
 
+        if let anti = server.antiDpi, anti.applicability != .none {
             Button {
-                serverToRename = server
+                serverForAntiDPI = server
             } label: {
-                Label(L("Переименовать…"), systemImage: "pencil")
-            }
-            .disabled(vm.isUpdatingServer)
-
-            Button {
-                serverToReplace = server
-            } label: {
-                Label(L("Заменить конфигурацию…"), systemImage: "arrow.triangle.2.circlepath.doc.on.clipboard")
+                Label(L("Защита от DPI…"), systemImage: "shield.lefthalf.filled")
             }
             .disabled(vm.isUpdatingServer || vm.activatingServerId != nil)
+        }
 
-            Button {
-                guard !isExportingServer else { return }
-                isExportingServer = true
-                Task {
-                    let res = await vm.exportServer(id: server.id)
-                    isExportingServer = false
-                    if let res {
-                        exportedServer = res
-                    }
-                }
-            } label: {
-                Label(L("Экспортировать / QR…"), systemImage: "qrcode")
-            }
-            .disabled(isExportingServer)
-
-            if let anti = server.antiDpi, anti.applicability != .none {
+        let candidates = vm.relayCandidates(for: server)
+        if !server.isAmneziaWG && (!candidates.isEmpty || server.relayServerId != nil) {
+            Menu {
                 Button {
-                    serverForAntiDPI = server
+                    Task { _ = await vm.setServerRelay(id: server.id, relayServerId: nil) }
                 } label: {
-                    Label(L("Защита от DPI…"), systemImage: "shield.lefthalf.filled")
-                }
-                .disabled(vm.isUpdatingServer || vm.activatingServerId != nil)
-            }
-
-            let candidates = vm.relayCandidates(for: server)
-            if !server.isAmneziaWG && (!candidates.isEmpty || server.relayServerId != nil) {
-                Menu {
-                    Button {
-                        Task { _ = await vm.setServerRelay(id: server.id, relayServerId: nil) }
-                    } label: {
-                        if server.relayServerId == nil {
-                            Label(L("Напрямую (без релея)"), systemImage: "checkmark")
-                        } else {
-                            Text(L("Напрямую (без релея)"))
-                        }
+                    if server.relayServerId == nil {
+                        Label(L("Напрямую (без релея)"), systemImage: "checkmark")
+                    } else {
+                        Text(L("Напрямую (без релея)"))
                     }
+                }
 
-                    if !candidates.isEmpty {
-                        Divider()
-                        ForEach(candidates) { candidate in
-                            Button {
-                                Task { _ = await vm.setServerRelay(id: server.id, relayServerId: candidate.id) }
-                            } label: {
-                                if server.relayServerId == candidate.id {
-                                    Label(candidate.name, systemImage: "checkmark")
-                                } else {
-                                    Text(candidate.name)
-                                }
+                if !candidates.isEmpty {
+                    Divider()
+                    ForEach(candidates) { candidate in
+                        Button {
+                            Task { _ = await vm.setServerRelay(id: server.id, relayServerId: candidate.id) }
+                        } label: {
+                            if server.relayServerId == candidate.id {
+                                Label(candidate.name, systemImage: "checkmark")
+                            } else {
+                                Text(candidate.name)
                             }
                         }
                     }
-                } label: {
-                    Label(L("Входной релей"), systemImage: "arrow.triangle.branch")
                 }
-                .disabled(vm.isUpdatingServer || vm.activatingServerId != nil)
-            }
-
-            Button {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString("\(server.host):\(server.port)", forType: .string)
-                vm.showToast(L("Адрес сервера скопирован"), isError: false)
             } label: {
-                Label(L("Копировать адрес"), systemImage: "doc.on.doc")
+                Label(L("Входной релей"), systemImage: "arrow.triangle.branch")
             }
+            .disabled(vm.isUpdatingServer || vm.activatingServerId != nil)
+        }
 
-            if !server.isActive {
-                Divider()
-                Button(role: .destructive) {
-                    serverToDelete = server
-                    showingDeleteConfirmation = true
-                } label: {
-                    Label(L("Удалить профиль"), systemImage: "trash")
-                }
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString("\(server.host):\(server.port)", forType: .string)
+            vm.showToast(L("Адрес сервера скопирован"), isError: false)
+        } label: {
+            Label(L("Копировать адрес"), systemImage: "doc.on.doc")
+        }
+
+        if !server.isActive {
+            Divider()
+            Button(role: .destructive) {
+                serverToDelete = server
+                showingDeleteConfirmation = true
+            } label: {
+                Label(L("Удалить профиль"), systemImage: "trash")
             }
+            .accessibilityLabel(L("Удалить сервер %@", server.name))
+            .help(L("Удалить профиль сервера"))
         }
     }
 
@@ -1010,8 +989,7 @@ private struct AddServerSheet: View {
                         ServerImportPreview(text: profileInput, onImportHappRouting: { happRoutingInput = $0 })
                         ServerNameField(name: $profileName, placeholder: L("Название (необязательно)"))
                         if ServerImportFormat.detect(profileInput) == .subscription {
-                            Toggle(L("Передавать HWID устройства (для панелей с лимитом устройств)"), isOn: $sendHwid)
-                                .toggleStyle(.checkbox)
+                            SakugaCheckbox(isChecked: $sendHwid, label: L("Передавать HWID устройства (для панелей с лимитом устройств)"))
                                 .font(VGTokens.Typography.caption)
                             Picker(L("User-Agent подписки"), selection: $userAgent) {
                                 ForEach(SubscriptionUserAgent.allCases, id: \.self) { option in

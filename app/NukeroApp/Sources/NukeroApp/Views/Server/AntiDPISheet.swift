@@ -165,8 +165,7 @@ struct AntiDPISheet: View {
 
     @ViewBuilder
     private var fragmentSection: some View {
-        Toggle(L("TLS Fragment — дробить TLS ClientHello на части"), isOn: $fragmentOn)
-            .toggleStyle(.switch)
+        SakugaCheckbox(isChecked: $fragmentOn, label: L("TLS Fragment — дробить TLS ClientHello на части"))
         Text(L("Помогает, когда DPI блокирует соединение по SNI в первом пакете. Немного замедляет установку соединения."))
             .font(VGTokens.Typography.caption)
             .foregroundStyle(VGTokens.Colors.textSecondary)
@@ -191,8 +190,7 @@ struct AntiDPISheet: View {
 
     @ViewBuilder
     private var noiseSection: some View {
-        Toggle(L("UDP Noise — случайные пакеты перед соединением"), isOn: $noiseOn)
-            .toggleStyle(.switch)
+        SakugaCheckbox(isChecked: $noiseOn, label: L("UDP Noise — случайные пакеты перед соединением"))
         Text(L("Сбивает сигнатурный анализ первых UDP-пакетов Hysteria 2. Добавляет небольшой трафик при каждом подключении."))
             .font(VGTokens.Typography.caption)
             .foregroundStyle(VGTokens.Colors.textSecondary)

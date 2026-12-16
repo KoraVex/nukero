@@ -64,9 +64,9 @@ public struct SakugaButton: View {
     private var isCalm: Bool { quietMode || reduceMotion }
 
     private var fillColor: Color {
-        if isInverted { return SakugaTheme.ink }
+        if isInverted { return variant == .primary ? SakugaTheme.card : SakugaTheme.ink }
         switch variant {
-        case .primary: return SakugaTheme.card
+        case .primary: return SakugaTheme.ink
         case .secondary: return SakugaTheme.surface2
         case .protected: return VGTokens.Colors.statusProtectedFill
         case .danger: return VGTokens.Colors.statusDanger
@@ -74,9 +74,10 @@ public struct SakugaButton: View {
     }
 
     private var labelColor: Color {
-        if isInverted { return SakugaTheme.card }
+        if isInverted { return variant == .primary ? SakugaTheme.ink : SakugaTheme.card }
         switch variant {
-        case .primary, .secondary: return SakugaTheme.ink
+        case .primary: return SakugaTheme.card
+        case .secondary: return SakugaTheme.ink
         case .protected, .danger: return VGTokens.Colors.textOnAccent
         }
     }
@@ -145,8 +146,8 @@ public struct SakugaButton: View {
                     isPressed = true
                     if !isCalm {
                         withAnimation(.spring(response: 0.14, dampingFraction: 0.55)) {
-                            scaleX = variant == .primary ? 1.12 : 1.08
-                            scaleY = variant == .primary ? 0.72 : 0.82
+                            scaleX = variant == .primary ? 1.04 : 1.02
+                            scaleY = variant == .primary ? 0.9 : 0.94
                         }
                         if impact == .high {
                             fx?.triggerButtonPress(rect: stageRect)
@@ -171,17 +172,17 @@ public struct SakugaButton: View {
             switch impact {
             case .high:
                 isInverted = true
-                tiltDeg = -4.0
-                scaleX = 1.18
-                scaleY = 0.84
+                tiltDeg = -1.5
+                scaleX = 1.06
+                scaleY = 0.94
                 fx?.triggerHighImpact(rect: stageRect, word: .don)
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 140_000_000)
                     isInverted = false
                     withAnimation(.spring(response: 0.26, dampingFraction: 0.44)) {
                         tiltDeg = 0
-                        scaleX = 0.92
-                        scaleY = 1.16
+                        scaleX = 0.98
+                        scaleY = 1.04
                     }
                     try? await Task.sleep(nanoseconds: 110_000_000)
                     withAnimation(.spring(response: 0.28, dampingFraction: 0.52)) {
@@ -191,8 +192,8 @@ public struct SakugaButton: View {
                 }
             case .medium:
                 withAnimation(.spring(response: 0.22, dampingFraction: 0.48)) {
-                    scaleX = 1.12
-                    scaleY = 0.88
+                    scaleX = 1.035
+                    scaleY = 0.96
                 }
                 fx?.triggerSecondaryClick(rect: stageRect)
                 Task { @MainActor in
@@ -204,7 +205,7 @@ public struct SakugaButton: View {
                 }
             case .light:
                 withAnimation(.spring(response: 0.18, dampingFraction: 0.6)) {
-                    scaleX = 1.05
+                    scaleX = 1.02
                     scaleY = 0.94
                 }
                 Task { @MainActor in
@@ -546,6 +547,7 @@ public struct SakugaTabs<ID: Hashable>: View {
     let items: [SakugaTabItem<ID>]
     @Binding var selection: ID
     var compact: Bool
+    let inline: Bool
 
     @Namespace private var tabNamespace
     @Environment(\.sakugaFX) private var fx
@@ -554,7 +556,8 @@ public struct SakugaTabs<ID: Hashable>: View {
 
     @State private var itemRects: [ID: CGRect] = [:]
 
-    public init(items: [SakugaTabItem<ID>], selection: Binding<ID>, compact: Bool = false) {
+    public init(items: [SakugaTabItem<ID>], selection: Binding<ID>, compact: Bool = false, inline: Bool = false) {
+        self.inline = inline
         self.items = items
         _selection = selection
         self.compact = compact
@@ -570,10 +573,10 @@ public struct SakugaTabs<ID: Hashable>: View {
                     guard selection != item.id else { return }
                     let oldIdx = items.firstIndex(where: { $0.id == selection }) ?? 0
                     let dir: CGFloat = index >= oldIdx ? 1 : -1
-                    withAnimation(isCalm ? .easeInOut(duration: 0.15) : .spring(response: 0.28, dampingFraction: 0.62)) {
+                    withAnimation(isCalm ? .easeInOut(duration: 0.15) : .spring(response: 0.28, dampingFraction: 0.82)) {
                         selection = item.id
                     }
-                    if !isCalm, let rect = itemRects[item.id] {
+                    if !isCalm, !inline, let rect = itemRects[item.id] {
                         fx?.triggerTabLand(rect: rect, direction: dir)
                     }
                 } label: {
@@ -581,46 +584,46 @@ public struct SakugaTabs<ID: Hashable>: View {
                         .font(compact
                             ? (isSelected ? VGTokens.Typography.tabLabelCompactSelected : VGTokens.Typography.tabLabelCompact)
                             : (isSelected ? VGTokens.Typography.tabLabelSelected : VGTokens.Typography.tabLabel))
-                        .foregroundStyle(isSelected ? SakugaTheme.ink : SakugaTheme.dim)
+                        .foregroundStyle(isSelected ? SakugaTheme.card : SakugaTheme.ink)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .padding(.horizontal, compact ? 10 : 14)
+                        .padding(.horizontal, inline ? VGPrimitives.Space.s8 : (compact ? 10 : 14))
                         .padding(.vertical, compact ? 5 : 7)
-                        .offset(y: isSelected ? -1.5 : 0)
+                        .contentShape(Capsule())
                         .background {
                             if isSelected {
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .fill(SakugaTheme.card)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                            .strokeBorder(SakugaTheme.ink, lineWidth: 2)
-                                    )
+                                Capsule()
+                                    .fill(SakugaTheme.ink)
                                     .matchedGeometryEffect(id: "sakugaTabIndicator", in: tabNamespace)
                             }
                         }
                 }
                 .buttonStyle(.plain)
-                .background(
-                    GeometryReader { geo in
-                        Color.clear
-                            .onAppear { itemRects[item.id] = geo.frame(in: .named("sakugaStage")) }
-                            .onChange(of: geo.frame(in: .named("sakugaStage"))) { _, f in itemRects[item.id] = f }
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .help(item.title)
+                .background {
+                    if !inline {
+                        GeometryReader { geo in
+                            Color.clear
+                                .onAppear { itemRects[item.id] = geo.frame(in: .named("sakugaStage")) }
+                                .onChange(of: geo.frame(in: .named("sakugaStage"))) { _, f in itemRects[item.id] = f }
+                        }
                     }
-                )
+                }
             }
         }
         .padding(3)
         .background(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(SakugaTheme.surface2)
+            Capsule()
+                .fill(inline ? SakugaTheme.surface2 : SakugaTheme.card)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(SakugaTheme.ink, lineWidth: SakugaTheme.Metrics.borderWidth)
+            Capsule()
+                .strokeBorder(inline ? SakugaTheme.divider : SakugaTheme.ink, lineWidth: inline ? 1 : SakugaTheme.Metrics.borderWidth)
         )
         .background(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(SakugaTheme.softShadow)
+            Capsule()
+                .fill(inline ? Color.clear : SakugaTheme.softShadow)
                 .offset(x: 2, y: 3)
         )
     }

@@ -29,78 +29,77 @@ public struct AppsManagementView: View {
         VStack(spacing: 0) {
             VGPageHeader(
                 title: L("Приложения"),
-                subtitle: L("Маршрутизация трафика приложений через туннель, напрямую или с блокировкой")
+                subtitle: L("Правила трафика и локальная сеть")
             ) {
                 SakugaButton(L("Добавить приложение"), systemImage: "plus", variant: .primary, impact: .medium) {
                     showingPickerSheet = true
                 }
             }
 
-            HStack(spacing: 12) {
-                VGSearchField(L("Фильтр добавленных приложений…"), text: $filterQuery)
-                    .frame(maxWidth: 340)
+            if !vm.rules.apps.isEmpty {
+                HStack(spacing: 12) {
+                    VGSearchField(L("Фильтр добавленных приложений…"), text: $filterQuery)
+                        .frame(maxWidth: 340)
 
-                Spacer()
+                    Spacer()
 
-                if !vm.rules.apps.isEmpty {
                     Text(L("Правил: %@", "\(filteredApps.count)"))
                         .font(VGTokens.Typography.captionEmphasis)
                         .monospacedDigit()
                         .foregroundStyle(VGTokens.Colors.textSecondary)
                 }
-            }
-            .padding(.horizontal, VGTokens.Spacing.pagePadding)
-            .padding(.vertical, 12)
-
-            Divider().opacity(0.5)
-
-            LanAllowSectionCard(vm: vm)
                 .padding(.horizontal, VGTokens.Spacing.pagePadding)
-                .padding(.top, 12)
+                .padding(.vertical, 12)
 
-            HStack(alignment: .top, spacing: VGPrimitives.Space.s8) {
-                Image(systemName: "info.circle")
-                    .font(VGTokens.Typography.captionEmphasis)
-                    .foregroundStyle(VGTokens.Colors.textSecondary)
-                    .accessibilityHidden(true)
-
-                Text(L("На macOS системные приложения резолвят домены через общий демон mDNSResponder, поэтому правила приложений гарантированно управляют маршрутизацией трафика (и прямым DNS-клиентом приложения, если он встроен). Для разделения DNS по сайтам используйте вкладку «Сайты и домены»."))
-                    .font(VGTokens.Typography.caption)
-                    .foregroundStyle(VGTokens.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Divider().opacity(0.5)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, VGTokens.Spacing.pagePadding)
-            .padding(.top, VGPrimitives.Space.s8)
 
-            if vm.rules.apps.isEmpty {
-                VGEmptyStateView(
-                    icon: "app.badge.checkmark",
-                    title: L("Нет добавленных приложений"),
-                    message: L("Добавьте приложения, чтобы явно направить их трафик через туннель или в обход VPN."),
-                    actionTitle: L("Добавить приложение")
-                ) {
-                    showingPickerSheet = true
-                }
-            } else if filteredApps.isEmpty {
-                VGEmptyStateView(
-                    icon: "magnifyingglass",
-                    title: L("Ничего не найдено"),
-                    message: L("По запросу «%@» нет подходящих приложений.", "\(filterQuery)")
-                )
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 8) {
-                        ForEach(filteredApps) { app in
-                            AppRuleRow(
-                                app: binding(for: app),
-                                onChanged: { vm.hasUnappliedChanges = true },
-                                onDelete: { vm.removeApp(id: app.id) }
-                            )
-                        }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    LanAllowSectionCard(vm: vm)
+                        .padding(.horizontal, VGTokens.Spacing.pagePadding)
+                        .padding(.top, 12)
+
+                    HStack(alignment: .top, spacing: VGPrimitives.Space.s8) {
+                        Image(systemName: "info.circle")
+                            .font(VGTokens.Typography.captionEmphasis)
+                            .foregroundStyle(VGTokens.Colors.textSecondary)
+                            .accessibilityHidden(true)
+
+                        Text(L("Для системного DNS задайте правила в разделе «Сайты и домены»."))
+                            .font(VGTokens.Typography.caption)
+                            .foregroundStyle(VGTokens.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, VGTokens.Spacing.pagePadding)
-                    .padding(.vertical, 14)
+                    .padding(.top, VGPrimitives.Space.s8)
+
+                    if vm.rules.apps.isEmpty {
+                        VGEmptyStateView(
+                            icon: "app.badge.checkmark",
+                            title: L("Нет добавленных приложений"),
+                            message: L("Добавьте приложения, чтобы явно направить их трафик через туннель или в обход VPN.")
+                        )
+                    } else if filteredApps.isEmpty {
+                        VGEmptyStateView(
+                            icon: "magnifyingglass",
+                            title: L("Ничего не найдено"),
+                            message: L("По запросу «%@» нет подходящих приложений.", "\(filterQuery)")
+                        )
+                    } else {
+                        LazyVStack(spacing: 8) {
+                            ForEach(filteredApps) { app in
+                                AppRuleRow(
+                                    app: binding(for: app),
+                                    onChanged: { vm.hasUnappliedChanges = true },
+                                    onDelete: { vm.removeApp(id: app.id) }
+                                )
+                            }
+                        }
+                        .padding(.horizontal, VGTokens.Spacing.pagePadding)
+                        .padding(.vertical, 14)
+                    }
                 }
             }
 
@@ -158,7 +157,8 @@ private struct AppRuleRow: View {
             SakugaTabs(
                 items: RuleAction.allCases.map { SakugaTabItem(id: $0, title: $0.displayName) },
                 selection: $app.action,
-                compact: true
+                compact: true,
+                inline: true
             )
             .fixedSize()
             .opacity(app.enabled ? 1.0 : 0.45)

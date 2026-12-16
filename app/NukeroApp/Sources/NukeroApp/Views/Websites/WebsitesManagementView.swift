@@ -3,13 +3,15 @@ import SwiftUI
 public struct WebsitesManagementView: View {
     @Bindable var vm: NukeroViewModel
 
+    @FocusState private var editingDomain: Bool
     @State private var newDomainText: String = ""
     @State private var newDomainAction: RuleAction = .proxy
     @State private var selectedFilter: DomainFilter = .all
     @State private var searchDomain: String = ""
     @State private var newIPText: String = ""
     @State private var newIPAction: RuleAction = .proxy
-    @State private var showAdvancedRouting: Bool = false
+    private enum Pane { case domains, profiles, network }
+    @State private var pane: Pane = .domains
 
     enum DomainFilter: String, CaseIterable, Identifiable {
         case all = "Все"
@@ -55,58 +57,93 @@ public struct WebsitesManagementView: View {
                 subtitle: L("Пользовательские правила маршрутизации и системные пресеты")
             )
 
-            VStack(spacing: 12) {
-                RuleProfilesBar(vm: vm)
-                presetsBlock
-                advancedRoutingBlock
+            SakugaTabs(items: [
+                SakugaTabItem(id: Pane.domains, title: L("Домены")),
+                SakugaTabItem(id: Pane.profiles, title: L("Профили и пресеты")),
+                SakugaTabItem(id: Pane.network, title: L("DNS и IP"))
+            ], selection: $pane)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, VGTokens.Spacing.pagePadding)
+            .padding(.top, 12)
 
-                HStack(spacing: 10) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "globe")
-                            .font(VGTokens.Typography.caption)
-                            .foregroundStyle(VGTokens.Colors.textSecondary)
-                            .accessibilityHidden(true)
-                        TextField(L("Домен или URL (например, 2ip.io или https://ai.com)…"), text: $newDomainText)
-                            .textFieldStyle(.plain)
-                            .font(VGTokens.Typography.caption)
-                            .onSubmit { addDomainAction() }
-
-                        if !newDomainText.isEmpty {
-                            Button {
-                                newDomainText = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(VGTokens.Typography.caption)
-                            }
-                            .buttonStyle(VGIconButtonStyle())
-                            .help(L("Очистить поле домена"))
-                            .accessibilityLabel(L("Очистить поле домена"))
-                        }
+            switch pane {
+            case .domains:
+                domainEditor
+            case .profiles:
+                ScrollView {
+                    VStack(spacing: VGTokens.Spacing.sectionGap) {
+                        RuleProfilesBar(vm: vm)
+                        presetsBlock
                     }
-                    .padding(.horizontal, VGPrimitives.Space.s10)
-                    .padding(.vertical, newDomainText.isEmpty ? VGPrimitives.Space.s6 : VGPrimitives.Space.s2)
-                    .frame(minHeight: 30)
-                    .background(
-                        RoundedRectangle(cornerRadius: VGTokens.Radius.control, style: .continuous)
-                            .fill(VGTokens.Colors.surfaceLevel2)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: VGTokens.Radius.control, style: .continuous)
-                            .strokeBorder(VGTokens.Colors.borderSubtle, lineWidth: VGComponentTokens.Card.borderWidth)
-                    )
+                    .padding(VGTokens.Spacing.pagePadding)
+                }
+            case .network:
+                ScrollView {
+                    advancedRoutingBlock.padding(VGTokens.Spacing.pagePadding)
+                }
+            }
 
-                    SakugaTabs(
-                        items: RuleAction.allCases.map { SakugaTabItem(id: $0, title: $0.displayName) },
-                        selection: $newDomainAction,
-                        compact: true
-                    )
-                    .fixedSize()
+            if vm.hasUnappliedChanges {
+                VGUnsavedChangesBar(
+                    isApplying: vm.isApplyingRules,
+                    onDiscard: { vm.discardChanges() },
+                    onApply: { Task { await vm.applyChanges() } }
+                )
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy(duration: 0.2), value: vm.hasUnappliedChanges)
+    }
 
-                    SakugaButton(L("Добавить"), systemImage: "plus", variant: .primary, impact: .medium, compact: true, action: addDomainAction)
-                        .fixedSize()
-                        .disabled(newDomainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    @ViewBuilder
+    private var domainEditor: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "globe")
+                        .font(VGTokens.Typography.caption)
+                        .foregroundStyle(VGTokens.Colors.textSecondary)
+                        .accessibilityHidden(true)
+                    TextField(L("Домен или URL…"), text: $newDomainText)
+                        .textFieldStyle(.plain)
+                        .font(VGTokens.Typography.caption)
+                        .focused($editingDomain)
+                        .onSubmit { addDomainAction() }
+
+                    if !newDomainText.isEmpty {
+                        Button {
+                            newDomainText = ""
+                            editingDomain = true
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(VGTokens.Typography.caption)
+                        }
+                        .buttonStyle(VGIconButtonStyle())
+                        .help(L("Очистить поле домена"))
+                        .accessibilityLabel(L("Очистить поле домена"))
+                    }
+                }
+                .padding(.horizontal, VGPrimitives.Space.s10)
+                .frame(height: VGPrimitives.Space.s32)
+                .background(SakugaTheme.card, in: RoundedRectangle(cornerRadius: VGTokens.Radius.control))
+                .overlay {
+                    RoundedRectangle(cornerRadius: VGTokens.Radius.control)
+                        .strokeBorder(editingDomain ? SakugaTheme.accentText : SakugaTheme.dim, lineWidth: editingDomain ? 2 : 1)
                 }
 
+                SakugaTabs(
+                    items: RuleAction.allCases.map { SakugaTabItem(id: $0, title: $0.displayName) },
+                    selection: $newDomainAction,
+                    compact: true
+                )
+                .fixedSize()
+
+                SakugaButton(L("Добавить"), systemImage: "plus", variant: .primary, impact: .medium, compact: true, action: addDomainAction)
+                    .fixedSize()
+                    .disabled(newDomainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+
+            if !vm.rules.domains.isEmpty {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: VGTokens.Spacing.gridGap) {
                         SakugaTabs(
@@ -130,49 +167,39 @@ public struct WebsitesManagementView: View {
                     }
                 }
             }
-            .padding(.horizontal, VGTokens.Spacing.pagePadding)
-            .padding(.vertical, 14)
+        }
+        .padding(.horizontal, VGTokens.Spacing.pagePadding)
+        .padding(.vertical, 14)
 
-            Divider().opacity(0.5)
+        Divider().opacity(0.5)
 
-            if vm.rules.domains.isEmpty {
-                VGEmptyStateView(
-                    icon: "globe",
-                    title: L("Нет пользовательских правил сайтов"),
-                    message: L("Добавьте домен в поле выше, чтобы направить его в туннель, напрямую или заблокировать.")
-                )
-            } else if filteredDomains.isEmpty {
-                VGEmptyStateView(
-                    icon: "magnifyingglass",
-                    title: L("Домены не найдены"),
-                    message: L("Попробуйте изменить фильтр или строку поиска.")
-                )
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 8) {
-                        ForEach(filteredDomains) { rule in
-                            DomainRuleRow(
-                                rule: binding(for: rule),
-                                onChanged: { vm.hasUnappliedChanges = true },
-                                onDelete: { vm.removeDomain(id: rule.id) }
-                            )
-                        }
+        if vm.rules.domains.isEmpty {
+            VGEmptyStateView(
+                icon: "globe",
+                title: L("Нет пользовательских правил сайтов"),
+                message: L("Добавьте домен в поле выше, чтобы направить его в туннель, напрямую или заблокировать.")
+            )
+        } else if filteredDomains.isEmpty {
+            VGEmptyStateView(
+                icon: "magnifyingglass",
+                title: L("Домены не найдены"),
+                message: L("Попробуйте изменить фильтр или строку поиска.")
+            )
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    ForEach(filteredDomains) { rule in
+                        DomainRuleRow(
+                            rule: binding(for: rule),
+                            onChanged: { vm.hasUnappliedChanges = true },
+                            onDelete: { vm.removeDomain(id: rule.id) }
+                        )
                     }
-                    .padding(.horizontal, VGTokens.Spacing.pagePadding)
-                    .padding(.vertical, 14)
                 }
-            }
-
-            if vm.hasUnappliedChanges {
-                VGUnsavedChangesBar(
-                    isApplying: vm.isApplyingRules,
-                    onDiscard: { vm.discardChanges() },
-                    onApply: { Task { await vm.applyChanges() } }
-                )
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .padding(.horizontal, VGTokens.Spacing.pagePadding)
+                .padding(.vertical, 14)
             }
         }
-        .animation(.snappy(duration: 0.2), value: vm.hasUnappliedChanges)
     }
 
     private var presetsBlock: some View {
@@ -226,116 +253,7 @@ public struct WebsitesManagementView: View {
 
     private var advancedRoutingBlock: some View {
         VGCard(padding: VGComponentTokens.Card.paddingCompact) {
-            DisclosureGroup(isExpanded: $showAdvancedRouting) {
-                VStack(alignment: .leading, spacing: 12) {
-                    Divider().opacity(0.4)
-
-                    // DoH settings
-                    HStack(spacing: 16) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(L("Удалённый DNS (DoH, через туннель)"))
-                                .font(VGTokens.Typography.captionEmphasis)
-                            Picker("", selection: Binding(
-                                get: { vm.rules.dns.remote.preset },
-                                set: {
-                                    vm.rules.dns.remote.preset = $0
-                                    vm.hasUnappliedChanges = true
-                                }
-                            )) {
-                                Text("Cloudflare (1.1.1.1)").tag(RemoteDNSPreset.cloudflare.rawValue)
-                                Text("Quad9 (9.9.9.9)").tag(RemoteDNSPreset.quad9.rawValue)
-                                Text("Google (8.8.8.8)").tag(RemoteDNSPreset.google.rawValue)
-                                Text("AdGuard (94.140.14.14)").tag(RemoteDNSPreset.adguard.rawValue)
-                                Text(L("Свой DoH")).tag(RemoteDNSPreset.custom.rawValue)
-                            }
-                            .labelsHidden()
-                        }
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(L("Прямой DNS (DoH, для direct-правил)"))
-                                .font(VGTokens.Typography.captionEmphasis)
-                            Picker("", selection: Binding(
-                                get: { vm.rules.dns.direct.preset },
-                                set: {
-                                    vm.rules.dns.direct.preset = $0
-                                    vm.hasUnappliedChanges = true
-                                }
-                            )) {
-                                Text("Yandex (77.88.8.8)").tag(DirectDNSPreset.yandex.rawValue)
-                                Text("Cloudflare (1.1.1.1)").tag(DirectDNSPreset.cloudflare.rawValue)
-                                Text(L("Свой DoH")).tag(DirectDNSPreset.custom.rawValue)
-                            }
-                            .labelsHidden()
-                        }
-                    }
-
-                    if vm.rules.dns.remote.preset == RemoteDNSPreset.custom.rawValue {
-                        customDoHFields(
-                            label: L("Свой удалённый DoH (IPv4 + SNI)"),
-                            upstream: $vm.rules.dns.remote
-                        )
-                    }
-                    if vm.rules.dns.direct.preset == DirectDNSPreset.custom.rawValue {
-                        customDoHFields(
-                            label: L("Свой прямой DoH (IPv4 + SNI)"),
-                            upstream: $vm.rules.dns.direct
-                        )
-                    }
-
-                    Divider().opacity(0.4)
-
-                    // IP/CIDR rules
-                    Text(L("IPv4 / CIDR правила (%@)", "\(vm.rules.ipRules.count)"))
-                        .font(VGTokens.Typography.captionEmphasis)
-
-                    HStack(spacing: 8) {
-                        TextField(L("IPv4 или CIDR (например, 203.0.113.0/24)…"), text: $newIPText)
-                            .textFieldStyle(.roundedBorder)
-                            .font(VGTokens.Typography.monoCaption)
-                            .onSubmit { addIPRuleAction() }
-
-                        SakugaTabs(
-                            items: RuleAction.allCases.map { SakugaTabItem(id: $0, title: $0.displayName) },
-                            selection: $newIPAction,
-                            compact: true
-                        )
-                        .fixedSize()
-
-                        SakugaButton(L("Добавить"), systemImage: "plus", variant: .secondary, impact: .light, compact: true, action: addIPRuleAction)
-                            .disabled(newIPText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-
-                    if !vm.rules.ipRules.isEmpty {
-                        VStack(spacing: 6) {
-                            ForEach(vm.rules.ipRules) { ipRule in
-                                HStack(spacing: 8) {
-                                    Text(ipRule.cidr)
-                                        .font(VGTokens.Typography.monoCaption)
-                                    if let reason = IPRuleReachability.ineffectiveReason(
-                                        cidr: ipRule.cidr,
-                                        action: ipRule.action.rawValue,
-                                        relayIPs: vm.status.relayIp.map { [$0] } ?? []
-                                    ) {
-                                        VGStatusBadge(L("Не действует"), tone: .warning)
-                                            .help(Self.bypassExplanation(reason))
-                                    }
-                                    Spacer()
-                                    VGStatusBadge(ipRule.action.displayName, tone: ipRule.action == .proxy ? .accent : (ipRule.action == .direct ? .protected : .danger))
-                                    Button {
-                                        vm.rules.ipRules.removeAll { $0.id == ipRule.id }
-                                        vm.hasUnappliedChanges = true
-                                    } label: {
-                                        Image(systemName: "trash")
-                                            .font(VGTokens.Typography.caption)
-                                    }
-                                    .buttonStyle(VGIconButtonStyle(isDestructive: true))
-                                }
-                            }
-                        }
-                    }
-                }
-                .padding(.top, 8)
-            } label: {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Image(systemName: "slider.horizontal.3")
                         .font(VGTokens.Typography.captionStrong)
@@ -345,6 +263,111 @@ public struct WebsitesManagementView: View {
                         .foregroundStyle(VGTokens.Colors.textPrimary)
                     if !vm.rules.ipRules.isEmpty {
                         VGStatusBadge("\(vm.rules.ipRules.count) IP", tone: .neutral)
+                    }
+                }
+                Divider().opacity(0.4)
+
+                // DoH settings
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L("Удалённый DNS (DoH, через туннель)"))
+                            .font(VGTokens.Typography.captionEmphasis)
+                        Picker("", selection: Binding(
+                            get: { vm.rules.dns.remote.preset },
+                            set: {
+                                vm.rules.dns.remote.preset = $0
+                                vm.hasUnappliedChanges = true
+                            }
+                        )) {
+                            Text("Cloudflare (1.1.1.1)").tag(RemoteDNSPreset.cloudflare.rawValue)
+                            Text("Quad9 (9.9.9.9)").tag(RemoteDNSPreset.quad9.rawValue)
+                            Text("Google (8.8.8.8)").tag(RemoteDNSPreset.google.rawValue)
+                            Text("AdGuard (94.140.14.14)").tag(RemoteDNSPreset.adguard.rawValue)
+                            Text(L("Свой DoH")).tag(RemoteDNSPreset.custom.rawValue)
+                        }
+                        .labelsHidden()
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L("Прямой DNS (DoH, для direct-правил)"))
+                            .font(VGTokens.Typography.captionEmphasis)
+                        Picker("", selection: Binding(
+                            get: { vm.rules.dns.direct.preset },
+                            set: {
+                                vm.rules.dns.direct.preset = $0
+                                vm.hasUnappliedChanges = true
+                            }
+                        )) {
+                            Text("Yandex (77.88.8.8)").tag(DirectDNSPreset.yandex.rawValue)
+                            Text("Cloudflare (1.1.1.1)").tag(DirectDNSPreset.cloudflare.rawValue)
+                            Text(L("Свой DoH")).tag(DirectDNSPreset.custom.rawValue)
+                        }
+                        .labelsHidden()
+                    }
+                }
+
+                if vm.rules.dns.remote.preset == RemoteDNSPreset.custom.rawValue {
+                    customDoHFields(
+                        label: L("Свой удалённый DoH (IPv4 + SNI)"),
+                        upstream: $vm.rules.dns.remote
+                    )
+                }
+                if vm.rules.dns.direct.preset == DirectDNSPreset.custom.rawValue {
+                    customDoHFields(
+                        label: L("Свой прямой DoH (IPv4 + SNI)"),
+                        upstream: $vm.rules.dns.direct
+                    )
+                }
+
+                Divider().opacity(0.4)
+
+                // IP/CIDR rules
+                Text(L("IPv4 / CIDR правила (%@)", "\(vm.rules.ipRules.count)"))
+                    .font(VGTokens.Typography.captionEmphasis)
+
+                HStack(spacing: 8) {
+                    TextField(L("IPv4 или CIDR (например, 203.0.113.0/24)…"), text: $newIPText)
+                        .textFieldStyle(.roundedBorder)
+                        .font(VGTokens.Typography.monoCaption)
+                        .onSubmit { addIPRuleAction() }
+
+                    SakugaTabs(
+                        items: RuleAction.allCases.map { SakugaTabItem(id: $0, title: $0.displayName) },
+                        selection: $newIPAction,
+                        compact: true
+                    )
+                    .fixedSize()
+
+                    SakugaButton(L("Добавить"), systemImage: "plus", variant: .secondary, impact: .light, compact: true, action: addIPRuleAction)
+                        .disabled(newIPText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+
+                if !vm.rules.ipRules.isEmpty {
+                    VStack(spacing: 6) {
+                        ForEach(vm.rules.ipRules) { ipRule in
+                            HStack(spacing: 8) {
+                                Text(ipRule.cidr)
+                                    .font(VGTokens.Typography.monoCaption)
+                                if let reason = IPRuleReachability.ineffectiveReason(
+                                    cidr: ipRule.cidr,
+                                    action: ipRule.action.rawValue,
+                                    relayIPs: vm.status.relayIp.map { [$0] } ?? []
+                                ) {
+                                    VGStatusBadge(L("Не действует"), tone: .warning)
+                                        .help(Self.bypassExplanation(reason))
+                                }
+                                Spacer()
+                                VGStatusBadge(ipRule.action.displayName, tone: ipRule.action == .proxy ? .accent : (ipRule.action == .direct ? .protected : .danger))
+                                Button {
+                                    vm.rules.ipRules.removeAll { $0.id == ipRule.id }
+                                    vm.hasUnappliedChanges = true
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(VGTokens.Typography.caption)
+                                }
+                                .buttonStyle(VGIconButtonStyle(isDestructive: true))
+                            }
+                        }
                     }
                 }
             }
@@ -448,7 +471,8 @@ private struct DomainRuleRow: View {
             SakugaTabs(
                 items: RuleAction.allCases.map { SakugaTabItem(id: $0, title: $0.displayName) },
                 selection: $rule.action,
-                compact: true
+                compact: true,
+                inline: true
             )
             .fixedSize()
             .opacity(rule.enabled ? 1.0 : 0.45)

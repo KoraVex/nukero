@@ -22,15 +22,14 @@ struct HotkeySettingsSheet: View {
             Divider().opacity(0.6)
 
             VStack(alignment: .leading, spacing: 14) {
-                Toggle(L("Включать и выключать защиту сочетанием клавиш"), isOn: Binding(
+                SakugaCheckbox(isChecked: Binding(
                     get: { enabled },
                     set: { newValue in
                         let ok = GlobalHotkeyManager.shared.setEnabled(newValue)
                         enabled = GlobalHotkeyManager.shared.isEnabled
                         errorText = ok ? nil : GlobalHotkeyManager.shared.lastRegistrationError
                     }
-                ))
-                .toggleStyle(.switch)
+                ), label: L("Включать и выключать защиту сочетанием клавиш"))
 
                 HStack(spacing: 10) {
                     Text(L("Сочетание:"))
