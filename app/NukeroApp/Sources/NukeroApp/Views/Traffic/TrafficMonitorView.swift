@@ -13,6 +13,8 @@ public struct TrafficMonitorView: View {
     @State private var inspectedConnection: ClashConnection? = nil
     @State private var showCloseAllAlert: Bool = false
     @State private var isHoveringList: Bool = false
+    /// Freezes the list for reading; the stream keeps running for the Overview's session ledger.
+    @State private var isPaused: Bool = false
     @State private var frozenConnections: [ClashConnection] = []
     @State private var cachedFilteredConnections: [ClashConnection] = []
     @State private var cachedGroupedEntries: [GroupedTrafficEntry] = []
@@ -64,17 +66,14 @@ public struct TrafficMonitorView: View {
                     )
 
                     SakugaButton(
-                        monitor.isMonitoring ? L("Пауза") : L("Возобновить"),
-                        systemImage: monitor.isMonitoring ? "pause.fill" : "play.fill",
+                        isPaused ? L("Возобновить") : L("Пауза"),
+                        systemImage: isPaused ? "play.fill" : "pause.fill",
                         variant: .secondary,
                         impact: .medium,
                         compact: true
                     ) {
-                        if monitor.isMonitoring {
-                            monitor.stopMonitoring()
-                        } else {
-                            monitor.startMonitoring()
-                        }
+                        isPaused.toggle()
+                        if !isPaused { recomputeConnectionLists() }
                     }
 
                     SakugaButton(
@@ -144,10 +143,10 @@ public struct TrafficMonitorView: View {
         .onDisappear {
             aggregationTask?.cancel()
             aggregationTask = nil
-            monitor.stopMonitoring()
+            monitor.stopMonitoring(owner: "traffic")
         }
         .onChange(of: monitor.connectionsVersion) { _, _ in
-            if !isHoveringList {
+            if !isHoveringList && !isPaused {
                 recomputeConnectionLists()
             }
         }
@@ -306,7 +305,7 @@ public struct TrafficMonitorView: View {
                 VGCard(padding: VGTokens.Spacing.cardPadding) {
                     VGLoadingStateView(
                         L("Подключение к Clash API (sing-box)…"),
-                        paused: !vm.isProtectionActive || !monitor.isMonitoring
+                        paused: !vm.isProtectionActive || isPaused
                     )
                 }
             } else if let err = monitor.lastError, monitor.connections.isEmpty {

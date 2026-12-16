@@ -59,8 +59,10 @@ public struct MainContainerView: View {
                     vm.requestedOpenUpdateSheet = false
                 }
             }
+            .onChange(of: vm.isProtectionActive) { _, _ in syncSessionLedgerMonitoring() }
             .onAppear {
                 vm.setControlCenterVisible(true)
+                syncSessionLedgerMonitoring()
                 consumePendingDeepLink()
                 GitHubReleaseUpdater.shared.checkBundledBackendSync()
                 // With a local repository the backend prompt depends on the repository's hash.
@@ -431,6 +433,20 @@ public struct MainContainerView: View {
         }
         .animation(VGTokens.Motion.snappy(reduceMotion: reduceMotion), value: vm.toastMessage)
         .animation(VGTokens.Motion.snappy(reduceMotion: reduceMotion), value: vm.hasUnappliedChanges)
+    }
+
+    /// While the window is open and protection is on, keep the `/connections` stream for the Overview's
+    /// session ledger (the Traffic Monitor view adds its own demand on top).
+    private func syncSessionLedgerMonitoring() {
+        let monitor = TrafficMonitorService.shared
+        if vm.isProtectionActive {
+            if let url = vm.status.clashApiUrl, let secret = vm.status.clashApiSecret {
+                monitor.configure(url: url, secret: secret)
+            }
+            monitor.startMonitoring(owner: "window")
+        } else {
+            monitor.stopMonitoring(owner: "window")
+        }
     }
 
     private func consumePendingDeepLink() {

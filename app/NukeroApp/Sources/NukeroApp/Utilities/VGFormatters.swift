@@ -67,6 +67,11 @@ public enum VGFormatters {
         return L("%@/с", "\(formatBytes(b))")
     }
 
+    /// Megabits per second with one decimal (`51.9`) for the Overview's speed tiles.
+    public static func formatMbps(_ bytesPerSec: Int64) -> String {
+        String(format: "%.1f", Double(max(0, bytesPerSec)) * 8 / 1_000_000)
+    }
+
     /// Compact ASCII speed string for the menu bar (e.g. `0K`, `42K`, `3.2M`).
     public static func formatSpeedCompact(_ bytesPerSec: Int64) -> String {
         let b = max(0, bytesPerSec)

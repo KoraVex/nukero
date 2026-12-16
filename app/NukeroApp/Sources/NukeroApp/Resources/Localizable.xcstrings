@@ -129,22 +129,6 @@
         }
       }
     },
-    "%@ пак.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ pkts"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 个包"
-          }
-        }
-      }
-    },
     "%@ с назад": {
       "localizations": {
         "en": {
@@ -513,22 +497,6 @@
         }
       }
     },
-    "DNS-резолв": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DNS resolution"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DNS 解析"
-          }
-        }
-      }
-    },
     "GitHub API вернул код %@": {
       "localizations": {
         "en": {
@@ -557,22 +525,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "GitHub Releases（尚未发布版本）"
-          }
-        }
-      }
-    },
-    "IP-адресация": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "IP addressing"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "IP 寻址"
           }
         }
       }
@@ -1201,22 +1153,6 @@
         }
       }
     },
-    "Аудит утечек и системные логи": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leak audit and system logs"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "泄漏审计与系统日志"
-          }
-        }
-      }
-    },
     "Аудит: %@ PASS, %@ DEGRADED, %@ UNKNOWN": {
       "localizations": {
         "en": {
@@ -1229,22 +1165,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "审计：%@ PASS，%@ DEGRADED，%@ UNKNOWN"
-          }
-        }
-      }
-    },
-    "Аудит…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auditing…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在审计…"
           }
         }
       }
@@ -1741,22 +1661,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "强制开启"
-          }
-        }
-      }
-    },
-    "Включён": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "On"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已开启"
           }
         }
       }
@@ -2301,22 +2205,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "出口 IP"
-          }
-        }
-      }
-    },
-    "Выходной туннель": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Exit tunnel"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "出口隧道"
           }
         }
       }
@@ -2993,22 +2881,6 @@
         }
       }
     },
-    "Заблокировано": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blocked"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已阻止"
-          }
-        }
-      }
-    },
     "Завершено": {
       "localizations": {
         "en": {
@@ -3457,22 +3329,6 @@
         }
       }
     },
-    "Изоляция": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Isolation"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "隔离"
-          }
-        }
-      }
-    },
     "Импортированный сервер": {
       "localizations": {
         "en": {
@@ -3533,22 +3389,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 的路由检查器"
-          }
-        }
-      }
-    },
-    "Интерфейс": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Interface"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "接口"
           }
         }
       }
@@ -3677,22 +3517,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "全面泄漏审计（nukero test）"
-          }
-        }
-      }
-    },
-    "Компоненты безопасности": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Security components"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "安全组件"
           }
         }
       }
@@ -3917,38 +3741,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "本地构建已是最新"
-          }
-        }
-      }
-    },
-    "Локальные порты": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local ports"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "本地端口"
-          }
-        }
-      }
-    },
-    "Локация": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Location"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "位置"
           }
         }
       }
@@ -5857,22 +5649,6 @@
         }
       }
     },
-    "Остановлен": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stopped"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已停止"
-          }
-        }
-      }
-    },
     "Отдача": {
       "localizations": {
         "en": {
@@ -6033,22 +5809,6 @@
         }
       }
     },
-    "Отключён": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Off"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已关闭"
-          }
-        }
-      }
-    },
     "Открыть инспектор маршрута": {
       "localizations": {
         "en": {
@@ -6061,22 +5821,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开路由检查器"
-          }
-        }
-      }
-    },
-    "Открыть логи": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open logs"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打开日志"
           }
         }
       }
@@ -6801,22 +6545,6 @@
         }
       }
     },
-    "Пауза (Captive)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Paused (Captive)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已暂停（Captive）"
-          }
-        }
-      }
-    },
     "Пауза Wi-Fi %@": {
       "localizations": {
         "en": {
@@ -7521,22 +7249,6 @@
         }
       }
     },
-    "Пользователь": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "User"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用户"
-          }
-        }
-      }
-    },
     "Пользовательские правила маршрутизации и системные пресеты": {
       "localizations": {
         "en": {
@@ -7629,54 +7341,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "GitHub 上的最新版本：v%@"
-          }
-        }
-      }
-    },
-    "Последняя проверка: все %@ тестов пройдены": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last check: all %@ tests passed"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "上次检查：全部 %@ 项测试通过"
-          }
-        }
-      }
-    },
-    "Последняя проверка: пройдено %@ из %@ тестов": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last check: %@ of %@ tests passed"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "上次检查：通过 %@ / %@ 项测试"
-          }
-        }
-      }
-    },
-    "Правил в анкоре": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rules in anchor"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "锚点中的规则"
           }
         }
       }
@@ -9565,38 +9229,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "服务器链接、密钥或配置"
-          }
-        }
-      }
-    },
-    "Статус PF": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PF status"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PF 状态"
-          }
-        }
-      }
-    },
-    "Стек": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stack"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "协议栈"
           }
         }
       }
@@ -15169,22 +14801,6 @@
         }
       }
     },
-    "16 проверок туннеля, DNS и фильтра": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "16 tunnel, DNS and firewall checks"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "16 项隧道、DNS 和防火墙检查"
-          }
-        }
-      }
-    },
     "Проверки и отчёты": {
       "localizations": {
         "en": {
@@ -15997,6 +15613,630 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有 macOS（TCC）权限访问 %@（Operation not permitted）。\n原因：仓库位于受保护的文件夹（桌面），而应用以 ad-hoc 签名重新构建后，macOS 会重置 TCC 权限。\n解决方法：\n1) 在“系统设置 → 隐私与安全性 → 文件和文件夹 → Nukero”中授予权限（或运行：tccutil reset SystemPolicyDesktopFolder com.nukero.app），\n2) 或将仓库移到 ~/Developer/nukero（无需 TCC），或在终端中运行 ./update.sh --no-pull。"
+          }
+        }
+      }
+    },
+    "%@ · пройдено %@ из %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@ of %@ passed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 已通过 %@/%@"
+          }
+        }
+      }
+    },
+    "%@ правил · %@ блок.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ rules · %@ blocked"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 条规则 · 已拦截 %@"
+          }
+        }
+      }
+    },
+    "Автопереключение": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-switch"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动切换"
+          }
+        }
+      }
+    },
+    "Активный": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前"
+          }
+        }
+      }
+    },
+    "Безопасность": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Security"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全"
+          }
+        }
+      }
+    },
+    "Вернуться": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回"
+          }
+        }
+      }
+    },
+    "Весь трафик": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All traffic"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部流量"
+          }
+        }
+      }
+    },
+    "Включите защиту, чтобы видеть скорость и трафик по приложениям.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on protection to see speed and traffic by app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启保护后即可查看速度和各应用流量。"
+          }
+        }
+      }
+    },
+    "Все приложения и соединения →": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All apps and connections →"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有应用和连接 →"
+          }
+        }
+      }
+    },
+    "Все серверы и подписки →": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All servers and subscriptions →"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有服务器和订阅 →"
+          }
+        }
+      }
+    },
+    "Выключено: при сбое сервера интернет пропадёт": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off: if the server fails, the internet goes down"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭：服务器故障时将断网"
+          }
+        }
+      }
+    },
+    "Выходной IP · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit IP · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出口 IP · %@"
+          }
+        }
+      }
+    },
+    "Движок %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engine %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎 %@"
+          }
+        }
+      }
+    },
+    "Ещё не проверяли · 16 проверок туннеля, DNS и фильтра": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not checked yet · 16 tunnel, DNS and filter checks"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未检查 · 16 项隧道、DNS 和过滤检查"
+          }
+        }
+      }
+    },
+    "За сессию %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This session %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次会话 %@"
+          }
+        }
+      }
+    },
+    "Интернет": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Internet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网络"
+          }
+        }
+      }
+    },
+    "Мбит/с": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mbit/s"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mbit/s"
+          }
+        }
+      }
+    },
+    "Остальные": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他"
+          }
+        }
+      }
+    },
+    "Подробнее": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "详情"
+          }
+        }
+      }
+    },
+    "При сбое Nukero сам выберет рабочий сервер": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the server fails, Nukero picks a working one"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器故障时，Nukero 会自动选择可用服务器"
+          }
+        }
+      }
+    },
+    "При сбое — на %@ (выбран автоматически)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On failure — to %@ (chosen automatically)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "故障时切换到 %@（自动选择）"
+          }
+        }
+      }
+    },
+    "Приложения считаются, пока окно Nukero открыто; остальное попадает в «Остальные».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps are counted while the Nukero window is open; the rest goes to “Other”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅在 Nukero 窗口打开时按应用统计；其余计入“其他”。"
+          }
+        }
+      }
+    },
+    "Проверка утечек": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leak check"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "泄漏检查"
+          }
+        }
+      }
+    },
+    "Проверяю туннель, DNS и фильтр…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking tunnel, DNS and filter…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检查隧道、DNS 和过滤…"
+          }
+        }
+      }
+    },
+    "Проверяю…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查中…"
+          }
+        }
+      }
+    },
+    "Прокси": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proxy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理"
+          }
+        }
+      }
+    },
+    "Сейчас на запасном; вернёмся на %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On a backup now; will return to %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前使用备用服务器；将返回 %@"
+          }
+        }
+      }
+    },
+    "Сервер: %@. Сменить": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server: %@. Change"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器：%@。更换"
+          }
+        }
+      }
+    },
+    "Сетевой сторож": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Network watcher"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网络守护"
+          }
+        }
+      }
+    },
+    "Статус автопереключения недоступен": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-switch status unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动切换状态不可用"
+          }
+        }
+      }
+    },
+    "Технические детали": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Technical details"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技术细节"
+          }
+        }
+      }
+    },
+    "ЧИСТО": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLEAN"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无泄漏"
+          }
+        }
+      }
+    },
+    "напрямую по правилам: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "direct by rules: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按规则直连：%@"
+          }
+        }
+      }
+    },
+    "не работает": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not running"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未运行"
+          }
+        }
+      }
+    },
+    "нет ответа": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no response"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无响应"
+          }
+        }
+      }
+    },
+    "работает": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "running"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行中"
+          }
+        }
+      }
+    },
+    "скорость сейчас": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "current speed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前速度"
+          }
+        }
+      }
+    },
+    "↑ Отдача": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↑ Upload"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↑ 上传"
+          }
+        }
+      }
+    },
+    "↓ Загрузка": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↓ Download"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↓ 下载"
           }
         }
       }

@@ -36,11 +36,15 @@ public final class TrafficMonitorService {
     public var downloadSpeed: Int64 = 0
     public var lastError: String? = nil
     public var lastUpdated: Date? = nil
+    /// Session spend per app and speed history for the Overview (see `TrafficSessionLedger`).
+    public private(set) var ledger = TrafficSessionLedger()
 
     // MARK: - Internal Configuration
     @ObservationIgnored private var apiUrl: String = "127.0.0.1:9090"
     @ObservationIgnored private var apiSecret: String = ""
 
+    /// Who wants the `/connections` stream: the Traffic Monitor view and the main window (for the ledger).
+    @ObservationIgnored private var connectionDemand: Set<String> = []
     @ObservationIgnored private var connectionsTask: Task<Void, Never>?
     @ObservationIgnored private var trafficTask: Task<Void, Never>?
     @ObservationIgnored private var connectionsWs: URLSessionWebSocketTask?
@@ -78,7 +82,8 @@ public final class TrafficMonitorService {
     }
 
     // MARK: - Lifecycle Controls
-    public func startMonitoring() {
+    public func startMonitoring(owner: String = "traffic") {
+        connectionDemand.insert(owner)
         guard !isMonitoring else { return }
         isMonitoring = true
         if apiSecret.isEmpty, let localSecret = NukeroService.shared.readLocalApiSecret() {
@@ -87,7 +92,14 @@ public final class TrafficMonitorService {
         restartWebSockets()
     }
 
-    public func stopMonitoring() {
+    /// Drops `owner`'s demand and stops the stream once nobody needs it; `nil` stops it for everyone.
+    public func stopMonitoring(owner: String? = nil) {
+        if let owner {
+            connectionDemand.remove(owner)
+            guard connectionDemand.isEmpty else { return }
+        } else {
+            connectionDemand.removeAll()
+        }
         isMonitoring = false
         connectionsTask?.cancel()
         connectionsTask = nil
@@ -197,6 +209,13 @@ public final class TrafficMonitorService {
                         self.downloadTotal = snapshot.downloadTotal
                         self.connections = snapshot.connections
                         self.connectionsVersion &+= 1
+                        self.ledger.ingest(
+                            connections: snapshot.connections,
+                            downloadTotal: snapshot.downloadTotal,
+                            uploadTotal: snapshot.uploadTotal
+                        ) { connection in
+                            connection.metadata.processPath.map { RulesStore.canonicalProcessTarget(from: $0).name } ?? connection.processName
+                        }
                     }
                 }
             } catch {
@@ -243,6 +262,7 @@ public final class TrafficMonitorService {
                         guard isTrafficStreamActive && !Task.isCancelled else { break }
                         self.uploadSpeed = frame.up
                         self.downloadSpeed = frame.down
+                        self.ledger.recordSpeed(download: frame.down, upload: frame.up)
                     }
                 }
             } catch {

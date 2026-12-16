@@ -17,6 +17,7 @@ extension NukeroViewModel {
 
     public var isRunningAudit: Bool { diagnosticsController.isRunningAudit }
     public var auditReport: AuditReport? { diagnosticsController.auditReport }
+    public var lastAudit: AuditSummary? { diagnosticsController.lastAudit }
     public var diagnosticsSnapshot: DiagnosticsLogsSnapshot? { diagnosticsController.diagnosticsSnapshot }
     public var isLoadingDiagnostics: Bool { diagnosticsController.isLoadingDiagnostics }
 
