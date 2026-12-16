@@ -150,7 +150,7 @@ pass out quick proto udp from any to { <ip1> } port <port> group 889 keep state 
 
 ---
 
-## 4. Маршрутизация и DNS (`sing-box` 1.14.4+)
+## 4. Маршрутизация и DNS (`sing-box` 1.14.9)
 
 ### 4.1. Конфигурация DNS
 - Оба резолвера — DoH (`type: "https"`) с IPv4-литералом и `tls.server_name`; `h3`/QUIC запрещены (ADR 0006). Сервер выбирается в `rules.json` → `dns` пресетом (`cloudflare`, `quad9`, `google`, `adguard`, `yandex`) или пользовательским DoH (строго IPv4 + `server_name`).
