@@ -163,6 +163,13 @@ extension NukeroViewModel {
     }
 
     public var isApplyingApps: Bool { rulesStore.isApplyingApps }
+    public var isApplyingSites: Bool { rulesStore.isApplyingSites }
+
+    /// Applies the given sections of `next` at once (sites/presets/DNS/IP, apps, or both).
+    @discardableResult
+    public func commitRules(_ next: UserRules, sections: Set<RulesSection>) async -> Bool {
+        await rulesStore.commit(next, sections: sections)
+    }
 
     public func removeApp(at indexSet: IndexSet) {
         rulesStore.removeApp(at: indexSet)

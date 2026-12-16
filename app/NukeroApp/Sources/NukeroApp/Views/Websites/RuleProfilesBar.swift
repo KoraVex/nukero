@@ -2,15 +2,18 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Switch, save, import and export rule profiles (`RuleProfilesStore`). Choosing a profile only
-/// stages the rules: the usual «Применить» banner applies them, so nothing changes behind the user's back.
+/// Switch, save, import and export rule profiles (`RuleProfilesStore`). A built-in mode changes only the
+/// presets and applies at once; a saved profile replaces every rule, so it asks first. `onApply` applies the
+/// chosen rules (the page offers «Отменить» afterwards).
 struct RuleProfilesBar: View {
     @Bindable var vm: NukeroViewModel
+    let onApply: (_ next: UserRules, _ sections: Set<RulesSection>, _ text: String) -> Void
 
     @State private var profiles: [RuleProfile] = RuleProfilesStore.shared.loadAll()
     @State private var showingSavePrompt = false
     @State private var newProfileName = ""
     @State private var profileToDelete: RuleProfile?
+    @State private var profileToApply: RuleProfile?
     /// Non-nil while the Happ import sheet is open (pre-filled from a Happ JSON file, or empty).
     @State private var happImportInput: String?
 
@@ -23,16 +26,7 @@ struct RuleProfilesBar: View {
     private var customProfiles: [RuleProfile] { profiles.filter { !$0.isBuiltIn } }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "square.stack.3d.up")
-                .font(VGTokens.Typography.caption)
-                .foregroundStyle(VGTokens.Colors.accentPrimary)
-                .accessibilityHidden(true)
-            Text(L("Профиль правил:"))
-                .font(VGTokens.Typography.caption)
-                .foregroundStyle(VGTokens.Colors.textSecondary)
-
-            Menu {
+        Menu {
                 Section(L("Режимы (меняют только пресеты)")) {
                     ForEach(profiles.filter(\.isBuiltIn)) { profile in
                         profileButton(profile)
@@ -65,14 +59,27 @@ struct RuleProfilesBar: View {
                     }
                 }
             } label: {
-                Text(activeProfile?.name ?? L("Свои настройки"))
-                    .font(VGTokens.Typography.captionEmphasis)
+                HStack(spacing: 6) {
+                    Text(L("Профиль:"))
+                        .foregroundStyle(SakugaTheme.dim)
+                    Text(activeProfile?.name ?? L("Свои настройки"))
+                        .fontWeight(.heavy)
+                        .foregroundStyle(SakugaTheme.ink)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .heavy))
+                        .foregroundStyle(SakugaTheme.dim)
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .overlay(Capsule().strokeBorder(SakugaTheme.divider, lineWidth: 1.5))
+                .contentShape(Capsule())
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
             .fixedSize()
-
-            Spacer()
-        }
+            .accessibilityLabel(L("Профиль правил: %@", activeProfile?.name ?? L("Свои настройки")))
         .onAppear { reload() }
         .sheet(isPresented: Binding(get: { happImportInput != nil }, set: { if !$0 { happImportInput = nil } }), onDismiss: reload) {
             HappRoutingImportSheet(vm: vm, initialInput: happImportInput ?? "")
@@ -84,6 +91,18 @@ struct RuleProfilesBar: View {
             Button(L("Отмена"), role: .cancel) {}
         } message: {
             Text(L("Сохраняются приложения, домены, IP-правила, пресеты и DNS."))
+        }
+        .confirmationDialog(
+            L("Применить профиль «%@»?", profileToApply?.name ?? ""),
+            isPresented: Binding(get: { profileToApply != nil }, set: { if !$0 { profileToApply = nil } }),
+            presenting: profileToApply
+        ) { profile in
+            Button(L("Применить")) {
+                onApply(profile.applied(to: vm.rules), RulesSection.all, L("Профиль «%@» применён", profile.name))
+            }
+            Button(L("Отмена"), role: .cancel) {}
+        } message: { _ in
+            Text(L("Он заменит все правила: приложения, сайты, наборы и DNS. Отменить можно сразу после применения."))
         }
         .confirmationDialog(
             L("Удалить профиль?"),
@@ -103,9 +122,11 @@ struct RuleProfilesBar: View {
         Button {
             let next = profile.applied(to: vm.rules)
             guard next != vm.rules else { return }
-            vm.rules = next
-            vm.hasUnappliedChanges = true
-            vm.showToast(L("Профиль «%@» выбран — нажмите «Применить»", profile.name), isError: false)
+            if profile.isBuiltIn {
+                onApply(next, [.sites], L("Режим «%@» включён", profile.name))
+            } else {
+                profileToApply = profile
+            }
         } label: {
             if activeProfile?.id == profile.id {
                 Label(profile.name, systemImage: "checkmark")

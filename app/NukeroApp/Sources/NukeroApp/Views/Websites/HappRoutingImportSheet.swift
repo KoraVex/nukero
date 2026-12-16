@@ -161,7 +161,7 @@ struct HappRoutingImportSheet: View {
                 SakugaButton(L("Сохранить профиль"), variant: .secondary, impact: .medium, compact: true) {
                     save(result, select: false)
                 }
-                SakugaButton(L("Сохранить и выбрать"), variant: .primary, impact: .high, compact: true) {
+                SakugaButton(L("Сохранить и применить"), variant: .primary, impact: .high, compact: true) {
                     save(result, select: true)
                 }
                 .keyboardShortcut(.defaultAction)
@@ -209,9 +209,12 @@ struct HappRoutingImportSheet: View {
         do {
             let stored = try RuleProfilesStore.shared.saveCustom(RuleProfile(name: finalName, rules: result.rules))
             if select, stored.rules != vm.rules {
-                vm.rules = stored.rules
-                vm.hasUnappliedChanges = true
-                vm.showToast(L("Профиль «%@» выбран — нажмите «Применить»", stored.name), isError: false)
+                let name = stored.name
+                Task {
+                    if await vm.commitRules(stored.rules, sections: RulesSection.all) {
+                        vm.showToast(L("Профиль «%@» применён", name), isError: false)
+                    }
+                }
             } else {
                 vm.showToast(L("Профиль «%@» сохранён", stored.name), isError: false)
             }
