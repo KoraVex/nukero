@@ -7,6 +7,7 @@ public struct ServerConfigView: View {
 
     @State private var showingAddSheet: Bool = false
     @State private var addSheetInitialInput: String = ""
+    @State private var showingAddMenu: Bool = false
     @State private var pendingHttpProxyURL: String? = nil
     @State private var showingHttpProxyWarning: Bool = false
     @State private var searchQuery: String = ""
@@ -19,7 +20,29 @@ public struct ServerConfigView: View {
     @State private var exportedServer: NukeroService.ExportedServer? = nil
     @State private var isExportingServer: Bool = false
     @State private var showingBackupSheet: Bool = false
+    @State private var showingBackupServers: Bool = false
     @State private var serverForAntiDPI: ServerProfile? = nil
+    @State private var expandedServerId: String? = nil
+    @State private var isRefreshingAll: Bool = false
+
+    @AppStorage(ServerGroupLayout.orderDefaultsKey) private var groupOrderRaw: String = ""
+    @State private var draggingGroupId: String? = nil
+    @State private var dragOffset: CGFloat = 0
+    @State private var groupHeights: [String: CGFloat] = [:]
+    @State private var slamWord: (id: String, text: String)? = nil
+    @Environment(\.sakugaFX) private var fx
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
+
+    private static let groupSpacing: CGFloat = 12
+
+    /// One list on the page: the owner's own servers or one subscription.
+    private struct ServerGroup: Identifiable {
+        let id: String
+        let title: String
+        let servers: [ServerProfile]
+        let subscription: SubscriptionInfo?
+    }
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -27,41 +50,17 @@ public struct ServerConfigView: View {
                 title: L("Серверы"),
                 subtitle: L("Подключение и подписки")
             ) {
-                ViewThatFits(in: .horizontal) {
-                    serverHeaderActions(iconOnly: false)
-                        .fixedSize(horizontal: true, vertical: false)
-                    serverHeaderActions(iconOnly: true)
-                }
+                serverHeaderActions
             }
 
             ScrollView {
                 VStack(alignment: .leading, spacing: VGTokens.Spacing.sectionGap) {
-                    // Auto-Failover Compact Card
-                    if !vm.servers.isEmpty { autoFailoverSection }
+                    if !vm.servers.isEmpty { failoverBar }
 
                     if vm.status.needsReconnect == true, let active = vm.activeServer {
-                        VGCard(padding: 12, accentBorder: VGTokens.Colors.statusWarning.opacity(0.6)) {
-                            HStack(spacing: 10) {
-                                Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
-                                    .font(VGTokens.Typography.iconMedium)
-                                    .foregroundStyle(VGTokens.Colors.statusWarning)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(L("Параметры активного сервера обновились в подписке"))
-                                        .font(VGTokens.Typography.cardTitle)
-                                    Text(L("Текущая сессия не прервана. Переподключитесь, чтобы применить новые параметры."))
-                                        .font(VGTokens.Typography.caption)
-                                        .foregroundStyle(VGTokens.Colors.textSecondary)
-                                }
-                                Spacer()
-                                SakugaButton(L("Переподключить"), systemImage: "bolt.fill", variant: .primary, impact: .medium, compact: true) {
-                                    Task { _ = await vm.activateServer(id: active.id) }
-                                }
-                                .disabled(vm.activatingServerId != nil)
-                            }
-                        }
+                        reconnectBanner(active)
                     }
 
-                    // Unified Server Profiles List
                     if vm.isLoadingServers && vm.servers.isEmpty {
                         VGCard(padding: VGTokens.Spacing.cardPadding) {
                             VGLoadingStateView(L("Загрузка профилей серверов…"))
@@ -75,76 +74,7 @@ public struct ServerConfigView: View {
                             )
                         }
                     } else {
-                        VStack(alignment: .leading, spacing: 14) {
-                            serverToolbar
-
-                            let subNames = Dictionary(uniqueKeysWithValues: vm.subscriptions.map { ($0.id, $0.name) })
-                            let matching = ServerListSorting.filter(vm.servers, query: searchQuery, subscriptionNames: subNames)
-
-                            if matching.isEmpty {
-                                VGCard(padding: VGTokens.Spacing.cardPadding) {
-                                    VGEmptyStateView(
-                                        icon: "magnifyingglass",
-                                        title: L("Ничего не найдено"),
-                                        message: L("По запросу «%@» нет подходящих серверов.", searchQuery),
-                                        actionTitle: L("Сбросить поиск")
-                                    ) {
-                                        searchQuery = ""
-                                    }
-                                }
-                            } else if !vm.subscriptions.isEmpty {
-                                ForEach(vm.subscriptions) { sub in
-                                    let subServers = ServerListSorting.sort(
-                                        matching.filter { $0.subscriptionId == sub.id },
-                                        mode: vm.sortMode,
-                                        latencies: vm.serverLatencies
-                                    )
-                                    if !subServers.isEmpty || searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                        subscriptionGroupSection(sub, servers: subServers)
-                                    }
-                                }
-                                let subIds = Set(vm.subscriptions.map(\.id))
-                                let standalone = ServerListSorting.sort(
-                                    matching.filter { srv in
-                                        guard let sid = srv.subscriptionId else { return true }
-                                        return !subIds.contains(sid)
-                                    },
-                                    mode: vm.sortMode,
-                                    latencies: vm.serverLatencies
-                                )
-                                if !standalone.isEmpty {
-                                    VStack(alignment: .leading, spacing: 10) {
-                                        VGSectionHeader(L("Отдельные серверы (%@)", "\(standalone.count)")) {
-                                            if let active = standalone.first(where: { $0.isActive }) {
-                                                VGStatusBadge(L("Активен: %@", "\(active.name)"), tone: .protected, showDot: true)
-                                            }
-                                        }
-                                        LazyVStack(spacing: 10) {
-                                            ForEach(standalone) { server in
-                                                serverCard(server: server)
-                                            }
-                                        }
-                                    }
-                                }
-                            } else {
-                                let sortedAll = ServerListSorting.sort(
-                                    matching,
-                                    mode: vm.sortMode,
-                                    latencies: vm.serverLatencies
-                                )
-                                VGSectionHeader(L("Серверы (%@)", "\(sortedAll.count)")) {
-                                    if let active = sortedAll.first(where: { $0.isActive }) {
-                                        VGStatusBadge(L("Активен: %@", "\(active.name)"), tone: .protected, showDot: true)
-                                    }
-                                }
-
-                                LazyVStack(spacing: 10) {
-                                    ForEach(sortedAll) { server in
-                                        serverCard(server: server)
-                                    }
-                                }
-                            }
-                        }
+                        serverList
                     }
                 }
                 .padding(VGTokens.Spacing.pagePadding)
@@ -182,6 +112,9 @@ public struct ServerConfigView: View {
         .sheet(isPresented: $showingBackupSheet) {
             BackupSheet(vm: vm)
         }
+        .sheet(isPresented: $showingBackupServers) {
+            BackupServersSheet(vm: vm)
+        }
         .sheet(item: $serverForAntiDPI) { server in
             AntiDPISheet(vm: vm, server: server)
         }
@@ -211,44 +144,84 @@ public struct ServerConfigView: View {
         }
     }
 
-    // MARK: - Header Actions
-    @ViewBuilder
-    private func serverHeaderActions(iconOnly: Bool) -> some View {
+    // MARK: - Header
+
+    /// One primary action (Добавить) on the right; secondary actions share its height and border.
+    private var serverHeaderActions: some View {
         HStack(spacing: 8) {
-            SakugaButton(L("Пинг"), systemImage: "speedometer", variant: .secondary, impact: .medium, compact: true, iconOnly: iconOnly, isLoading: vm.isPingingServers) {
+            SakugaButton(L("Пинг"), systemImage: "speedometer", variant: .secondary, impact: .medium, compact: true, isLoading: vm.isPingingServers) {
                 Task { await vm.pingAllServers() }
             }
             .disabled(vm.isPingingServers || vm.servers.isEmpty)
             .help(L("Измерить реальную сквозную задержку до всех серверов"))
 
-            SakugaButton(L("Обновить"), systemImage: "arrow.clockwise", variant: .secondary, impact: .light, compact: true, iconOnly: true, isLoading: vm.isLoadingServers) {
-                Task {
-                    await vm.loadServers()
-                    await vm.refreshStatus(fast: false)
-                }
+            SakugaButton(L("Обновить списки и подписки"), systemImage: "arrow.clockwise", variant: .secondary, impact: .light, compact: true, iconOnly: true, isLoading: isRefreshingAll) {
+                refreshEverything()
             }
-            .disabled(vm.isLoadingServers)
-            .help(L("Обновить список серверов и статус"))
+            .disabled(isRefreshingAll || vm.isLoadingServers || vm.refreshingSubscriptionId != nil)
+            .help(L("Обновить списки и подписки"))
 
-            Button(action: handleClipboardImport) {
-                Image(systemName: "doc.on.clipboard")
+            SakugaButton(L("Добавить"), systemImage: "plus", variant: .primary, impact: .medium, compact: true) {
+                showingAddMenu.toggle()
             }
-            .buttonStyle(VGIconButtonStyle())
-            .accessibilityLabel(L("Из буфера"))
-            .help(L("Импортировать сервер или подписку из буфера обмена"))
-
-            Button { showingBackupSheet = true } label: {
-                Image(systemName: "archivebox")
+            .help(L("Добавить новый профиль сервера или подписку"))
+            .popover(isPresented: $showingAddMenu, arrowEdge: .bottom) {
+                addMenu
             }
-            .buttonStyle(VGIconButtonStyle())
-            .accessibilityLabel(L("Резервная копия"))
-            .help(L("Зашифрованная резервная копия серверов, подписок и правил"))
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
 
-            SakugaButton(L("Добавить сервер"), systemImage: "plus", variant: .primary, impact: .medium, compact: true) {
+    private var addMenu: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            addMenuItem(L("Ссылка, ключ или подписка…"), systemImage: "link") {
                 addSheetInitialInput = ""
                 showingAddSheet = true
             }
-            .help(L("Добавить новый профиль сервера или подписку"))
+            addMenuItem(L("Из буфера обмена"), systemImage: "doc.on.clipboard") {
+                handleClipboardImport()
+            }
+            Rectangle().fill(SakugaTheme.divider).frame(height: 1).padding(.vertical, 4)
+            addMenuItem(L("Из резервной копии…"), systemImage: "archivebox") {
+                showingBackupSheet = true
+            }
+        }
+        .padding(8)
+        .frame(width: 260)
+    }
+
+    private func addMenuItem(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button {
+            showingAddMenu = false
+            action()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(SakugaTheme.accentText)
+                    .frame(width: 18)
+                Text(title)
+                    .font(VGTokens.Typography.bodyEmphasis)
+                    .foregroundStyle(SakugaTheme.ink)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AddMenuItemStyle())
+    }
+
+    private func refreshEverything() {
+        guard !isRefreshingAll else { return }
+        isRefreshingAll = true
+        Task {
+            await vm.loadServers()
+            for sub in vm.subscriptions {
+                _ = await vm.refreshSubscription(id: sub.id)
+            }
+            await vm.refreshStatus(fast: false)
+            isRefreshingAll = false
         }
     }
 
@@ -268,156 +241,597 @@ public struct ServerConfigView: View {
         }
     }
 
+    // MARK: - Failover bar
+
+    /// Failover in one row: both switches, what happens on a failure, and the backup order sheet.
+    private var failoverBar: some View {
+        VGCard(padding: 12) {
+            HStack(spacing: 14) {
+                HStack(spacing: 8) {
+                    SakugaCompactToggle(
+                        isOn: Binding(
+                            get: { vm.autoFailoverEnabled },
+                            set: { newValue in Task { await vm.setAutoFailover(newValue) } }
+                        ),
+                        label: L("Автопереключение")
+                    )
+                    .disabled(!vm.isFailoverAvailable || vm.isSavingFailoverSetting)
+                    Text(L("Автопереключение"))
+                        .font(VGTokens.Typography.bodyEmphasis)
+                        .foregroundStyle(SakugaTheme.ink)
+                }
+                .help(vm.isFailoverAvailable
+                      ? L("Фоновая служба Nukero сама меняет мёртвый сервер — даже когда приложение закрыто")
+                      : L("Обновите компоненты Nukero, чтобы включить фоновое автопереключение"))
+                .fixedSize()
+
+                if vm.autoFailoverEnabled && vm.isFailbackSettingAvailable {
+                    barDivider
+                    HStack(spacing: 8) {
+                        SakugaCompactToggle(
+                            isOn: Binding(
+                                get: { vm.autoFailbackEnabled },
+                                set: { newValue in Task { await vm.setAutoFailback(newValue) } }
+                            ),
+                            label: L("Автовозврат")
+                        )
+                        .disabled(vm.isSavingFailoverSetting)
+                        Text(L("Автовозврат"))
+                            .font(VGTokens.Typography.bodyEmphasis)
+                            .foregroundStyle(SakugaTheme.ink)
+                    }
+                    .help(vm.autoFailbackEnabled
+                          ? L("Не раньше чем через 15 минут стабильной работы резервного сервера и после трёх успешных проверок основного")
+                          : L("Резервный сервер остаётся, пока вы не вернётесь вручную — без лишних обрывов соединений"))
+                    .fixedSize()
+                }
+
+                barDivider
+
+                failoverStatusLine
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if vm.preferredServerWhileOnFallback != nil {
+                    SakugaButton(L("Вернуться"), systemImage: "arrow.uturn.backward", variant: .secondary, impact: .light, compact: true) {
+                        Task { await vm.returnToPreferredServer() }
+                    }
+                    .disabled(vm.activatingServerId != nil || vm.isRunningFailover)
+                    .fixedSize()
+                }
+
+                SakugaButton(L("Запасные серверы"), systemImage: "list.number", variant: .secondary, impact: .medium, compact: true) {
+                    showingBackupServers = true
+                }
+                .disabled(!vm.isFailoverAvailable || vm.servers.count < 2)
+                .fixedSize()
+            }
+        }
+    }
+
+    private var barDivider: some View {
+        Rectangle()
+            .fill(SakugaTheme.divider)
+            .frame(width: 1.5, height: 26)
+    }
+
+    /// What failover does right now; a running repair, switch or cooldown wins over the plan.
+    @ViewBuilder
+    private var failoverStatusLine: some View {
+        if let cooldown = vm.failoverCooldownUntil, cooldown > Date() {
+            TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                let remaining = cooldown.timeIntervalSince(context.date)
+                statusText(
+                    remaining > 0
+                        ? L("Рабочих серверов нет, повтор через %@ с. Kill-Switch остаётся активным.", "\(Int(ceil(remaining)))")
+                        : vm.failoverSummaryText,
+                    tint: remaining > 0 ? VGTokens.Colors.statusWarning : SakugaTheme.dim
+                )
+            }
+        } else if vm.backendFailover?.phase == .repairing {
+            statusText(L("Туннель не отвечает — перезапуск движка и обновление адреса в PF…"), tint: VGTokens.Colors.statusWarning)
+        } else if vm.backendFailover?.phase == .switching {
+            statusText(L("Переключение сервера…"), tint: VGTokens.Colors.statusWarning)
+        } else {
+            statusText(vm.failoverSummaryText, tint: vm.preferredServerWhileOnFallback != nil ? VGTokens.Colors.statusWarning : SakugaTheme.dim)
+        }
+    }
+
+    private func statusText(_ text: String, tint: Color) -> some View {
+        Text(text)
+            .font(VGTokens.Typography.caption)
+            .monospacedDigit()
+            .foregroundStyle(tint)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func reconnectBanner(_ active: ServerProfile) -> some View {
+        VGCard(padding: 12, accentBorder: VGTokens.Colors.statusWarning.opacity(0.6)) {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
+                    .font(VGTokens.Typography.iconMedium)
+                    .foregroundStyle(VGTokens.Colors.statusWarning)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("Параметры активного сервера обновились в подписке"))
+                        .font(VGTokens.Typography.cardTitle)
+                    Text(L("Текущая сессия не прервана. Переподключитесь, чтобы применить новые параметры."))
+                        .font(VGTokens.Typography.caption)
+                        .foregroundStyle(VGTokens.Colors.textSecondary)
+                }
+                Spacer()
+                SakugaButton(L("Переподключить"), systemImage: "bolt.fill", variant: .primary, impact: .medium, compact: true) {
+                    Task { _ = await vm.activateServer(id: active.id) }
+                }
+                .disabled(vm.activatingServerId != nil)
+            }
+        }
+    }
+
+    // MARK: - List
+
+    private var isSearching: Bool {
+        !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var matchingServers: [ServerProfile] {
+        let subNames = Dictionary(vm.subscriptions.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        return ServerListSorting.filter(vm.servers, query: searchQuery, subscriptionNames: subNames)
+    }
+
+    /// The groups in the owner's order; the active server is pinned above them, not repeated inside.
+    private func buildGroups(from matching: [ServerProfile]) -> [ServerGroup] {
+        let subIds = Set(vm.subscriptions.map(\.id))
+        let rest = matching.filter { !$0.isActive }
+        var byId: [String: ServerGroup] = [:]
+        var natural: [String] = []
+
+        let own = rest.filter { srv in srv.subscriptionId.map { !subIds.contains($0) } ?? true }
+        if !own.isEmpty || vm.subscriptions.isEmpty {
+            byId[ServerGroupLayout.ownGroupId] = ServerGroup(
+                id: ServerGroupLayout.ownGroupId,
+                title: L("Свои серверы"),
+                servers: ServerListSorting.sort(own, mode: vm.sortMode, latencies: vm.serverLatencies),
+                subscription: nil
+            )
+            natural.append(ServerGroupLayout.ownGroupId)
+        }
+        for sub in vm.subscriptions where byId[sub.id] == nil {
+            let servers = ServerListSorting.sort(rest.filter { $0.subscriptionId == sub.id }, mode: vm.sortMode, latencies: vm.serverLatencies)
+            byId[sub.id] = ServerGroup(id: sub.id, title: sub.name, servers: servers, subscription: sub)
+            natural.append(sub.id)
+        }
+        let order = ServerGroupLayout.ordered(available: natural, stored: ServerGroupLayout.decode(groupOrderRaw))
+        return order.compactMap { byId[$0] }.filter { !isSearching || !$0.servers.isEmpty }
+    }
+
+    @ViewBuilder
+    private var serverList: some View {
+        let matching = matchingServers
+        let groups = buildGroups(from: matching)
+        let active = matching.first(where: \.isActive)
+
+        VStack(alignment: .leading, spacing: 14) {
+            serverToolbar
+
+            if matching.isEmpty {
+                VGCard(padding: VGTokens.Spacing.cardPadding) {
+                    VGEmptyStateView(
+                        icon: "magnifyingglass",
+                        title: L("Ничего не найдено"),
+                        message: L("По запросу «%@» нет подходящих серверов.", searchQuery),
+                        actionTitle: L("Сбросить поиск")
+                    ) {
+                        searchQuery = ""
+                    }
+                }
+            } else {
+                if let active {
+                    VStack(alignment: .leading, spacing: 8) {
+                        sectionLabel(L("Сейчас"))
+                        serverRow(active)
+                    }
+                }
+
+                if !groups.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            sectionLabel(L("Все серверы"))
+                            Spacer()
+                            if !isSearching && groups.count > 1 {
+                                let allCollapsed = groups.allSatisfy { vm.collapsedSubscriptionIds.contains($0.id) }
+                                Button(allCollapsed ? L("Развернуть все") : L("Свернуть все")) {
+                                    withAnimation(calm ? .easeInOut(duration: 0.18) : .spring(response: 0.34, dampingFraction: 0.75)) {
+                                        vm.setGroupsCollapsed(groups.map(\.id), collapsed: !allCollapsed)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .font(VGTokens.Typography.captionStrong)
+                                .foregroundStyle(SakugaTheme.accentText)
+                            }
+                        }
+                        groupStack(groups)
+                    }
+                }
+            }
+        }
+    }
+
+    private func sectionLabel(_ text: String) -> some View {
+        Text(text.uppercased())
+            .font(.system(size: 11, weight: .heavy, design: .rounded))
+            .tracking(0.8)
+            .foregroundStyle(SakugaTheme.dim)
+            .padding(.leading, 4)
+    }
+
     private var serverToolbar: some View {
         HStack(spacing: 10) {
             VGSearchField(L("Поиск серверов…"), text: $searchQuery)
 
-            Picker(L("Сортировка"), selection: Binding(
-                get: { vm.sortMode },
-                set: { vm.sortMode = $0 }
-            )) {
-                Text(L("Вручную")).tag(ServerSortMode.manual)
-                Text(L("По пингу")).tag(ServerSortMode.latencyAsc)
-                Text(L("По имени")).tag(ServerSortMode.nameAsc)
-            }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .frame(width: 130)
+            SakugaSegmented(
+                items: [
+                    .init(id: ServerSortMode.manual, title: L("Вручную")),
+                    .init(id: ServerSortMode.latencyAsc, title: L("По пингу")),
+                    .init(id: ServerSortMode.nameAsc, title: L("По имени"))
+                ],
+                selection: Binding(get: { vm.sortMode }, set: { vm.sortMode = $0 }),
+                label: L("Сортировка")
+            )
+            .fixedSize()
 
             if vm.isSelectingFastest {
                 SakugaButton(L("Отмена"), systemImage: "xmark", variant: .secondary, impact: .light, compact: true) {
                     vm.cancelSelectFastest()
                 }
+                .fixedSize()
             } else {
                 SakugaButton(L("Самый быстрый"), systemImage: "bolt.horizontal.fill", variant: .secondary, impact: .medium, compact: true) {
                     vm.selectFastestServer()
                 }
                 .disabled(vm.servers.count < 2 || vm.activatingServerId != nil)
                 .help(L("Найти сервер с минимальной задержкой и подключиться к нему"))
+                .fixedSize()
             }
         }
     }
 
-    // MARK: - Subscription Group Section
-    private func subscriptionGroupSection(_ sub: SubscriptionInfo, servers subServers: [ServerProfile]) -> some View {
-        let isRefreshing = vm.refreshingSubscriptionId == sub.id
-        let isSearching = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let isCollapsed = !isSearching && vm.collapsedSubscriptionIds.contains(sub.id)
-        let hasActive = subServers.contains(where: \.isActive)
-        return VStack(alignment: .leading, spacing: 10) {
-            VGCard(padding: 12) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 10) {
-                        Button {
-                            vm.toggleSubscriptionCollapsed(sub.id)
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                                    .font(VGTokens.Typography.captionStrong)
-                                    .foregroundStyle(VGTokens.Colors.textSecondary)
-                                    .frame(width: 12)
-                                Image(systemName: "antenna.radiowaves.left.and.right")
-                                    .font(VGTokens.Typography.iconMedium)
-                                    .foregroundStyle(VGTokens.Colors.accentPrimary)
-                                    .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 6) {
-                                        Text(sub.name)
-                                            .font(VGTokens.Typography.cardTitle)
-                                            .foregroundStyle(VGTokens.Colors.textPrimary)
-                                        VGStatusBadge("\(subServers.count)", tone: hasActive ? .protected : .neutral, showDot: hasActive)
-                                    }
-                                    Text(sub.urlHost)
-                                        .font(VGTokens.Typography.monoCaption)
-                                        .foregroundStyle(VGTokens.Colors.textSecondary)
-                                }
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+    // MARK: - Groups (reorder by drag or ↑ ↓ on the grip)
 
-                        Spacer()
-                        SakugaButton(L("Обновить"), systemImage: "arrow.clockwise", variant: .secondary, impact: .light, compact: true, isLoading: isRefreshing) {
-                            Task { _ = await vm.refreshSubscription(id: sub.id) }
-                        }
-                        .disabled(vm.refreshingSubscriptionId != nil)
+    private var calm: Bool { quietMode || reduceMotion }
 
-                        Menu {
-                            Picker(L("User-Agent подписки"), selection: Binding(
-                                get: { storedUserAgent(of: sub) },
-                                set: { choice in
-                                    // Changing it reloads the list at once; a failure keeps the old list and choice.
-                                    Task { _ = await vm.refreshSubscription(id: sub.id, userAgent: choice) }
-                                }
-                            )) {
-                                ForEach(SubscriptionUserAgent.allCases, id: \.self) { option in
-                                    Text(option.title).tag(option)
-                                }
-                            }
-                            .pickerStyle(.inline)
-                            Text(L("Если подписка не загружается или пришла страница вместо серверов, попробуйте другой User-Agent."))
-                        } label: {
-                            Image(systemName: "person.crop.rectangle")
-                        }
-                        .menuStyle(.borderlessButton)
-                        .fixedSize()
-                        .help(L("User-Agent подписки"))
-                        .disabled(vm.refreshingSubscriptionId != nil)
+    private func groupStack(_ groups: [ServerGroup]) -> some View {
+        let ids = groups.map(\.id)
+        let draggedIndex = draggingGroupId.flatMap { ids.firstIndex(of: $0) }
+        let target = draggedIndex.map { targetIndex(ids: ids, from: $0, offset: dragOffset) }
+        let liftedHeight = (draggingGroupId.flatMap { groupHeights[$0] } ?? 0) + Self.groupSpacing
 
-                        SakugaButton(L("Удалить"), systemImage: "trash", variant: .secondary, impact: .light, compact: true) {
-                            subscriptionToDelete = sub
-                            showingDeleteSubConfirmation = true
-                        }
-                    }
-
-                    if let ui = sub.userInfo {
-                        subscriptionUsageBar(ui)
-                    }
-
-                    subscriptionAlertBanner(sub)
-
-                    if let announce = sub.announce, !announce.isEmpty {
-                        Text(announce)
-                            .font(VGTokens.Typography.caption)
-                            .foregroundStyle(VGTokens.Colors.textSecondary)
-                            .padding(.top, 2)
-                    }
-
-                    if sub.webPageUrl != nil || sub.supportUrl != nil || sub.sendHwid || SubscriptionUserAgentBadge.title(forStored: sub.userAgent) != nil {
-                        HStack(spacing: 10) {
-                            if let uaTitle = SubscriptionUserAgentBadge.title(forStored: sub.userAgent) {
-                                VGStatusBadge("UA: \(uaTitle)", tone: .neutral)
-                            }
-                            if sub.sendHwid {
-                                VGStatusBadge("HWID", tone: .neutral)
-                            }
-                            if let web = sub.webPageUrl, let url = safeHTTPSURL(web) {
-                                Button(L("Личный кабинет")) {
-                                    NSWorkspace.shared.open(url)
-                                }
-                                .buttonStyle(.link)
-                                .font(VGTokens.Typography.caption)
-                            }
-                            if let support = sub.supportUrl, let url = safeHTTPSURL(support) {
-                                Button(L("Поддержка")) {
-                                    NSWorkspace.shared.open(url)
-                                }
-                                .buttonStyle(.link)
-                                .font(VGTokens.Typography.caption)
-                            }
-                        }
-                    }
-                }
+        return VStack(alignment: .leading, spacing: Self.groupSpacing) {
+            ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                let isLifted = group.id == draggingGroupId
+                let shift: CGFloat = {
+                    guard let from = draggedIndex, let to = target, !isLifted else { return 0 }
+                    if from < to, index > from, index <= to { return -liftedHeight }
+                    if to < from, index >= to, index < from { return liftedHeight }
+                    return 0
+                }()
+                groupCard(group, ids: ids, isLifted: isLifted)
+                    .background(GeometryReader { geo in
+                        Color.clear.preference(key: GroupHeightKey.self, value: [group.id: geo.size.height])
+                    })
+                    .offset(y: isLifted ? dragOffset : shift)
+                    .scaleEffect(isLifted ? 1.015 : 1)
+                    .rotation3DEffect(.degrees(isLifted && !calm ? 4 : 0), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
+                    .shadow(color: isLifted ? SakugaTheme.softShadow : .clear, radius: 0, x: 5, y: 7)
+                    .zIndex(isLifted ? 10 : 0)
+                    .animation(isLifted ? nil : .spring(response: 0.28, dampingFraction: 0.78), value: shift)
             }
+        }
+        .onPreferenceChange(GroupHeightKey.self) { groupHeights = $0 }
+    }
 
-            if !isCollapsed {
-                LazyVStack(spacing: 10) {
-                    ForEach(subServers) { server in
-                        serverCard(server: server)
-                    }
+    private func groupCard(_ group: ServerGroup, ids: [String], isLifted: Bool) -> some View {
+        let isCollapsed = !isSearching && vm.collapsedSubscriptionIds.contains(group.id)
+        let drag = DragGesture(minimumDistance: 3, coordinateSpace: .global)
+            .onChanged { value in
+                if draggingGroupId == nil {
+                    withAnimation(.spring(response: 0.2, dampingFraction: 0.6)) { draggingGroupId = group.id }
+                }
+                dragOffset = value.translation.height
+            }
+            .onEnded { _ in
+                finishDrag(ids: ids)
+            }
+            .map { _ in () }
+
+        return ServerGroupCard(
+            title: group.title,
+            count: group.servers.count,
+            isCollapsed: isCollapsed,
+            isLifted: isLifted,
+            onToggle: { vm.toggleSubscriptionCollapsed(group.id) },
+            gripGesture: AnyGesture(drag),
+            onMove: { delta in moveGroup(group.id, by: delta, ids: ids) }
+        ) {
+            groupSummary(group)
+        } content: {
+            groupBody(group)
+        }
+        .overlay(alignment: .topTrailing) {
+            if let slamWord, slamWord.id == group.id {
+                Text(slamWord.text)
+                    .font(.system(size: 22, weight: .black, design: .rounded))
+                    .foregroundStyle(SakugaTheme.accent)
+                    .rotationEffect(.degrees(-6))
+                    .offset(x: -40, y: -18)
+                    .transition(.scale(scale: 2).combined(with: .opacity))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private func targetIndex(ids: [String], from: Int, offset: CGFloat) -> Int {
+        var index = from
+        var remaining = offset
+        if offset > 0 {
+            while index + 1 < ids.count {
+                let step = (groupHeights[ids[index + 1]] ?? 60) + Self.groupSpacing
+                guard remaining > step / 2 else { break }
+                remaining -= step
+                index += 1
+            }
+        } else {
+            while index > 0 {
+                let step = (groupHeights[ids[index - 1]] ?? 60) + Self.groupSpacing
+                guard -remaining > step / 2 else { break }
+                remaining += step
+                index -= 1
+            }
+        }
+        return index
+    }
+
+    private func finishDrag(ids: [String]) {
+        guard let id = draggingGroupId, let from = ids.firstIndex(of: id) else {
+            draggingGroupId = nil
+            dragOffset = 0
+            return
+        }
+        let to = targetIndex(ids: ids, from: from, offset: dragOffset)
+        withAnimation(.spring(response: 0.22, dampingFraction: 0.62)) {
+            if to != from { saveOrder(ServerGroupLayout.move(ids, from: from, to: to), visible: ids) }
+            draggingGroupId = nil
+            dragOffset = 0
+        }
+        if to != from { slam(id) }
+    }
+
+    private func moveGroup(_ id: String, by delta: Int, ids: [String]) {
+        guard let from = ids.firstIndex(of: id) else { return }
+        let to = min(max(from + delta, 0), ids.count - 1)
+        guard to != from else { return }
+        withAnimation(.spring(response: 0.26, dampingFraction: 0.7)) {
+            saveOrder(ServerGroupLayout.move(ids, from: from, to: to), visible: ids)
+        }
+        slam(id)
+    }
+
+    /// Stores the new order of the visible groups; groups hidden by a search keep their places after them.
+    private func saveOrder(_ newVisible: [String], visible: [String]) {
+        let stored = ServerGroupLayout.decode(groupOrderRaw)
+        let hidden = stored.filter { !visible.contains($0) }
+        groupOrderRaw = ServerGroupLayout.encode(newVisible + hidden)
+    }
+
+    private func slam(_ id: String) {
+        guard !calm else { return }
+        withAnimation(.spring(response: 0.14, dampingFraction: 0.5)) { slamWord = (id, "ガシャン!") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            withAnimation(.easeOut(duration: 0.2)) {
+                if slamWord?.id == id { slamWord = nil }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func groupSummary(_ group: ServerGroup) -> some View {
+        if let sub = group.subscription {
+            HStack(spacing: 10) {
+                if let ui = sub.userInfo {
+                    subscriptionUsageMeter(ui)
+                }
+                SakugaButton(L("Обновить"), systemImage: "arrow.clockwise", variant: .secondary, impact: .light, compact: true, iconOnly: true,
+                             isLoading: vm.refreshingSubscriptionId == sub.id) {
+                    Task { _ = await vm.refreshSubscription(id: sub.id) }
+                }
+                .disabled(vm.refreshingSubscriptionId != nil)
+                .help(L("Обновить подписку"))
+                subscriptionMenu(sub)
+            }
+        } else if let best = bestServer(in: group.servers) {
+            let flag = ServerDisplayName.split(best.server.name).flag ?? ""
+            Text(L("лучший: %@ %@ мс", flag, "\(best.ms)"))
+                .font(VGTokens.Typography.monoCaption.weight(.bold))
+                .foregroundStyle(SakugaTheme.dim)
+        }
+    }
+
+    private func bestServer(in servers: [ServerProfile]) -> (server: ServerProfile, ms: Int)? {
+        servers.compactMap { srv -> (ServerProfile, Int)? in
+            guard let ping = vm.serverLatencies[srv.id], ping.reachable, let ms = ping.latencyMs else { return nil }
+            return (srv, ms)
+        }
+        .min { $0.1 < $1.1 }
+        .map { (server: $0.0, ms: $0.1) }
+    }
+
+    @ViewBuilder
+    private func groupBody(_ group: ServerGroup) -> some View {
+        if let sub = group.subscription {
+            subscriptionAlertBanner(sub)
+            if let announce = sub.announce, !announce.isEmpty {
+                Text(announce)
+                    .font(VGTokens.Typography.caption)
+                    .foregroundStyle(SakugaTheme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+            }
+        }
+        if group.servers.isEmpty {
+            Text(group.subscription == nil ? L("Здесь появятся серверы, добавленные вручную") : L("В подписке пока нет серверов"))
+                .font(VGTokens.Typography.caption)
+                .foregroundStyle(SakugaTheme.dim)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 6)
+        } else {
+            LazyVStack(spacing: 8) {
+                ForEach(group.servers) { server in
+                    serverRow(server)
                 }
             }
         }
+    }
+
+    private func serverRow(_ server: ServerProfile) -> some View {
+        ServerRow(
+            server: server,
+            ping: vm.serverLatencies[server.id],
+            isPinging: vm.isPingingServers,
+            isExpanded: expandedServerId == server.id,
+            isActivating: vm.activatingServerId == server.id,
+            activationLocked: vm.activatingServerId != nil,
+            onToggle: {
+                withAnimation(calm ? .easeInOut(duration: 0.16) : .spring(response: 0.3, dampingFraction: 0.72)) {
+                    expandedServerId = expandedServerId == server.id ? nil : server.id
+                }
+            },
+            actions: rowActions(server)
+        ) {
+            serverActions(server)
+        }
+    }
+
+    private func rowActions(_ server: ServerProfile) -> ServerRowActions {
+        ServerRowActions(
+            connect: { Task { await vm.activateServer(id: server.id) } },
+            pingAgain: { Task { await vm.pingAllServers() } },
+            antiDPI: (server.antiDpi.map { $0.applicability != .none } ?? false) ? { serverForAntiDPI = server } : nil,
+            rename: { serverToRename = server },
+            export: { exportServer(server) },
+            replace: { serverToReplace = server },
+            delete: server.isActive ? nil : {
+                serverToDelete = server
+                showingDeleteConfirmation = true
+            },
+            copyAddress: { copyAddress(server) }
+        )
+    }
+
+    private func exportServer(_ server: ServerProfile) {
+        guard !isExportingServer else { return }
+        isExportingServer = true
+        Task {
+            let res = await vm.exportServer(id: server.id)
+            isExportingServer = false
+            if let res {
+                exportedServer = res
+            }
+        }
+    }
+
+    private func copyAddress(_ server: ServerProfile) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("\(server.host):\(server.port)", forType: .string)
+        vm.showToast(L("Адрес сервера скопирован"), isError: false)
+    }
+
+    // MARK: - Subscription parts
+
+    private func subscriptionMenu(_ sub: SubscriptionInfo) -> some View {
+        Menu {
+            Text(sub.urlHost)
+            Picker(L("User-Agent подписки"), selection: Binding(
+                get: { storedUserAgent(of: sub) },
+                set: { choice in
+                    // Changing it reloads the list at once; a failure keeps the old list and choice.
+                    Task { _ = await vm.refreshSubscription(id: sub.id, userAgent: choice) }
+                }
+            )) {
+                ForEach(SubscriptionUserAgent.allCases, id: \.self) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+            .pickerStyle(.menu)
+            .disabled(vm.refreshingSubscriptionId != nil)
+            if sub.sendHwid {
+                Text(L("Отправляется HWID устройства"))
+            }
+            if sub.webPageUrl != nil || sub.supportUrl != nil {
+                Divider()
+            }
+            if let web = sub.webPageUrl, let url = safeHTTPSURL(web) {
+                Button(L("Личный кабинет")) { NSWorkspace.shared.open(url) }
+            }
+            if let support = sub.supportUrl, let url = safeHTTPSURL(support) {
+                Button(L("Поддержка")) { NSWorkspace.shared.open(url) }
+            }
+            Divider()
+            Button(role: .destructive) {
+                subscriptionToDelete = sub
+                showingDeleteSubConfirmation = true
+            } label: {
+                Label(L("Удалить подписку"), systemImage: "trash")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 13, weight: .heavy))
+                .foregroundStyle(SakugaTheme.dim)
+                .frame(width: 30, height: 30)
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(SakugaTheme.divider, lineWidth: 1.5))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(L("Настройки подписки"))
+        .accessibilityLabel(L("Настройки подписки %@", sub.name))
+    }
+
+    /// Traffic and term in one line: a short meter, "X из Y" and the end date.
+    @ViewBuilder
+    private func subscriptionUsageMeter(_ ui: SubscriptionUserInfo) -> some View {
+        let total = ui.total ?? 0
+        let ratio = total > 0 ? min(1.0, max(0.0, Double(ui.usedBytes) / Double(total))) : 0
+        let expiry = (ui.expire ?? 0) > 0 ? Date(timeIntervalSince1970: TimeInterval(ui.expire ?? 0)) : nil
+        HStack(spacing: 8) {
+            if total > 0 {
+                ZStack(alignment: .leading) {
+                    Capsule().fill(SakugaTheme.track)
+                    Capsule()
+                        .fill(ratio > 0.9 ? VGTokens.Colors.statusWarning : SakugaTheme.primary)
+                        .frame(width: 56 * ratio)
+                }
+                .frame(width: 56, height: 6)
+                .accessibilityHidden(true)
+            }
+            Text(usageText(ui: ui, total: total, expiry: expiry))
+                .font(VGTokens.Typography.caption)
+                .monospacedDigit()
+                .foregroundStyle(expiry.map { $0 < Date() } == true ? VGTokens.Colors.statusDanger : SakugaTheme.dim)
+                .lineLimit(1)
+        }
+    }
+
+    private func usageText(ui: SubscriptionUserInfo, total: Int64, expiry: Date?) -> String {
+        var parts: [String] = []
+        if total > 0 {
+            parts.append(L("%@ из %@",
+                           ByteCountFormatter.string(fromByteCount: ui.usedBytes, countStyle: .binary),
+                           ByteCountFormatter.string(fromByteCount: total, countStyle: .binary)))
+        }
+        if let expiry {
+            parts.append(L("до %@", expiry.formatted(.dateTime.day().month(.abbreviated))))
+        }
+        return parts.joined(separator: " · ")
     }
 
     @ViewBuilder
@@ -451,306 +865,7 @@ public struct ServerConfigView: View {
         }
     }
 
-    @ViewBuilder
-    private func subscriptionUsageBar(_ ui: SubscriptionUserInfo) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                if let total = ui.total, total > 0 {
-                    let used = ui.usedBytes
-                    Text(L("Трафик: %@ / %@", ByteCountFormatter.string(fromByteCount: used, countStyle: .binary), ByteCountFormatter.string(fromByteCount: total, countStyle: .binary)))
-                        .font(VGTokens.Typography.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(VGTokens.Colors.textSecondary)
-                }
-                Spacer()
-                if let expire = ui.expire, expire > 0 {
-                    let date = Date(timeIntervalSince1970: TimeInterval(expire))
-                    Text(L("До %@", date.formatted(date: .abbreviated, time: .omitted)))
-                        .font(VGTokens.Typography.caption)
-                        .foregroundStyle(date < Date() ? VGTokens.Colors.statusDanger : VGTokens.Colors.textSecondary)
-                }
-            }
-            if let total = ui.total, total > 0 {
-                let ratio = min(1.0, max(0.0, Double(ui.usedBytes) / Double(total)))
-                ProgressView(value: ratio)
-                    .tint(ratio > 0.9 ? VGTokens.Colors.statusWarning : VGTokens.Colors.accentPrimary)
-            }
-        }
-    }
-
-    // MARK: - Auto-Failover Section
-    private var autoFailoverSection: some View {
-        let isFailed = vm.tunnelHealthOk == false
-        return VGCard(padding: 14) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 14) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: VGTokens.Radius.control, style: .continuous)
-                            .fill((isFailed ? VGTokens.Colors.statusDanger : VGTokens.Colors.statusProtected).opacity(0.14))
-                            .frame(width: 34, height: 34)
-                        Image(systemName: vm.isRunningFailover ? "arrow.triangle.2.circlepath" : "waveform.path.ecg")
-                            .font(VGTokens.Typography.iconMedium)
-                            .foregroundStyle(isFailed ? VGTokens.Colors.statusDanger : VGTokens.Colors.statusProtected)
-                            .accessibilityHidden(true)
-                    }
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 8) {
-                            Text(L("Автопереключение при обрыве (Auto-Failover)"))
-                                .font(VGTokens.Typography.cardTitle)
-                                .foregroundStyle(VGTokens.Colors.textPrimary)
-
-                            if let ok = vm.tunnelHealthOk {
-                                VGStatusBadge(
-                                    ok ? L("Туннель ОК · %@ мс", "\(vm.tunnelLatencyMs ?? 0)") : L("Туннель не отвечает"),
-                                    tone: ok ? .protected : .danger,
-                                    showDot: true
-                                )
-                            }
-                        }
-
-                        if let cooldown = vm.failoverCooldownUntil {
-                            TimelineView(.periodic(from: .now, by: 1.0)) { context in
-                                let remaining = cooldown.timeIntervalSince(context.date)
-                                if remaining > 0 {
-                                    Text(L("Рабочих серверов нет, повтор через %@ с. Kill-Switch остаётся активным.", "\(Int(ceil(remaining)))"))
-                                        .font(VGTokens.Typography.caption)
-                                        .monospacedDigit()
-                                        .foregroundStyle(VGTokens.Colors.statusWarning)
-                                } else {
-                                    failoverDetailText
-                                }
-                            }
-                        } else {
-                            failoverDetailText
-                        }
-                    }
-
-                    Spacer()
-
-                    SakugaCompactToggle(
-                        isOn: Binding(
-                            get: { vm.autoFailoverEnabled },
-                            set: { newValue in Task { await vm.setAutoFailover(newValue) } }
-                        ),
-                        label: L("Автопереключение при обрыве (Auto-Failover)")
-                    )
-                    .disabled(!vm.isFailoverAvailable || vm.isSavingFailoverSetting)
-                    .help(vm.isFailoverAvailable
-                          ? L("Фоновая служба Nukero сама меняет мёртвый сервер — даже когда приложение закрыто")
-                          : L("Обновите компоненты Nukero, чтобы включить фоновое автопереключение"))
-                }
-
-                if vm.autoFailoverEnabled && (vm.isFailbackSettingAvailable || vm.preferredServerWhileOnFallback != nil) {
-                    failbackRow
-                }
-            }
-        }
-    }
-
-    /// Automatic return to the preferred server, and a manual return while a fallback runs.
-    private var failbackRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Rectangle()
-                .fill(VGTokens.Colors.divider)
-                .frame(height: 1)
-
-            if vm.isFailbackSettingAvailable {
-                HStack(spacing: 14) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L("Автовозврат на основной сервер"))
-                            .font(VGTokens.Typography.body)
-                            .foregroundStyle(VGTokens.Colors.textPrimary)
-                        Text(vm.autoFailbackEnabled
-                             ? L("Не раньше чем через 15 минут стабильной работы резервного сервера и после трёх успешных проверок основного")
-                             : L("Резервный сервер остаётся, пока вы не вернётесь вручную — без лишних обрывов соединений"))
-                            .font(VGTokens.Typography.caption)
-                            .foregroundStyle(VGTokens.Colors.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer()
-                    SakugaCompactToggle(
-                        isOn: Binding(
-                            get: { vm.autoFailbackEnabled },
-                            set: { newValue in Task { await vm.setAutoFailback(newValue) } }
-                        ),
-                        label: L("Автовозврат на основной сервер")
-                    )
-                    .disabled(vm.isSavingFailoverSetting)
-                    .help(L("Каждое переключение обрывает текущие соединения. Выключите, если сеть нестабильна (например, раздача с телефона)"))
-                }
-            }
-
-            if let preferred = vm.preferredServerWhileOnFallback {
-                HStack(spacing: 10) {
-                    Text(L("Основной сервер: %@", preferred.name))
-                        .font(VGTokens.Typography.caption)
-                        .foregroundStyle(VGTokens.Colors.textSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer()
-                    SakugaButton(L("Вернуться сейчас"), systemImage: "arrow.uturn.backward", variant: .secondary,
-                                 impact: .light, compact: true) {
-                        Task { await vm.returnToPreferredServer() }
-                    }
-                    .disabled(vm.activatingServerId != nil || vm.isRunningFailover)
-                }
-            }
-        }
-    }
-
-    /// One line on what background failover is doing, from the state nukero-netwatch publishes.
-    private var failoverDetailText: some View {
-        let (text, tone): (String, Color) = {
-            guard let failover = vm.backendFailover else {
-                return (L("Обновите компоненты Nukero: автопереключение теперь работает в фоновой службе"), VGTokens.Colors.textSecondary)
-            }
-            guard failover.enabled else {
-                return (L("Выключено: Kill-Switch держит защиту, но мёртвый сервер не заменяется"), VGTokens.Colors.textSecondary)
-            }
-            switch failover.phase {
-            case .repairing:
-                return (L("Туннель не отвечает — перезапуск движка и обновление адреса в PF…"), VGTokens.Colors.statusWarning)
-            case .switching:
-                return (L("Переключение сервера…"), VGTokens.Colors.statusWarning)
-            default:
-                break
-            }
-            if failover.isOnFallback {
-                return (failover.failback == false
-                        ? L("Работает резервный сервер; на основной вернётесь вручную")
-                        : L("Работает резервный сервер; вернёмся на основной, когда он стабильно ответит"),
-                        VGTokens.Colors.statusWarning)
-            }
-            if vm.servers.count < 2 {
-                return (L("Добавьте второй сервер — пока возможен только ремонт текущего"), VGTokens.Colors.textSecondary)
-            }
-            return (L("Работает в фоне, даже без входа в систему: ≈15 с без ответа — ремонт, затем другой сервер (сначала другой протокол) и возврат на основной"),
-                    VGTokens.Colors.textSecondary)
-        }()
-        return Text(text)
-            .font(VGTokens.Typography.caption)
-            .foregroundStyle(tone)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    // MARK: - Unified Server Card
-    private func serverCard(server: ServerProfile) -> some View {
-        let iconTint = server.isActive ? VGTokens.Colors.statusProtected : VGTokens.Colors.accentPrimary
-        return VGCard(
-            padding: VGTokens.Spacing.cardPaddingCompact,
-            accentBorder: server.isActive ? VGTokens.Colors.statusProtected.opacity(0.4) : nil
-        ) {
-            VStack(alignment: .leading, spacing: VGTokens.Spacing.gridGap) {
-                HStack(alignment: .center, spacing: VGTokens.Spacing.gridGap) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: VGTokens.Radius.control, style: .continuous)
-                            .fill(iconTint.opacity(VGComponentTokens.Badge.fillOpacity))
-                            .frame(width: 36, height: 36)
-                        if let code = serverCountryCode(for: server) {
-                            Text(code)
-                                .font(VGTokens.Typography.monoCaption.weight(.bold))
-                                .foregroundStyle(iconTint)
-                        } else {
-                            Image(systemName: server.isActive ? "checkmark.shield.fill" : "server.rack")
-                                .font(VGTokens.Typography.cardTitle)
-                                .foregroundStyle(iconTint)
-                        }
-                    }
-                    .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: VGPrimitives.Space.s2) {
-                        Text(server.name)
-                            .font(VGTokens.Typography.cardTitle)
-                            .foregroundStyle(VGTokens.Colors.textPrimary)
-                            .lineLimit(1)
-
-                        Text("\(server.host):\(server.port)")
-                            .font(VGTokens.Typography.monoCaption.weight(.medium))
-                            .monospacedDigit()
-                            .foregroundStyle(VGTokens.Colors.textSecondary)
-                    }
-
-                    Spacer(minLength: VGTokens.Spacing.gridGap)
-
-                    if let ping = vm.serverLatencies[server.id] {
-                        latencyBadge(for: ping)
-                    }
-
-                    if server.isActive {
-                        VGStatusBadge(L("Активен"), tone: .protected, showDot: true)
-                    } else {
-                        SakugaButton(
-                            L("Подключить"),
-                            systemImage: "bolt.fill",
-                            variant: .primary,
-                            impact: .medium,
-                            compact: true,
-                            isLoading: vm.activatingServerId == server.id
-                        ) {
-                            Task { await vm.activateServer(id: server.id) }
-                        }
-                        .disabled(vm.activatingServerId != nil)
-                    }
-
-                    Menu {
-                        serverActions(server)
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .font(VGTokens.Typography.iconMedium)
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .accessibilityLabel(L("Действия с сервером %@", server.name))
-                    .help(L("Действия с сервером %@", server.name))
-                }
-
-                HStack(spacing: VGTokens.Spacing.inlineGap) {
-                    if server.orphaned {
-                        VGStatusBadge(L("Нет в подписке"), tone: .warning)
-                            .help(L("Сервер пропал из подписки, но оставлен, потому что он активен или служит входным релеем. Если он вернётся в подписку, отметка снимется; если перестанет использоваться, следующее обновление его удалит."))
-                    }
-
-                    if server.isUnencryptedProxy {
-                        VGStatusBadge(L("Без шифрования"), tone: .warning)
-                            .help(
-                                server.protocol.lowercased() == "http"
-                                    ? L("Трафик до HTTP-прокси не шифруется и не поддерживает UDP. Безопасно как exit-узел за VLESS/Trojan (2-hop).")
-                                    : L("Трафик до SOCKS5-прокси не шифруется. Безопасно как exit-узел за VLESS/Trojan (2-hop).")
-                            )
-                    }
-
-                    if let anti = server.antiDpi, anti.tlsFragment != nil || anti.udpNoise != nil {
-                        VGStatusBadge("DPI", tone: .accent)
-                            .help(anti.tlsFragment != nil
-                                ? L("Включена фрагментация TLS ClientHello")
-                                : L("Включены UDP-шумовые пакеты"))
-                    }
-
-                    if server.vlessEncryption {
-                        VGStatusBadge("PQ", tone: .accent)
-                            .help(L("Включено постквантовое шифрование VLESS (encryption)"))
-                    }
-
-                    if server.tlsPinned {
-                        VGStatusBadge(L("Пин TLS"), tone: .neutral)
-                            .help(L("Сертификат сервера закреплён по SHA-256: подключение возможно только к серверу с этим сертификатом"))
-                    } else if server.tlsInsecureIgnored {
-                        VGStatusBadge("insecure", tone: .warning)
-                            .help(L("Ссылка просила отключить проверку TLS-сертификата. Xray 26 так больше не умеет, поэтому сертификат проверяется. Если у сервера самоподписанный сертификат, подключиться не получится — попросите у провайдера ссылку с пином (pcs=…)."))
-                    }
-
-                    Text(serverMetadataLine(for: server))
-                        .font(VGTokens.Typography.monoCaption)
-                        .foregroundStyle(VGTokens.Colors.textSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-            }
-        }
-        .contextMenu { serverActions(server) }
-    }
+    // MARK: - Server menu
 
     @ViewBuilder
     private func serverActions(_ server: ServerProfile) -> some View {
@@ -777,15 +892,7 @@ public struct ServerConfigView: View {
         .disabled(vm.isUpdatingServer || vm.activatingServerId != nil)
 
         Button {
-            guard !isExportingServer else { return }
-            isExportingServer = true
-            Task {
-                let res = await vm.exportServer(id: server.id)
-                isExportingServer = false
-                if let res {
-                    exportedServer = res
-                }
-            }
+            exportServer(server)
         } label: {
             Label(L("Экспортировать / QR…"), systemImage: "qrcode")
         }
@@ -834,9 +941,7 @@ public struct ServerConfigView: View {
         }
 
         Button {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString("\(server.host):\(server.port)", forType: .string)
-            vm.showToast(L("Адрес сервера скопирован"), isError: false)
+            copyAddress(server)
         } label: {
             Label(L("Копировать адрес"), systemImage: "doc.on.doc")
         }
@@ -854,39 +959,6 @@ public struct ServerConfigView: View {
         }
     }
 
-    @ViewBuilder
-    private func latencyBadge(for ping: ServerPingResult) -> some View {
-        if ping.reachable, let ms = ping.latencyMs {
-            // Thresholds calibrated for end-to-end HTTPS URL-test (TCP + tunnel + TLS + HTTP 204)
-            let tone: VGStatusBadge.Tone = ms < 500 ? .protected : (ms < 1000 ? .warning : .danger)
-            VGStatusBadge(L("%@ мс", "\(ms)"), tone: tone)
-        } else {
-            VGStatusBadge(L("Недоступен"), tone: .danger)
-        }
-    }
-
-    private func serverMetadataLine(for server: ServerProfile) -> String {
-        var parts = [server.protocolDisplay]
-        if server.isAmneziaWG {
-            return parts.joined()
-        }
-        if let relayName = server.relayServerName, !relayName.isEmpty {
-            parts.append(L("Через: %@", relayName))
-        }
-        if let flow = server.flow, !flow.isEmpty {
-            parts.append(VGFormatters.formatProtocol(flow))
-        }
-        if let sni = server.sni, !sni.isEmpty {
-            parts.append("SNI: \(sni)")
-        }
-        if server.tlsPinned {
-            parts.append(L("Пин TLS"))
-        } else if server.tlsInsecureIgnored {
-            parts.append(L("insecure игнорируется: сертификат проверяется"))
-        }
-        return parts.joined(separator: " · ")
-    }
-
     private func storedUserAgent(of sub: SubscriptionInfo) -> SubscriptionUserAgent {
         (try? SubscriptionUserAgent.parse(sub.userAgent)) ?? .default
     }
@@ -901,14 +973,33 @@ public struct ServerConfigView: View {
         }
         return url
     }
+}
 
-    private func serverCountryCode(for server: ServerProfile) -> String? {
-        let text = server.name.lowercased()
-        if text.contains("индия") || text.contains("india") { return "IN" }
-        if text.contains("россия") || text.contains("russia") { return "RU" }
-        if text.contains("германия") || text.contains("germany") { return "DE" }
-        if text.contains("сша") || text.contains("usa") || text.contains("united states") { return "US" }
-        return nil
+private struct GroupHeightKey: PreferenceKey {
+    static let defaultValue: [String: CGFloat] = [:]
+    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+private struct AddMenuItemStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        AddMenuItemBody(label: configuration.label, isPressed: configuration.isPressed)
+    }
+}
+
+private struct AddMenuItemBody<Label: View>: View {
+    let label: Label
+    let isPressed: Bool
+    @State private var hovering = false
+
+    var body: some View {
+        label
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isPressed || hovering ? SakugaTheme.surface2 : .clear)
+            )
+            .onHover { hovering = $0 }
     }
 }
 

@@ -700,37 +700,13 @@ public struct DashboardView: View {
         return rows
     }
 
-    private var nextBackup: ServerProfile? {
-        FailoverPreview.next(
-            servers: vm.servers,
-            activeId: vm.activeServer?.id,
-            latencies: vm.serverLatencies,
-            order: vm.failoverBackupOrder,
-            excluded: vm.failoverExcluded
-        )
-    }
-
-    private var failoverCaption: String {
-        guard vm.isFailoverAvailable else { return L("Статус автопереключения недоступен") }
-        guard vm.autoFailoverEnabled else { return L("Выключено: при сбое сервера интернет пропадёт") }
-        if let preferred = vm.preferredServerWhileOnFallback {
-            return L("Сейчас на запасном; вернёмся на %@", preferred.name)
-        }
-        if let backup = nextBackup {
-            return vm.failoverBackupOrder == nil
-                ? L("При сбое — на %@ (выбран автоматически)", backup.name)
-                : L("При сбое — на %@ (ваш порядок)", backup.name)
-        }
-        return L("При сбое Nukero сам выберет рабочий сервер")
-    }
-
     private var failoverRow: some View {
         HStack(spacing: VGPrimitives.Space.s12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(L("Автопереключение"))
                     .font(VGTokens.Typography.bodyEmphasis)
                     .foregroundStyle(VGTokens.Colors.textPrimary)
-                Text(failoverCaption)
+                Text(vm.failoverSummaryText)
                     .font(VGTokens.Typography.caption)
                     .foregroundStyle(VGTokens.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
