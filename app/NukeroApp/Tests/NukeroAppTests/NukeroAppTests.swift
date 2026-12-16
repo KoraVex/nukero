@@ -2350,6 +2350,24 @@ final class AmneziaWGAppTests: XCTestCase {
                      "a malformed block never breaks the whole status")
     }
 
+    func testFailoverStatusDecodesBackupOrder() throws {
+        let legacy = try JSONDecoder().decode(FailoverStatus.self, from: Data("{\"enabled\": true, \"state\": null}".utf8))
+        XCTAssertNil(legacy.order, "a backend before the setting means automatic order")
+        XCTAssertEqual(legacy.excluded, [])
+
+        let auto = try JSONDecoder().decode(FailoverStatus.self, from: Data(
+            "{\"enabled\": true, \"failback\": true, \"state\": null, \"order\": null, \"excluded\": [\"c\"]}".utf8))
+        XCTAssertNil(auto.order)
+        XCTAssertEqual(auto.excluded, ["c"])
+
+        let ordered = try JSONDecoder().decode(FailoverStatus.self, from: Data(
+            "{\"enabled\": false, \"state\": null, \"order\": [\"b\", \"a\"], \"excluded\": []}".utf8))
+        XCTAssertEqual(ordered.order, ["b", "a"])
+        XCTAssertEqual(ordered, FailoverStatus(enabled: false, state: nil, order: ["b", "a"]))
+        let roundTrip = try JSONDecoder().decode(FailoverStatus.self, from: JSONEncoder().encode(ordered))
+        XCTAssertEqual(roundTrip, ordered)
+    }
+
     func testFailoverCooldownEndsOnlyInCooldownAndInTheFuture() {
         let now = Date(timeIntervalSince1970: 1_000)
         let cooling = FailoverStatus(enabled: true, state: .init(phase: "cooldown", cooldownUntil: 1_060))

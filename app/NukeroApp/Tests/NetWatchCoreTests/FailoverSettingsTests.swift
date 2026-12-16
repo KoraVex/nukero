@@ -142,4 +142,110 @@ final class FailoverSettingsTests: XCTestCase {
         XCTAssertEqual(block["enabled"]?.boolValue, false)
         XCTAssertEqual(block["state"]?["phase"]?.stringValue, "healthy")
     }
+
+    // MARK: - Backup order
+
+    private func writeRaw(_ text: String) throws {
+        let dir = (paths.failoverSettingsPath as NSString).deletingLastPathComponent
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try text.write(toFile: paths.failoverSettingsPath, atomically: true, encoding: .utf8)
+    }
+
+    func testBackupsDefaultToAutomaticOrderAndNoExclusions() throws {
+        XCTAssertNil(FailoverSettings.readOrder(paths: paths))
+        XCTAssertEqual(FailoverSettings.readExcluded(paths: paths), [])
+        try writeRaw("{\"enabled\": true, \"failback\": false, \"generation\": 4}\n")
+        XCTAssertNil(FailoverSettings.readOrder(paths: paths), "a file from before the setting is automatic")
+        XCTAssertEqual(FailoverSettings.readExcluded(paths: paths), [])
+        let block = FailoverSettings.statusBlock(paths: paths)
+        XCTAssertEqual(block["order"], .null)
+        XCTAssertEqual(block["excluded"], .array([]))
+    }
+
+    func testWriteBackupsRoundTripsKeepsFlagsAndBumpsGeneration() throws {
+        try FailoverSettings.writeEnabled(false, paths: paths)
+        try FailoverSettings.writeFailback(false, paths: paths)
+        XCTAssertEqual(FailoverSettings.readGeneration(paths: paths), 2)
+
+        try FailoverSettings.writeBackups(order: ["b", "a"], excluded: ["c"], paths: paths)
+        XCTAssertEqual(FailoverSettings.readOrder(paths: paths), ["b", "a"])
+        XCTAssertEqual(FailoverSettings.readExcluded(paths: paths), ["c"])
+        XCTAssertFalse(FailoverSettings.readEnabled(paths: paths))
+        XCTAssertFalse(FailoverSettings.readFailback(paths: paths))
+        XCTAssertEqual(FailoverSettings.readGeneration(paths: paths), 3)
+
+        var st = stat()
+        XCTAssertEqual(lstat(paths.failoverSettingsPath, &st), 0)
+        XCTAssertEqual(st.st_mode & 0o7777, 0o644)
+
+        let block = FailoverSettings.statusBlock(paths: paths)
+        XCTAssertEqual(block["order"], .array([.string("b"), .string("a")]))
+        XCTAssertEqual(block["excluded"], .array([.string("c")]))
+
+        try FailoverSettings.writeBackups(order: nil, excluded: [], paths: paths)
+        XCTAssertNil(FailoverSettings.readOrder(paths: paths), "null returns to the automatic order")
+        XCTAssertEqual(FailoverSettings.readExcluded(paths: paths), [])
+        XCTAssertEqual(FailoverSettings.readGeneration(paths: paths), 4)
+    }
+
+    func testOtherWritersPreserveBackups() throws {
+        try FailoverSettings.writeBackups(order: ["x", "y"], excluded: ["z"], paths: paths)
+        try FailoverSettings.writeEnabled(false, paths: paths)
+        try FailoverSettings.writeFailback(false, paths: paths)
+        XCTAssertEqual(FailoverSettings.readOrder(paths: paths), ["x", "y"])
+        XCTAssertEqual(FailoverSettings.readExcluded(paths: paths), ["z"])
+
+        try FailoverSettings.writeBackups(order: [], excluded: [], paths: paths)
+        try FailoverSettings.writeEnabled(true, paths: paths)
+        XCTAssertEqual(FailoverSettings.readOrder(paths: paths), [], "an explicit empty order is not turned into null")
+    }
+
+    func testBackupReadersAreTolerant() throws {
+        let long = String(repeating: "a", count: FailoverSettings.backupsMaxIdLength + 1)
+        try writeRaw("{\"order\": [\"a\", 1, null, \"\", \"\(long)\", \"b\", \"a\", {\"id\": \"c\"}], \"excluded\": \"a\"}")
+        XCTAssertEqual(FailoverSettings.readOrder(paths: paths), ["a", "b"])
+        XCTAssertEqual(FailoverSettings.readExcluded(paths: paths), [], "a non-array is ignored")
+
+        let many = (0..<300).map { "\"s\($0)\"" }.joined(separator: ",")
+        try writeRaw("{\"order\": \"auto\", \"excluded\": [\(many)]}")
+        XCTAssertNil(FailoverSettings.readOrder(paths: paths), "a non-array order is automatic")
+        let excluded = FailoverSettings.readExcluded(paths: paths)
+        XCTAssertEqual(excluded.count, FailoverSettings.backupsMaxIds)
+        XCTAssertEqual(excluded.first, "s0")
+
+        try writeRaw("not json")
+        XCTAssertNil(FailoverSettings.readOrder(paths: paths))
+        XCTAssertEqual(FailoverSettings.readExcluded(paths: paths), [])
+    }
+
+    func testBackupsRequestParsing() throws {
+        let known: Set<String> = ["a", "b", "c"]
+        var req = try FailoverSettings.parseBackupsRequest("{\"order\": [\"b\", \"a\", \"b\"], \"excluded\": [\"c\"]}", knownIds: known)
+        XCTAssertEqual(req.order, ["b", "a"], "duplicates keep the first position")
+        XCTAssertEqual(req.excluded, ["c"])
+
+        req = try FailoverSettings.parseBackupsRequest("{\"order\": null}", knownIds: known)
+        XCTAssertNil(req.order)
+        XCTAssertEqual(req.excluded, [])
+        req = try FailoverSettings.parseBackupsRequest("{}", knownIds: known)
+        XCTAssertNil(req.order)
+
+        func rejects(_ raw: String, _ expected: FailoverSettings.BackupsRequestError, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertThrowsError(try FailoverSettings.parseBackupsRequest(raw, knownIds: known), file: file, line: line) {
+                XCTAssertEqual($0 as? FailoverSettings.BackupsRequestError, expected, file: file, line: line)
+            }
+        }
+        rejects("[\"a\"]", .invalidJSON)
+        rejects("nope", .invalidJSON)
+        rejects("{\"order\": \"a\"}", .invalidField("order"))
+        rejects("{\"order\": [1]}", .invalidField("order"))
+        rejects("{\"excluded\": null}", .invalidField("excluded"))
+        rejects("{\"excluded\": [\"\"]}", .invalidId("excluded"))
+        let long = String(repeating: "x", count: FailoverSettings.backupsMaxIdLength + 1)
+        rejects("{\"order\": [\"\(long)\"]}", .invalidId("order"))
+        let many = (0...FailoverSettings.backupsMaxIds).map { _ in "\"a\"" }.joined(separator: ",")
+        rejects("{\"excluded\": [\(many)]}", .tooManyIds("excluded"))
+        rejects("{\"order\": [\"a\", \"zz\"], \"excluded\": [\"secret-ish\"]}", .unknownServer("zz"))
+        XCTAssertEqual(FailoverSettings.BackupsRequestError.unknownServer("zz").description, "Unknown server id: zz")
+    }
 }

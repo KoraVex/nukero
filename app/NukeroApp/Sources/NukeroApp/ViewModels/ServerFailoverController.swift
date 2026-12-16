@@ -163,6 +163,23 @@ public final class ServerFailoverController {
         }
     }
 
+    /// Saves the owner's backup server order (`nil` = automatic) and exclusions, then refreshes
+    /// `backendFailover` from a fresh status. Returns `true` when the backend accepted them.
+    @discardableResult
+    public func setFailoverBackups(order: [String]?, excluded: [String]) async -> Bool {
+        guard !isSavingFailoverSetting else { return false }
+        isSavingFailoverSetting = true
+        defer { isSavingFailoverSetting = false }
+        do {
+            try await service.setFailoverBackups(order: order, excluded: excluded)
+            await onRefreshStatus(true, nil)
+            return true
+        } catch {
+            onToast(L("Не удалось сохранить запасные серверы: %@", "\(error.localizedDescription)"), true)
+            return false
+        }
+    }
+
     /// The owner's manual return from a fallback server (an ordinary activation by the user).
     public func returnToPreferredServer() async {
         guard let preferred = preferredServerWhileOnFallback else { return }

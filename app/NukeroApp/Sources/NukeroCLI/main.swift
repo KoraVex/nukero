@@ -147,7 +147,10 @@ private func runReference(_ args: [String]) throws -> Int32 {
 }
 
 private func runFailover(_ args: [String]) throws -> Int32 {
-    let usage = "Usage: nukero failover [on|off|status|failback on|failback off] [--json]"
+    let usage = "Usage: nukero failover [on|off|status|failback on|failback off|backups --stdin] [--json]"
+    if args.first == "backups" {
+        return try runFailoverBackups(Array(args.dropFirst()), usage: usage)
+    }
     var action = "status"
     var actionSet = false
     var isJSON = false
@@ -224,6 +227,54 @@ private func runFailover(_ args: [String]) throws -> Int32 {
     } else if !FileManager.default.fileExists(atPath: NukeroPaths.system.failoverStatePath) {
         print("  netwatch has not published a state yet")
     }
+    return 0
+}
+
+/// `nukero failover backups --stdin`: the owner's backup server order (`null` = automatic) and the
+/// servers excluded from automatic failover, as `{"order": [ids] | null, "excluded": [ids]}`.
+private func runFailoverBackups(_ args: [String], usage: String) throws -> Int32 {
+    var useStdin = false
+    for arg in args {
+        if arg == "--stdin" {
+            useStdin = true
+        } else if arg == "--json" {
+            continue
+        } else if arg == "--help" || arg == "-h" {
+            print(usage)
+            return 0
+        } else {
+            throw CLIError.usage(usage)
+        }
+    }
+    guard useStdin else { throw CLIError.usage(usage) }
+    let raw: String
+    do {
+        raw = try BoundedStdin.read(maxBytes: 256 * 1024)
+    } catch {
+        writeJSONError("Failed reading backup servers: \(error)")
+        return 1
+    }
+    let saved: (order: [String]?, excluded: [String])
+    do {
+        saved = try StateLock.withLock(timeout: 15.0) {
+            let store = ServerStore.load(persistIfMigrated: false)
+            let knownIds = Set((store["servers"]?.arrayValue ?? []).compactMap { $0.objectValue?["id"]?.stringValue })
+            let request = try FailoverSettings.parseBackupsRequest(raw, knownIds: knownIds)
+            try FailoverSettings.writeBackups(order: request.order, excluded: request.excluded)
+            return request
+        }
+    } catch let error as FailoverSettings.BackupsRequestError {
+        writeJSONError(error.description)
+        return 1
+    } catch {
+        writeJSONError("Failed saving backup servers: \(error)")
+        return 1
+    }
+    try printJSON(.object([
+        "status": .string("ok"),
+        "order": saved.order.map { .array($0.map(JSONValue.string)) } ?? .null,
+        "excluded": .array(saved.excluded.map(JSONValue.string)),
+    ]), pretty: false)
     return 0
 }
 

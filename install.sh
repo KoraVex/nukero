@@ -758,6 +758,7 @@ Defaults:%admin env_reset
     /usr/local/bin/nukero failover off, \
     /usr/local/bin/nukero failover failback on, \
     /usr/local/bin/nukero failover failback off, \
+    /usr/local/bin/nukero failover backups --stdin, \
     /usr/local/bin/nukero test, \
     /usr/local/bin/nukero test --json, \
     /usr/local/bin/nukero logs --json

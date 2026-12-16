@@ -23,6 +23,8 @@ private final class FakeFailoverHost: FailoverHost {
     var isFailoverEnabled = true
     var isFailbackEnabled = true
     var failoverSettingsGeneration = 0
+    var failoverBackupOrder: [String]?
+    var failoverExcludedServers: [String] = []
     var hasPrimaryNetwork = true
     var running: Set<String> = ["com.nukero.xray", "com.nukero.awg", "com.nukero.singbox"]
 
@@ -258,6 +260,42 @@ final class FailoverMonitorTests: XCTestCase {
         XCTAssertEqual(excluding.map(\.id), ["xray-us", "awg-nl"])
     }
 
+    private let orderEntries = [
+        ServerPingEntry(id: "awg-nl", reachable: true, latencyMs: 20, engine: "awg"),
+        ServerPingEntry(id: "xray-us", reachable: true, latencyMs: 180, engine: "xray"),
+        ServerPingEntry(id: "xray-de", reachable: true, latencyMs: 60, engine: "xray"),
+        ServerPingEntry(id: "xray-dead", reachable: false, latencyMs: nil, engine: "xray"),
+        ServerPingEntry(id: "awg-fi", reachable: true, latencyMs: 30, engine: "awg"),
+        ServerPingEntry(id: "awg-de", reachable: true, latencyMs: 10, engine: "awg"),
+    ]
+
+    func testCandidatesFollowTheOwnersOrder() {
+        let ids = FailoverMonitor.candidates(orderEntries, activeId: "awg-de", failedEngine: "awg",
+                                             order: ["awg-nl", "xray-us", "awg-fi", "xray-de"]).map(\.id)
+        XCTAssertEqual(ids, ["awg-nl", "xray-us", "awg-fi", "xray-de"], "the owner's order beats the engine rule")
+    }
+
+    func testCandidatesAppendUnlistedServersByTheAutomaticRule() {
+        // `xray-dead` is listed but unreachable, `ghost` is not a server, the active one is skipped.
+        let ids = FailoverMonitor.candidates(orderEntries, activeId: "awg-de", failedEngine: "awg",
+                                             order: ["ghost", "awg-fi", "xray-dead", "awg-de"]).map(\.id)
+        XCTAssertEqual(ids, ["awg-fi", "xray-de", "xray-us", "awg-nl"])
+    }
+
+    func testCandidatesSkipExcludedServersEvenWhenOrdered() {
+        let ids = FailoverMonitor.candidates(orderEntries, activeId: "awg-de", failedEngine: "awg",
+                                             excluding: ["awg-fi", "xray-de"],
+                                             order: ["awg-fi", "awg-nl"]).map(\.id)
+        XCTAssertEqual(ids, ["awg-nl", "xray-us"])
+    }
+
+    func testCandidatesWithoutOrderKeepTheAutomaticRule() {
+        let auto = FailoverMonitor.candidates(orderEntries, activeId: "awg-de", failedEngine: "awg").map(\.id)
+        XCTAssertEqual(auto, ["xray-de", "xray-us", "awg-nl", "awg-fi"])
+        XCTAssertEqual(FailoverMonitor.candidates(orderEntries, activeId: "awg-de", failedEngine: "awg", order: nil).map(\.id), auto)
+        XCTAssertEqual(FailoverMonitor.candidates(orderEntries, activeId: "awg-de", failedEngine: "awg", order: []).map(\.id), auto)
+    }
+
     func testFailbackWaitsDwellAndConfirmations() {
         var monitor = FailoverMonitor()
         var onFallback = context
@@ -401,6 +439,20 @@ final class NetWatchFailoverTests: XCTestCase {
         XCTAssertEqual(host.switches, ["activate xray-de failover", "activate xray-us failover"])
         XCTAssertEqual(failover.monitor.phase, .cooldown)
         XCTAssertEqual(host.published.last?["phase"] as? String, "cooldown")
+    }
+
+    func testFailoverFollowsTheOwnersOrderAndExclusions() {
+        let host = FakeFailoverHost(servers: [
+            ("awg-de", .init(engine: "awg", latencyMs: nil, reachable: false, carriesTraffic: false)),
+            ("xray-de", .init(engine: "xray", latencyMs: 60, reachable: true, carriesTraffic: true)),
+            ("xray-us", .init(engine: "xray", latencyMs: 150, reachable: true, carriesTraffic: true)),
+            ("awg-nl", .init(engine: "awg", latencyMs: 20, reachable: true, carriesTraffic: true)),
+        ], active: "awg-de")
+        host.failoverBackupOrder = ["xray-de", "awg-nl", "xray-us"]
+        host.failoverExcludedServers = ["xray-de"]
+        let failover = NetWatchFailover(host: host)
+        runTicks(failover, host, for: 120, until: { host.active != "awg-de" })
+        XCTAssertEqual(host.switches, ["activate awg-nl failover"], "excluded first choice skipped, then the owner's next")
     }
 
     func testSingleServerOnlyRepairs() {

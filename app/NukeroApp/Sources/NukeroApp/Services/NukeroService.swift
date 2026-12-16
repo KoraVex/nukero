@@ -830,6 +830,26 @@ public final class NukeroService {
         }
     }
 
+    /// Stores the owner's backup server order (`nil` = automatic) and the servers excluded from
+    /// automatic failover (`failover.json` `order`/`excluded`, read by nukero-netwatch every cycle).
+    public func setFailoverBackups(order: [String]?, excluded: [String]) async throws {
+        let payload: [String: Any] = [
+            "order": order.map { $0 as Any } ?? NSNull(),
+            "excluded": excluded,
+        ]
+        let data: Data
+        do {
+            data = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+        } catch {
+            throw NukeroError.commandFailed(L("Не удалось сохранить порядок запасных серверов"))
+        }
+        let result = await executor.execute(arguments: ["failover", "backups", "--stdin"], stdinData: data, timeout: 20.0)
+        guard result.isSuccess else {
+            let details = result.stderr.isEmpty ? result.stdout : result.stderr
+            throw NukeroError.commandFailed(Self.sanitizeCLIError(details, fallback: L("Не удалось сохранить порядок запасных серверов")))
+        }
+    }
+
     public func syncPfEgress() async throws {
         let result = await executor.execute(arguments: ["server", "sync-pf"], timeout: 25.0)
         if !result.isSuccess {

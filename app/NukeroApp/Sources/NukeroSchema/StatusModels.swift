@@ -202,11 +202,31 @@ public struct FailoverStatus: Codable, Equatable, Sendable {
     /// `nil` from backends before the setting existed (they always fail back).
     public let failback: Bool?
     public let state: State?
+    /// Owner's backup server priority for automatic failover; `nil` = automatic order
+    /// (also from backends before the setting existed).
+    public let order: [String]?
+    /// Servers never chosen automatically; `[]` when missing.
+    public let excluded: [String]
 
-    public init(enabled: Bool, failback: Bool? = nil, state: State?) {
+    private enum CodingKeys: String, CodingKey {
+        case enabled, failback, state, order, excluded
+    }
+
+    public init(enabled: Bool, failback: Bool? = nil, state: State?, order: [String]? = nil, excluded: [String] = []) {
         self.enabled = enabled
         self.failback = failback
         self.state = state
+        self.order = order
+        self.excluded = excluded
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try container.decode(Bool.self, forKey: .enabled)
+        failback = try container.decodeIfPresent(Bool.self, forKey: .failback)
+        state = try container.decodeIfPresent(State.self, forKey: .state)
+        order = try container.decodeIfPresent([String].self, forKey: .order)
+        excluded = try container.decodeIfPresent([String].self, forKey: .excluded) ?? []
     }
 
     public var phase: Phase? { state?.phase.flatMap(Phase.init(rawValue:)) }

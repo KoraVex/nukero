@@ -12625,6 +12625,38 @@
         }
       }
     },
+    "Не удалось сохранить запасные серверы: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save backup servers: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存备用服务器：%@"
+          }
+        }
+      }
+    },
+    "Не удалось сохранить порядок запасных серверов": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the backup server order"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存备用服务器顺序"
+          }
+        }
+      }
+    },
     "Автовозврат на основной сервер": {
       "localizations": {
         "en": {

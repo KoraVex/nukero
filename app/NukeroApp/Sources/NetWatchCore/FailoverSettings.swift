@@ -39,16 +39,56 @@ public enum FailoverSettings {
         readFlag("failback", default: defaultFailback, path: settingsPath ?? paths.failoverSettingsPath)
     }
 
-    /// Atomically persist the autofailover toggle in `failover.json` (`0644 root:wheel`), keeping `failback`.
-    public static func writeEnabled(_ enabled: Bool, paths: NukeroPaths = .system, settingsPath: String? = nil) throws {
-        let target = settingsPath ?? paths.failoverSettingsPath
-        try write(enabled: enabled, failback: readFailback(settingsPath: target), to: target)
+    /// Maximum number of server ids kept in `order` / `excluded`.
+    public static let backupsMaxIds = 256
+    /// Maximum length of one server id in `order` / `excluded`.
+    public static let backupsMaxIdLength = 128
+
+    /// Owner's priority of backup servers for automatic failover (`order` in `failover.json`).
+    /// `nil` (missing, `null` or malformed) means automatic order. Tolerant: non-string, empty,
+    /// over-long and duplicate items are dropped, at most `backupsMaxIds` ids are kept.
+    public static func readOrder(paths: NukeroPaths = .system, settingsPath: String? = nil) -> [String]? {
+        guard let obj = readObject(path: settingsPath ?? paths.failoverSettingsPath),
+              case .array(let items)? = obj["order"] else {
+            return nil
+        }
+        return sanitizeIds(items)
     }
 
-    /// Atomically persist the automatic failback toggle in `failover.json`, keeping `enabled`.
+    /// Servers the owner never wants chosen automatically (`excluded` in `failover.json`); missing = `[]`.
+    public static func readExcluded(paths: NukeroPaths = .system, settingsPath: String? = nil) -> [String] {
+        guard let obj = readObject(path: settingsPath ?? paths.failoverSettingsPath),
+              case .array(let items)? = obj["excluded"] else {
+            return []
+        }
+        return sanitizeIds(items)
+    }
+
+    /// Atomically persist the autofailover toggle in `failover.json` (`0644 root:wheel`), keeping the other fields.
+    public static func writeEnabled(_ enabled: Bool, paths: NukeroPaths = .system, settingsPath: String? = nil) throws {
+        let target = settingsPath ?? paths.failoverSettingsPath
+        var settings = readSettings(target)
+        settings.enabled = enabled
+        try write(settings, to: target)
+    }
+
+    /// Atomically persist the automatic failback toggle in `failover.json`, keeping the other fields.
     public static func writeFailback(_ failback: Bool, paths: NukeroPaths = .system, settingsPath: String? = nil) throws {
         let target = settingsPath ?? paths.failoverSettingsPath
-        try write(enabled: readEnabled(settingsPath: target), failback: failback, to: target)
+        var settings = readSettings(target)
+        settings.failback = failback
+        try write(settings, to: target)
+    }
+
+    /// Atomically persist the owner's backup order (`nil` = automatic) and exclusions, keeping
+    /// `enabled`/`failback` and bumping `generation`. Ids are sanitized like the readers do.
+    public static func writeBackups(order: [String]?, excluded: [String], paths: NukeroPaths = .system,
+                                    settingsPath: String? = nil) throws {
+        let target = settingsPath ?? paths.failoverSettingsPath
+        var settings = readSettings(target)
+        settings.order = order.map { sanitizeIds($0.map(JSONValue.string)) }
+        settings.excluded = sanitizeIds(excluded.map(JSONValue.string))
+        try write(settings, to: target)
     }
 
     /// `generation` of `failover.json`: bumped by every write so automatic switches can tell that the
@@ -57,10 +97,116 @@ public enum FailoverSettings {
         ActivationExpectation.readSettingsGeneration(path: settingsPath ?? paths.failoverSettingsPath)
     }
 
-    private static func write(enabled: Bool, failback: Bool, to target: String) throws {
+    /// Error of `parseBackupsRequest`; messages name at most a server id, never other input.
+    public enum BackupsRequestError: Error, CustomStringConvertible, Equatable {
+        case invalidJSON
+        case invalidField(String)
+        case tooManyIds(String)
+        case invalidId(String)
+        case unknownServer(String)
+
+        public var description: String {
+            switch self {
+            case .invalidJSON:
+                return "Expected a JSON object {\"order\": [ids] | null, \"excluded\": [ids]}"
+            case .invalidField(let field):
+                return "Field '\(field)' must be an array of server ids"
+                    + (field == "order" ? " or null" : "")
+            case .tooManyIds(let field):
+                return "Field '\(field)' lists more than \(FailoverSettings.backupsMaxIds) servers"
+            case .invalidId(let field):
+                return "Field '\(field)' contains an empty or over-long server id"
+            case .unknownServer(let id):
+                return "Unknown server id: \(id)"
+            }
+        }
+    }
+
+    /// Strictly validate `nukero failover backups --stdin` input: `order` is an array of server ids
+    /// or `null`/missing (automatic), `excluded` an array (missing = `[]`); every id must be a
+    /// non-empty string of at most `backupsMaxIdLength` characters present in `knownIds`.
+    /// Duplicates are dropped, keeping the first occurrence.
+    public static func parseBackupsRequest(_ raw: String, knownIds: Set<String>) throws
+        -> (order: [String]?, excluded: [String]) {
+        guard let parsed = try? JSONValue.parse(string: raw), let obj = parsed.objectValue else {
+            throw BackupsRequestError.invalidJSON
+        }
+        func ids(_ field: String, nullable: Bool) throws -> [String]? {
+            switch obj[field] {
+            case nil:
+                return nullable ? nil : []
+            case .null?:
+                if nullable { return nil }
+                throw BackupsRequestError.invalidField(field)
+            case .array(let items)?:
+                guard items.count <= backupsMaxIds else { throw BackupsRequestError.tooManyIds(field) }
+                var out: [String] = []
+                var seen = Set<String>()
+                for item in items {
+                    guard case .string(let id) = item else { throw BackupsRequestError.invalidField(field) }
+                    guard !id.isEmpty, id.count <= backupsMaxIdLength else {
+                        throw BackupsRequestError.invalidId(field)
+                    }
+                    guard knownIds.contains(id) else { throw BackupsRequestError.unknownServer(id) }
+                    if seen.insert(id).inserted { out.append(id) }
+                }
+                return out
+            default:
+                throw BackupsRequestError.invalidField(field)
+            }
+        }
+        let order = try ids("order", nullable: true)
+        let excluded = try ids("excluded", nullable: false) ?? []
+        return (order, excluded)
+    }
+
+    private struct Settings {
+        var enabled: Bool
+        var failback: Bool
+        var order: [String]?
+        var excluded: [String]
+    }
+
+    private static func readSettings(_ target: String) -> Settings {
+        Settings(
+            enabled: readEnabled(settingsPath: target),
+            failback: readFailback(settingsPath: target),
+            order: readOrder(settingsPath: target),
+            excluded: readExcluded(settingsPath: target)
+        )
+    }
+
+    private static func write(_ settings: Settings, to target: String) throws {
         let generation = ActivationExpectation.readSettingsGeneration(path: target) + 1
-        let payload = "{\"enabled\": \(enabled ? "true" : "false"), \"failback\": \(failback ? "true" : "false"), \"generation\": \(generation)}\n"
-        try AtomicFile.writeText(payload, to: target, mode: 0o644)
+        let payload: JSONValue = .object([
+            "enabled": .bool(settings.enabled),
+            "failback": .bool(settings.failback),
+            "generation": .int(Int64(generation)),
+            "order": settings.order.map { .array($0.map(JSONValue.string)) } ?? .null,
+            "excluded": .array(settings.excluded.map(JSONValue.string)),
+        ])
+        var data = try payload.encodeData(pretty: false, sortedKeys: true)
+        data.append(0x0A)
+        try AtomicFile.write(data, to: target, mode: 0o644)
+    }
+
+    private static func sanitizeIds(_ items: [JSONValue]) -> [String] {
+        var out: [String] = []
+        var seen = Set<String>()
+        for item in items {
+            guard out.count < backupsMaxIds else { break }
+            guard case .string(let id) = item, !id.isEmpty, id.count <= backupsMaxIdLength else { continue }
+            if seen.insert(id).inserted { out.append(id) }
+        }
+        return out
+    }
+
+    private static func readObject(path: String) -> [String: JSONValue]? {
+        guard let data = FileManager.default.contents(atPath: path),
+              let parsed = try? JSONValue.parse(data: data) else {
+            return nil
+        }
+        return parsed.objectValue
     }
 
     private static func readFlag(_ key: String, default fallback: Bool, path: String) -> Bool {
@@ -177,9 +323,13 @@ public enum FailoverSettings {
         let enabled = readEnabled(paths: paths, settingsPath: settingsPath)
         let failback = readFailback(paths: paths, settingsPath: settingsPath)
         let state = readStateJSON(paths: paths, statePath: statePath)
+        let order = readOrder(paths: paths, settingsPath: settingsPath)
+        let excluded = readExcluded(paths: paths, settingsPath: settingsPath)
         return .object([
             "enabled": .bool(enabled),
             "failback": .bool(failback),
+            "order": order.map { .array($0.map(JSONValue.string)) } ?? .null,
+            "excluded": .array(excluded.map(JSONValue.string)),
             "state": state ?? .null,
         ])
     }
