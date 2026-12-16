@@ -63,6 +63,9 @@ extension NukeroViewModel {
         set { serverFailoverController.sortMode = newValue }
     }
     public var collapsedSubscriptionIds: Set<String> { serverFailoverController.collapsedSubscriptionIds }
+    public func setGroupsCollapsed(_ ids: [String], collapsed: Bool) {
+        serverFailoverController.setGroupsCollapsed(ids, collapsed: collapsed)
+    }
     public func toggleSubscriptionCollapsed(_ id: String) {
         serverFailoverController.toggleSubscriptionCollapsed(id)
     }

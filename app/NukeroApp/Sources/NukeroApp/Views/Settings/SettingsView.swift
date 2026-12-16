@@ -1,7 +1,7 @@
 import NukeroSchema
 import SwiftUI
 
-/// Settings section of the sidebar: general, appearance, global hotkey, menu bar, updates and feedback.
+/// Settings section of the sidebar: general, global hotkey, backup, appearance, menu bar, updates and feedback.
 struct SettingsView: View {
     @Bindable var vm: NukeroViewModel
     let openUpdates: () -> Void
@@ -13,6 +13,7 @@ struct SettingsView: View {
     @State private var languageChoice: AppLanguage = L10n.preference
     @State private var showingLanguageRestart: Bool = false
     @State private var showingHotkeySettings: Bool = false
+    @State private var showingBackupSheet: Bool = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -59,6 +60,14 @@ struct SettingsView: View {
                         }
                     }
 
+                    section(L("Резервная копия")) {
+                        row(L("Серверы, подписки и правила"), L("Зашифрованный файл: сохраните его или восстановите из него")) {
+                            SakugaButton(L("Резервная копия…"), systemImage: "archivebox", variant: .secondary, impact: .light, compact: true) {
+                                showingBackupSheet = true
+                            }
+                        }
+                    }
+
                     section(L("Внешний вид")) {
                         toggleRow(L("Сдержанные анимации"), L("Без взрывов, надписей-звуков и пружин; полезно на слабых Mac и для записи экрана"),
                                   isOn: $quietMode)
@@ -96,6 +105,9 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showingHotkeySettings) {
             HotkeySettingsSheet(vm: vm)
+        }
+        .sheet(isPresented: $showingBackupSheet) {
+            BackupSheet(vm: vm)
         }
         .alert(L("Перезапустить Nukero?"), isPresented: $showingLanguageRestart) {
             Button(L("Перезапустить")) { AppRelauncher.relaunch() }

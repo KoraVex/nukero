@@ -929,22 +929,6 @@
         }
       }
     },
-    "Автопереключение при обрыве (Auto-Failover)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Switch servers on failure (Auto-Failover)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "故障时自动切换服务器（Auto-Failover）"
-          }
-        }
-      }
-    },
     "Авторизация Wi-Fi": {
       "localizations": {
         "en": {
@@ -1021,22 +1005,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "活动"
-          }
-        }
-      }
-    },
-    "Активен: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Active: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "当前：%@"
           }
         }
       }
@@ -2129,22 +2097,6 @@
         }
       }
     },
-    "Выключено: Kill-Switch держит защиту, но мёртвый сервер не заменяется": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Off: Kill-Switch keeps you protected, but a dead server is not replaced"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "关闭：Kill-Switch 仍会保护您，但失效的服务器不会被替换"
-          }
-        }
-      }
-    },
     "Выполняется 16-точечный аудит утечек…": {
       "localizations": {
         "en": {
@@ -2353,22 +2305,6 @@
         }
       }
     },
-    "До %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Expires %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "到期：%@"
-          }
-        }
-      }
-    },
     "Добавить": {
       "localizations": {
         "en": {
@@ -2509,22 +2445,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已添加设备 %@"
-          }
-        }
-      }
-    },
-    "Добавьте второй сервер — пока возможен только ремонт текущего": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add a second server — for now only the current one can be repaired"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请添加第二台服务器：目前只能修复当前服务器"
           }
         }
       }
@@ -5025,22 +4945,6 @@
         }
       }
     },
-    "Недоступен": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unavailable"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不可用"
-          }
-        }
-      }
-    },
     "Некорректная конфигурация: %@": {
       "localizations": {
         "en": {
@@ -5409,22 +5313,6 @@
         }
       }
     },
-    "Обновите компоненты Nukero: автопереключение теперь работает в фоновой службе": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Update Nukero components: automatic failover now runs in a background service"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请更新 Nukero 组件：自动切换现在在后台服务中运行"
-          }
-        }
-      }
-    },
     "Обновите системные компоненты": {
       "localizations": {
         "en": {
@@ -5661,22 +5549,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "上传"
-          }
-        }
-      }
-    },
-    "Отдельные серверы (%@)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Standalone Servers (%@)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "独立服务器 (%@)"
           }
         }
       }
@@ -7921,22 +7793,6 @@
         }
       }
     },
-    "Работает в фоне, даже без входа в систему: ≈15 с без ответа — ремонт, затем другой сервер (сначала другой протокол) и возврат на основной": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Runs in the background, even without logging in: ≈15 s without a response — repair, then another server (another protocol first) and back to the primary"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在后台运行，即使未登录也有效：约 15 秒无响应时先修复，然后切换到其他服务器（优先其他协议），之后再切回主服务器"
-          }
-        }
-      }
-    },
     "Рабочих серверов нет, повтор через %@ с. Kill-Switch остаётся активным.": {
       "localizations": {
         "en": {
@@ -8509,22 +8365,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "服务器"
-          }
-        }
-      }
-    },
-    "Серверы (%@)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Servers (%@)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "服务器（%@）"
           }
         }
       }
@@ -9265,22 +9105,6 @@
         }
       }
     },
-    "Трафик: %@ / %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Traffic: %@ / %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "流量：%@ / %@"
-          }
-        }
-      }
-    },
     "Требуется обновление системного бэкенда": {
       "localizations": {
         "en": {
@@ -9309,38 +9133,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "隧道"
-          }
-        }
-      }
-    },
-    "Туннель ОК · %@ мс": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tunnel OK · %@ ms"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "隧道正常 · %@ 毫秒"
-          }
-        }
-      }
-    },
-    "Туннель не отвечает": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tunnel is not responding"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "隧道无响应"
           }
         }
       }
@@ -9857,22 +9649,6 @@
         }
       }
     },
-    "Через: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Via: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "经由：%@"
-          }
-        }
-      }
-    },
     "Что нового в v%@": {
       "localizations": {
         "en": {
@@ -10029,22 +9805,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "尚未握手"
-          }
-        }
-      }
-    },
-    "Обновить список серверов и статус": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refresh server list and status"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "刷新服务器列表和状态"
           }
         }
       }
@@ -10221,38 +9981,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "到 HTTP 代理的流量未加密且不支持 UDP。建议将其用作 VLESS/Trojan 后方的出口节点（2-hop）。"
-          }
-        }
-      }
-    },
-    "Из буфера": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "From Clipboard"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从剪贴板"
-          }
-        }
-      }
-    },
-    "Импортировать сервер или подписку из буфера обмена": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import server or subscription from clipboard"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从剪贴板导入服务器或订阅"
           }
         }
       }
@@ -11117,22 +10845,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已恢复：%@ 个服务器，%@ 个订阅"
-          }
-        }
-      }
-    },
-    "Зашифрованная резервная копия серверов, подписок и правил": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Encrypted backup of servers, subscriptions and rules"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "服务器、订阅和规则的加密备份"
           }
         }
       }
@@ -12561,22 +12273,6 @@
         }
       }
     },
-    "insecure игнорируется: сертификат проверяется": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "insecure ignored: certificate is verified"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已忽略 insecure：证书会被验证"
-          }
-        }
-      }
-    },
     "Ссылка просит отключить проверку TLS-сертификата (insecure=1). Xray 26 так больше не умеет: сертификат будет проверяться. Если у сервера самоподписанный сертификат, подключиться не получится — нужна ссылка с пином (pcs=…).": {
       "localizations": {
         "en": {
@@ -12657,22 +12353,6 @@
         }
       }
     },
-    "Автовозврат на основной сервер": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Switch back to the primary server automatically"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自动切回主服务器"
-          }
-        }
-      }
-    },
     "Не раньше чем через 15 минут стабильной работы резервного сервера и после трёх успешных проверок основного": {
       "localizations": {
         "en": {
@@ -12701,86 +12381,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "备用服务器将保持使用，直到您手动切回——避免多余的连接中断"
-          }
-        }
-      }
-    },
-    "Каждое переключение обрывает текущие соединения. Выключите, если сеть нестабильна (например, раздача с телефона)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Every switch drops current connections. Turn this off on an unstable network (for example, a phone hotspot)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "每次切换都会中断当前连接。网络不稳定时（例如手机热点）请关闭此项"
-          }
-        }
-      }
-    },
-    "Основной сервер: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Primary server: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "主服务器：%@"
-          }
-        }
-      }
-    },
-    "Вернуться сейчас": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Switch back now"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "立即切回"
-          }
-        }
-      }
-    },
-    "Работает резервный сервер; на основной вернётесь вручную": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A backup server is in use; switch back to the primary yourself"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在使用备用服务器；请手动切回主服务器"
-          }
-        }
-      }
-    },
-    "Работает резервный сервер; вернёмся на основной, когда он стабильно ответит": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A backup server is in use; we'll switch back to the primary once it responds steadily"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在使用备用服务器；主服务器稳定响应后将切回"
           }
         }
       }
@@ -13485,22 +13085,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "订阅 User-Agent"
-          }
-        }
-      }
-    },
-    "Если подписка не загружается или пришла страница вместо серверов, попробуйте другой User-Agent.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "If the subscription fails to load or returns a page instead of servers, try another User-Agent."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "如果订阅无法加载或返回的是网页而不是服务器，请尝试其他 User-Agent。"
           }
         }
       }
@@ -16445,6 +16029,534 @@
           "stringUnit": {
             "state": "translated",
             "value": "备用服务器 · 自定义顺序"
+          }
+        }
+      }
+    },
+    "%@ из %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ of %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ / %@"
+          }
+        }
+      }
+    },
+    "Автовозврат": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-return"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动返回"
+          }
+        }
+      }
+    },
+    "В подписке пока нет серверов": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No servers in this subscription yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此订阅暂无服务器"
+          }
+        }
+      }
+    },
+    "Все серверы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All servers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有服务器"
+          }
+        }
+      }
+    },
+    "Здесь появятся серверы, добавленные вручную": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servers you add yourself appear here"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您手动添加的服务器会显示在这里"
+          }
+        }
+      }
+    },
+    "Из буфера обмена": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From clipboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从剪贴板"
+          }
+        }
+      }
+    },
+    "Из резервной копии…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From backup…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从备份…"
+          }
+        }
+      }
+    },
+    "Настройки подписки %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subscription settings %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅设置 %@"
+          }
+        }
+      }
+    },
+    "Настройки подписки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subscription settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅设置"
+          }
+        }
+      }
+    },
+    "Обновить подписку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh subscription"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新订阅"
+          }
+        }
+      }
+    },
+    "Обновить списки и подписки": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh lists and subscriptions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新列表和订阅"
+          }
+        }
+      }
+    },
+    "Отправляется HWID устройства": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device HWID is sent"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会发送设备 HWID"
+          }
+        }
+      }
+    },
+    "Развернуть все": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expand all"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部展开"
+          }
+        }
+      }
+    },
+    "Свернуть все": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse all"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部折叠"
+          }
+        }
+      }
+    },
+    "Свои серверы": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My servers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的服务器"
+          }
+        }
+      }
+    },
+    "Сейчас": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前"
+          }
+        }
+      }
+    },
+    "Ссылка, ключ или подписка…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link, key or subscription…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接、密钥或订阅…"
+          }
+        }
+      }
+    },
+    "Удалить подписку": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete subscription"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除订阅"
+          }
+        }
+      }
+    },
+    "до %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "until %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "至 %@"
+          }
+        }
+      }
+    },
+    "лучший: %@ %@ мс": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "best: %@ %@ ms"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最佳：%@ %@ 毫秒"
+          }
+        }
+      }
+    },
+    "Адрес": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Address"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地址"
+          }
+        }
+      }
+    },
+    "Не ответил на проверку.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Did not answer the check."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未响应检测。"
+          }
+        }
+      }
+    },
+    "Переместить группу %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move group %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移动分组 %@"
+          }
+        }
+      }
+    },
+    "Проверить ещё раз": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再次检测"
+          }
+        }
+      }
+    },
+    "Протокол": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protocol"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "协议"
+          }
+        }
+      }
+    },
+    "Свернуть": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "折叠"
+          }
+        }
+      }
+    },
+    "Часто так выглядит блокировка по протоколу: попробуйте «Защиту от DPI» или проверьте ещё раз позже.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This often means the protocol is blocked: try “DPI protection” or check again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这通常表示协议被封锁：请尝试“DPI 防护”或稍后再次检测。"
+          }
+        }
+      }
+    },
+    "напрямую": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "direct"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直连"
+          }
+        }
+      }
+    },
+    "развёрнуто": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "expanded"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已展开"
+          }
+        }
+      }
+    },
+    "свёрнуто": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "collapsed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已折叠"
+          }
+        }
+      }
+    },
+    "Зашифрованный файл: сохраните его или восстановите из него": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An encrypted file: save one or restore from it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加密文件：保存备份或从中恢复"
+          }
+        }
+      }
+    },
+    "Резервная копия…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份…"
+          }
+        }
+      }
+    },
+    "Серверы, подписки и правила": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servers, subscriptions and rules"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器、订阅和规则"
           }
         }
       }

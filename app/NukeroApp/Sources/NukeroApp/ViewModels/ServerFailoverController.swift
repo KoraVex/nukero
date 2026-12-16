@@ -40,6 +40,15 @@ public final class ServerFailoverController {
         }
     }
 
+    /// Collapses (or expands) every listed group at once; other stored ids are kept.
+    public func setGroupsCollapsed(_ ids: [String], collapsed: Bool) {
+        if collapsed {
+            collapsedSubscriptionIds.formUnion(ids)
+        } else {
+            collapsedSubscriptionIds.subtract(ids)
+        }
+    }
+
     public func toggleSubscriptionCollapsed(_ id: String) {
         if collapsedSubscriptionIds.contains(id) {
             collapsedSubscriptionIds.remove(id)
