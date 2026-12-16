@@ -46,12 +46,26 @@ public struct TrafficSessionLedger: Equatable, Sendable {
             let delta = bytes >= previous ? bytes - previous : bytes
             guard delta > 0 else { continue }
             if connection.isProxy {
-                bytesByApp[appName(connection), default: 0] += delta
+                bytesByApp[Self.displayName(appName(connection)), default: 0] += delta
             } else {
                 directBytes += delta
             }
         }
         lastSeen = seen
+    }
+
+    /// Turns a process target into a short label: drops a trailing
+    /// "(user)" suffix (it can carry the macOS account name) and folds
+    /// WebKit helper processes into one readable entry.
+    public static func displayName(_ raw: String) -> String {
+        var name = raw.trimmingCharacters(in: .whitespaces)
+        if name.hasSuffix(")"), let open = name.range(of: " (", options: .backwards) {
+            name = String(name[..<open.lowerBound])
+        }
+        if name.hasPrefix("com.apple.WebKit.") || name == "com.apple.WebKit" {
+            return "Safari / WebKit"
+        }
+        return name.isEmpty ? raw : name
     }
 
     /// Record one `/traffic` frame (bytes per second).

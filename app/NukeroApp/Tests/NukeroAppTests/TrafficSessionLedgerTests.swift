@@ -68,4 +68,11 @@ final class TrafficSessionLedgerTests: XCTestCase {
         XCTAssertEqual(ledger.downloadHistory.last, 29)
         XCTAssertEqual(ledger.uploadHistory.last, 0)
     }
+
+    func testDisplayNameDropsUserSuffixAndFoldsWebKit() {
+        XCTAssertEqual(TrafficSessionLedger.displayName("com.apple.WebKit.Networking (someone)"), "Safari / WebKit")
+        XCTAssertEqual(TrafficSessionLedger.displayName("Telegram (someone)"), "Telegram")
+        XCTAssertEqual(TrafficSessionLedger.displayName("claude"), "claude")
+        XCTAssertEqual(TrafficSessionLedger.displayName("Foo (Beta) Helper"), "Foo (Beta) Helper")
+    }
 }
