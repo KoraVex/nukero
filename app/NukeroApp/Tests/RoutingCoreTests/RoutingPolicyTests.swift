@@ -129,7 +129,7 @@ final class RoutingPolicyTests: XCTestCase {
     // MARK: real sing-box
 
     func testBlockOverAppConfigPassesRealSingBoxCheck() throws {
-        let candidates = ["/usr/local/libexec/nukero-singbox", "/opt/homebrew/bin/sing-box", "/usr/local/bin/sing-box"]
+        let candidates = (ProcessInfo.processInfo.environment["NUKERO_SINGBOX_BIN"].map { [$0] } ?? []) + ["/usr/local/libexec/nukero-singbox", "/opt/homebrew/bin/sing-box", "/usr/local/bin/sing-box"]
         guard let bin = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
             throw XCTSkip("sing-box binary not found")
         }

@@ -18,8 +18,8 @@
 # Any download, checksum, build, or architecture mismatch aborts with a non-zero exit code.
 set -euo pipefail
 
-SINGBOX_VERSION="1.14.4"
-SINGBOX_MODULE_SUM="h1:KV6J8v1zMUu7BZA93nD9HGMmQnNC46VTuYaKEHkP+gA="
+SINGBOX_VERSION="1.14.9"
+SINGBOX_MODULE_SUM="h1:q/CkUtdghc6I6zhb4NGQJXKgh/xxFS4iYZkCjvinzsI="
 SINGBOX_BUILD_TAGS="with_gvisor,with_clash_api,badlinkname,tfogo_checklinkname0"
 SINGBOX_SOURCE_URL="https://github.com/SagerNet/sing-box/tree/v${SINGBOX_VERSION}"
 

@@ -158,7 +158,8 @@ final class RoutingCoreTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
-        let candidates = [
+        // NUKERO_SINGBOX_BIN: the freshly built pinned binary (scripts/fetch-third-party.sh cache) takes precedence.
+        let candidates = (ProcessInfo.processInfo.environment["NUKERO_SINGBOX_BIN"].map { [$0] } ?? []) + [
             "/usr/local/libexec/nukero-singbox",
             repoRoot.appendingPathComponent("third_party/sing-box").path,
             "/opt/homebrew/bin/sing-box",

@@ -6,6 +6,7 @@
 ## [Unreleased]
 
 ### Изменено
+- **sing-box 1.14.4 → 1.14.9** (кастомная минимальная сборка, хеш модуля проверен через `sum.golang.org`, сборка побайтно воспроизводима). В заметках 1.14.5–1.14.9 уязвимостей нет — обновление ради исправлений совместимости и стабильности; все три закреплённых rule-set проходят `sing-box check`.
 - **VPNGuard теперь называется Nukero** (抜けろ — «проскочи»). Переименовано всё: приложение `Nukero.app` (bundle id `com.nukero.app`), CLI `nukero`, службы `com.nukero.*`, группы `nukero` / `nukero-proxy` / `nukero-tun` и пользователь `_nukero_proxy` (номера GID 888/889/890 прежние), PF-якоря `nukero` и `nukero/egress`, пути `/usr/local/etc/nukero`, `/var/db/nukero`, `/var/run/nukero`, логи `/var/log/nukero-*.log`, deep link `nukero://`, архив релиза `Nukero-macos-arm64.zip`, Swift-пакет `app/NukeroApp`. Установка VPNGuard не обновляется на месте: её нужно удалить старым `uninstall.sh`, перенеся `servers.json`, `rules.json`, `lan_allow.json`, `gid888_lan_allow.txt` и `failover.json` в новые пути.
 
 ### Исправлено

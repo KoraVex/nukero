@@ -179,7 +179,7 @@ final class Phase3RoutingTests: XCTestCase {
     /// The pinned `.srs` files from `scripts/fetch-third-party.sh` must pass the real `sing-box check`
     /// with the exact config `SingBoxBuilder` emits (rule_set referenced from dns.rules and route.rules).
     func testPinnedRulesetsPassRealSingBoxCheck() throws {
-        let singbox = "/usr/local/libexec/nukero-singbox"
+        let singbox = ProcessInfo.processInfo.environment["NUKERO_SINGBOX_BIN"] ?? "/usr/local/libexec/nukero-singbox"
         guard FileManager.default.isExecutableFile(atPath: singbox) else {
             throw XCTSkip("nukero-singbox not installed")
         }
