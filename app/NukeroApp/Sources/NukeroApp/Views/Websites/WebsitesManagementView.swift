@@ -19,6 +19,7 @@ public struct WebsitesManagementView: View {
     @State private var draftDirect: DNSUpstreamConfig? = nil
     @State private var undo: UndoOffer? = nil
     @State private var confirmedId: String? = nil
+    @State private var profileMenuOpen = false
     @FocusState private var finderFocused: Bool
 
     private struct UndoOffer: Equatable {
@@ -74,10 +75,11 @@ public struct WebsitesManagementView: View {
                 title: L("Сайты и домены"),
                 subtitle: L("Какие сайты идут через VPN, а какие мимо")
             ) {
-                RuleProfilesBar(vm: vm) { next, sections, text in
+                RuleProfilesBar(vm: vm, isOpen: $profileMenuOpen) { next, sections, text in
                     commit(next, sections: sections, confirm: nil, text: text)
                 }
             }
+            .zIndex(1)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
@@ -99,6 +101,15 @@ public struct WebsitesManagementView: View {
                 .padding(VGTokens.Spacing.pagePadding)
                 .padding(.bottom, undo == nil ? 0 : 56)
                 .animation(.snappy(duration: 0.2), value: freshDomains.isEmpty)
+            }
+            .overlay {
+                // A click anywhere below the open profile card closes it.
+                if profileMenuOpen {
+                    Color.black.opacity(0.001)
+                        .contentShape(Rectangle())
+                        .onTapGesture { profileMenuOpen = false }
+                        .accessibilityHidden(true)
+                }
             }
         }
         .overlay(alignment: .bottom) {
@@ -153,39 +164,15 @@ public struct WebsitesManagementView: View {
     }
 
     private var presetsCard: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 330), spacing: 0)], alignment: .leading, spacing: 0) {
+        FlowLayout(spacing: 8, lineSpacing: 8) {
             ForEach(presetItems) { item in
-                HStack(spacing: 12) {
-                    SakugaCompactToggle(
-                        isOn: Binding(
-                            get: { vm.rules.presets[keyPath: item.key] },
-                            set: { setPreset(item, $0) }
-                        ),
-                        label: item.title
-                    )
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(item.title)
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(SakugaTheme.ink)
-                            .lineLimit(1)
-                        Text(item.subtitle)
-                            .font(.system(size: 12))
-                            .foregroundStyle(SakugaTheme.dim)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: "questionmark.circle")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(SakugaTheme.dim)
-                        .help(item.help)
-                        .accessibilityLabel(item.help)
-                }
-                .padding(.horizontal, 14)
-                .frame(minHeight: 54)
+                PresetChip(
+                    title: item.title,
+                    hint: "\(item.subtitle). \(item.help)",
+                    isOn: vm.rules.presets[keyPath: item.key]
+                ) { setPreset(item, !vm.rules.presets[keyPath: item.key]) }
             }
         }
-        .padding(.vertical, 2)
-        .lightCard()
     }
 
     private func setPreset(_ item: PresetItem, _ value: Bool) {
@@ -900,6 +887,110 @@ private struct SiteRuleRow: View {
                 withAnimation(.easeOut(duration: 0.2)) { word = false }
             }
         }
+    }
+}
+
+/// A preset as a pill switch: lit when on. The details live in the hover tooltip.
+private struct PresetChip: View {
+    let title: String
+    let hint: String
+    let isOn: Bool
+    let action: () -> Void
+
+    @State private var squash: CGFloat = 1
+    @State private var rect: CGRect = .zero
+    @State private var hovering = false
+    @Environment(\.sakugaFX) private var fx
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
+
+    var body: some View {
+        Button {
+            let calm = quietMode || reduceMotion
+            if !calm {
+                squash = 0.9
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.45)) { squash = 1 }
+                if !isOn { fx?.kira(x: Double(rect.maxX) - 8, y: Double(rect.minY) + 2, r: 8, life: 0.45) }
+            }
+            action()
+        } label: {
+            HStack(spacing: 7) {
+                ZStack {
+                    Circle()
+                        .strokeBorder(isOn ? SakugaTheme.primary : SakugaTheme.dim, lineWidth: 1.5)
+                    if isOn {
+                        Circle().fill(SakugaTheme.primary).padding(2.5)
+                    }
+                }
+                .frame(width: 12, height: 12)
+                .accessibilityHidden(true)
+                Text(title)
+                    .font(.system(size: 13, weight: isOn ? .bold : .semibold))
+                    .foregroundStyle(isOn ? SakugaTheme.ink : SakugaTheme.dim)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .background(Capsule().fill(isOn ? SakugaTheme.primary.opacity(0.2) : (hovering ? SakugaTheme.surface2.opacity(0.6) : SakugaTheme.card)))
+            .overlay(Capsule().strokeBorder(isOn ? SakugaTheme.primary : SakugaTheme.divider, lineWidth: 1.5))
+            .contentShape(Capsule())
+            .scaleEffect(x: 1 + (1 - squash) * 0.25, y: squash)
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .onHover { hovering = $0 }
+        .sakugaStageFrame($rect)
+        .help(hint)
+        .animation(.easeOut(duration: 0.15), value: isOn)
+        .accessibilityLabel(title)
+        .accessibilityValue(isOn ? L("Включено") : L("Отключено"))
+        .accessibilityHint(hint)
+        .accessibilityAddTraits(.isToggle)
+    }
+}
+
+/// Lays children out left to right and wraps to a new line when the row is full.
+private struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+    var lineSpacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let rows = arrange(subviews, width: width)
+        let height = rows.last.map { $0.y + $0.height } ?? 0
+        let used = rows.map(\.width).max() ?? 0
+        return CGSize(width: proposal.width ?? used, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for row in arrange(subviews, width: bounds.width) {
+            var x = bounds.minX
+            for index in row.indices {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: bounds.minY + row.y), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+        }
+    }
+
+    private struct Row { var indices: [Int] = []; var y: CGFloat = 0; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> [Row] {
+        var rows: [Row] = []
+        var current = Row()
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            let needed = current.indices.isEmpty ? size.width : current.width + spacing + size.width
+            if !current.indices.isEmpty && needed > width {
+                rows.append(current)
+                current = Row(y: current.y + current.height + lineSpacing)
+            }
+            current.width = current.indices.isEmpty ? size.width : current.width + spacing + size.width
+            current.height = max(current.height, size.height)
+            current.indices.append(index)
+        }
+        if !current.indices.isEmpty { rows.append(current) }
+        return rows
     }
 }
 

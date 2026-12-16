@@ -10961,18 +10961,18 @@
         }
       }
     },
-    "Мои профили (заменяют все правила)" : {
+    "Мои профили — заменяют все правила" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "My profiles (replace all rules)"
+            "value" : "My profiles — replace all rules"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "我的配置（替换所有规则）"
+            "value" : "我的配置 — 替换所有规则"
           }
         }
       }
@@ -11249,18 +11249,18 @@
         }
       }
     },
-    "Режимы (меняют только пресеты)" : {
+    "Режимы — меняют только наборы" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Modes (change presets only)"
+            "value" : "Modes — change only presets"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "模式（仅更改预设）"
+            "value" : "模式 — 仅更改预设"
           }
         }
       }
@@ -17165,6 +17165,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已存在：%@"
+          }
+        }
+      }
+    },
+    "Профиль правил" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rule profile"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "规则配置"
           }
         }
       }
