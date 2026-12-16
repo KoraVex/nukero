@@ -353,22 +353,6 @@
         }
       }
     },
-    "1. Процесс / Хост" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1. Process / Host"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1. 进程 / 主机"
-          }
-        }
-      }
-    },
     "2. Сервер" : {
       "localizations" : {
         "en" : {
@@ -385,22 +369,6 @@
         }
       }
     },
-    "2. Сработавшее правило" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "2. Matched rule"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "2. 命中的规则"
-          }
-        }
-      }
-    },
     "3. Запуск" : {
       "localizations" : {
         "en" : {
@@ -413,22 +381,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "3. 启动"
-          }
-        }
-      }
-    },
-    "4. Маршрут / Выход" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "4. Route / Egress"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "4. 路由 / 出口"
           }
         }
       }
@@ -477,22 +429,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clash API 正在重连：%@"
-          }
-        }
-      }
-    },
-    "Clash API подключён (127.0.0.1:9090)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clash API connected (127.0.0.1:9090)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clash API 已连接（127.0.0.1:9090）"
           }
         }
       }
@@ -977,38 +913,6 @@
         }
       }
     },
-    "Активно" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Active"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "活动"
-          }
-        }
-      }
-    },
-    "Активные сессии (%@)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Active sessions (%@)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "活动会话（%@）"
-          }
-        }
-      }
-    },
     "Актуальная версия уже установлена" : {
       "localizations" : {
         "en" : {
@@ -1409,38 +1313,6 @@
         }
       }
     },
-    "Весь «%@» → Напрямую (Direct)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All of “%@” → Direct"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "整个“%@”→ 直连（Direct）"
-          }
-        }
-      }
-    },
-    "Весь «%@» → Через VPN" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All of “%@” → Via VPN"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "整个“%@”→ 走 VPN"
-          }
-        }
-      }
-    },
     "Ветка HEAD %@ • новых коммитов: %@" : {
       "localizations" : {
         "en" : {
@@ -1569,22 +1441,6 @@
         }
       }
     },
-    "Возобновить" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Resume"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "恢复"
-          }
-        }
-      }
-    },
     "Возобновление защиты Nukero..." : {
       "localizations" : {
         "en" : {
@@ -1645,22 +1501,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "所有检查通过：无泄漏！"
-          }
-        }
-      }
-    },
-    "Все сетевые сессии завершены или sing-box находится в режиме ожидания." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All network sessions have ended or sing-box is idle."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "所有网络会话已结束，或 sing-box 处于空闲状态。"
           }
         }
       }
@@ -2097,22 +1937,6 @@
         }
       }
     },
-    "Вычислено sing-box в реальном времени (Clash API)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Computed by sing-box in real time (Clash API)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "由 sing-box 实时计算（Clash API）"
-          }
-        }
-      }
-    },
     "Готовая сборка: подпись Ed25519, SHA-256 и автоперезапуск" : {
       "localizations" : {
         "en" : {
@@ -2125,54 +1949,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正式版构建：Ed25519 签名、SHA-256 校验和自动重启"
-          }
-        }
-      }
-    },
-    "Группировать" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Group"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "分组"
-          }
-        }
-      }
-    },
-    "Группировать повторяющиеся потоки по приложению и домену" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Group repeated flows by app and domain"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按应用和域名合并重复的流量"
-          }
-        }
-      }
-    },
-    "Группы соединений (%@ из %@)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connection groups (%@ of %@)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接分组（%@ / %@）"
           }
         }
       }
@@ -2433,70 +2209,6 @@
         }
       }
     },
-    "Домен «%@» → Заблокировать" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Domain “%@” → Block"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "域名“%@”→ 阻止"
-          }
-        }
-      }
-    },
-    "Домен «%@» → Напрямую (Direct)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Domain “%@” → Direct"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "域名“%@”→ 直连（Direct）"
-          }
-        }
-      }
-    },
-    "Домен «%@» → Через VPN" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Domain “%@” → Via VPN"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "域名“%@”→ 走 VPN"
-          }
-        }
-      }
-    },
-    "Домен: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Domain: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "域名：%@"
-          }
-        }
-      }
-    },
     "Дополнительные действия" : {
       "localizations" : {
         "en" : {
@@ -2657,22 +2369,6 @@
         }
       }
     },
-    "Завершено" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Closed"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已结束"
-          }
-        }
-      }
-    },
     "Загрузка" : {
       "localizations" : {
         "en" : {
@@ -2769,22 +2465,6 @@
         }
       }
     },
-    "Закрыть все" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Close all"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "全部关闭"
-          }
-        }
-      }
-    },
     "Закрыть все соединения?" : {
       "localizations" : {
         "en" : {
@@ -2797,22 +2477,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭所有连接？"
-          }
-        }
-      }
-    },
-    "Закрыть соединение?" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Close connection?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭连接？"
           }
         }
       }
@@ -3121,54 +2785,6 @@
         }
       }
     },
-    "Инспектор маршрута (Explain)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Route inspector (Explain)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "路由检查器（Explain）"
-          }
-        }
-      }
-    },
-    "Инспектор маршрута (Live Runtime)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Route inspector (Live Runtime)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "路由检查器（Live Runtime）"
-          }
-        }
-      }
-    },
-    "Инспектор маршрута для %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Route inspector for %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 的路由检查器"
-          }
-        }
-      }
-    },
     "Как в системе" : {
       "localizations" : {
         "en" : {
@@ -3457,38 +3073,6 @@
         }
       }
     },
-    "Копировать путь (%@)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy path (%@)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "复制路径（%@）"
-          }
-        }
-      }
-    },
-    "Копировать хост (%@)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy host (%@)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "复制主机（%@）"
-          }
-        }
-      }
-    },
     "Локальная пересборка из репозитория (для разработки)" : {
       "localizations" : {
         "en" : {
@@ -3517,38 +3101,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本地构建已是最新"
-          }
-        }
-      }
-    },
-    "Маршрут: напрямую" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Route: direct"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "路由：直连"
-          }
-        }
-      }
-    },
-    "Маршрут: через туннель" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Route: via tunnel"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "路由：走隧道"
           }
         }
       }
@@ -3725,70 +3277,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "查找当前 Wi-Fi 本地子网中的设备"
-          }
-        }
-      }
-    },
-    "Направить %@ напрямую" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send %@ directly"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "让 %@ 直连"
-          }
-        }
-      }
-    },
-    "Направить %@ через туннель" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send %@ through the tunnel"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "让 %@ 走隧道"
-          }
-        }
-      }
-    },
-    "Направить процесс напрямую" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send process directly"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "让进程直连"
-          }
-        }
-      }
-    },
-    "Направить процесс через туннель" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send process through the tunnel"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "让进程走隧道"
           }
         }
       }
@@ -5297,22 +4785,6 @@
         }
       }
     },
-    "Ожидание запуска sing-box…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Waiting for sing-box to start…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在等待 sing-box 启动…"
-          }
-        }
-      }
-    },
     "Основной сервер %@ снова отвечает — защита вернулась на него" : {
       "localizations" : {
         "en" : {
@@ -5437,22 +4909,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭 Nukero 保护"
-          }
-        }
-      }
-    },
-    "Открыть инспектор маршрута" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open route inspector"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开路由检查器"
           }
         }
       }
@@ -5969,22 +5425,6 @@
         }
       }
     },
-    "Ошибка подключения к Clash API: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clash API connection error: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clash API 连接错误：%@"
-          }
-        }
-      }
-    },
     "Ошибка подключения: %@" : {
       "localizations" : {
         "en" : {
@@ -6241,22 +5681,6 @@
         }
       }
     },
-    "Пауза при наведении" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pause on hover"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "悬停时暂停"
-          }
-        }
-      }
-    },
     "Перезапустить" : {
       "localizations" : {
         "en" : {
@@ -6365,70 +5789,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在切换服务器…"
-          }
-        }
-      }
-    },
-    "Переключить %@ напрямую" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Switch %@ to direct"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将 %@ 切换为直连"
-          }
-        }
-      }
-    },
-    "Переключить %@ через туннель" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Switch %@ to the tunnel"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将 %@ 切换为走隧道"
-          }
-        }
-      }
-    },
-    "Переключить процесс напрямую" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Switch process to direct"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将进程切换为直连"
-          }
-        }
-      }
-    },
-    "Переключить процесс через туннель" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Switch process to the tunnel"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将进程切换为走隧道"
           }
         }
       }
@@ -6577,22 +5937,6 @@
         }
       }
     },
-    "Подключение к Clash API (sing-box)…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connecting to Clash API (sing-box)…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在连接 Clash API（sing-box）…"
-          }
-        }
-      }
-    },
     "Подключение…" : {
       "localizations" : {
         "en" : {
@@ -6605,22 +5949,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在连接…"
-          }
-        }
-      }
-    },
-    "Подключено" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connected"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已连接"
           }
         }
       }
@@ -6753,22 +6081,6 @@
         }
       }
     },
-    "Поиск по процессу, домену или IP…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Search by process, domain or IP…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按进程、域名或 IP 搜索…"
-          }
-        }
-      }
-    },
     "Поиск среди установленных приложений…" : {
       "localizations" : {
         "en" : {
@@ -6865,22 +6177,6 @@
         }
       }
     },
-    "Попробуйте изменить поисковый запрос или фильтр маршрутизации." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Try a different search or routing filter."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请尝试其他搜索词或路由筛选条件。"
-          }
-        }
-      }
-    },
     "После включения весь трафик пойдёт через туннель, а утечки IP и DNS будут заблокированы ядром macOS." : {
       "localizations" : {
         "en" : {
@@ -6925,22 +6221,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "规则已成功应用到 sing-box"
-          }
-        }
-      }
-    },
-    "Правый клик или переключатель Туннель/Напрямую — правило в 1 клик" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Right-click or the Tunnel/Direct switch — a rule in one click"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "右键或使用“隧道/直连”开关，一键创建规则"
           }
         }
       }
@@ -6993,54 +6273,6 @@
         }
       }
     },
-    "Приложение «%@» → Заблокировать" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App “%@” → Block"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "应用“%@”→ 阻止"
-          }
-        }
-      }
-    },
-    "Приложение «%@» → Напрямую (Direct)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App “%@” → Direct"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "应用“%@”→ 直连（Direct）"
-          }
-        }
-      }
-    },
-    "Приложение «%@» → Через VPN" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App “%@” → Via VPN"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "应用“%@”→ 走 VPN"
-          }
-        }
-      }
-    },
     "Приложение обновилось — синхронизируйте Kill-Switch, демоны и CLI с новой версией. Потребуется Touch ID." : {
       "localizations" : {
         "en" : {
@@ -7069,22 +6301,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "该应用已添加"
-          }
-        }
-      }
-    },
-    "Приложение: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "应用：%@"
           }
         }
       }
@@ -7457,22 +6673,6 @@
         }
       }
     },
-    "Путь скопирован в буфер" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Path copied to clipboard"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "路径已复制到剪贴板"
-          }
-        }
-      }
-    },
     "Рабочих серверов нет, повтор через %@ с. Kill-Switch остаётся активным." : {
       "localizations" : {
         "en" : {
@@ -7505,38 +6705,6 @@
         }
       }
     },
-    "Разорвать все соединения %@ к %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drop all %@ connections to %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "断开 %@ 到 %@ 的所有连接"
-          }
-        }
-      }
-    },
-    "Разорвать все соединения этой группы" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drop all connections in this group"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "断开该分组中的所有连接"
-          }
-        }
-      }
-    },
     "Разорвать соединение" : {
       "localizations" : {
         "en" : {
@@ -7549,54 +6717,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "断开连接"
-          }
-        }
-      }
-    },
-    "Разорвать соединение %@ с %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drop the %@ connection to %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "断开 %@ 到 %@ 的连接"
-          }
-        }
-      }
-    },
-    "Разорвать соединение процесса %@ с %@?" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drop the connection of process %@ to %@?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "断开进程 %@ 到 %@ 的连接？"
-          }
-        }
-      }
-    },
-    "Разорвать это соединение" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drop this connection"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "断开此连接"
           }
         }
       }
@@ -7661,22 +6781,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "从二维码识别链接或配置（图片文件或剪贴板截图）"
-          }
-        }
-      }
-    },
-    "Режим DNS из метаданных соединения" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DNS mode from connection metadata"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "来自连接元数据的 DNS 模式"
           }
         }
       }
@@ -9169,22 +8273,6 @@
         }
       }
     },
-    "Хост скопирован" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Host copied"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "主机已复制"
-          }
-        }
-      }
-    },
     "Через VPN-туннель (%@)" : {
       "localizations" : {
         "en" : {
@@ -9245,22 +8333,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "导出支持报告…"
-          }
-        }
-      }
-    },
-    "Это действие принудительно разорвёт все текущие сетевые сессии, проходящие через sing-box." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This will forcibly drop all current network sessions going through sing-box."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此操作将强制断开所有经过 sing-box 的当前网络会话。"
           }
         }
       }
@@ -17181,6 +16253,838 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "规则配置"
+          }
+        }
+      }
+    },
+    "%@ — всегда" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — always"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — 始终"
+          }
+        }
+      }
+    },
+    "Адрес скопирован" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Address copied"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "地址已复制"
+          }
+        }
+      }
+    },
+    "Ваш сайт: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your site: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "您的网站：%@"
+          }
+        }
+      }
+    },
+    "Веб-страницы (Safari и др.)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web pages (Safari etc.)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网页（Safari 等）"
+          }
+        }
+      }
+    },
+    "Все программы переподключатся заново. Открытые загрузки и звонки прервутся." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All programs will reconnect. Open downloads and calls will be interrupted."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有程序将重新连接。正在进行的下载和通话会中断。"
+          }
+        }
+      }
+    },
+    "Действия" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "操作"
+          }
+        }
+      }
+    },
+    "Действия для %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actions for %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 的操作"
+          }
+        }
+      }
+    },
+    "Ещё" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更多"
+          }
+        }
+      }
+    },
+    "Заблокировать программу" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Block the program"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阻止该程序"
+          }
+        }
+      }
+    },
+    "Заблокировать сайт" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Block the site"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阻止该网站"
+          }
+        }
+      }
+    },
+    "Замерло, пока курсор на списке" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frozen while the pointer is on the list"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指针在列表上时已冻结"
+          }
+        }
+      }
+    },
+    "Какие программы сейчас пользуются интернетом и каким путём" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which programs use the internet right now, and which way"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "哪些程序正在使用网络，以及走哪条路径"
+          }
+        }
+      }
+    },
+    "Локальная сеть" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local network"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地网络"
+          }
+        }
+      }
+    },
+    "Набор «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preset “%@”"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预设「%@」"
+          }
+        }
+      }
+    },
+    "Нажмите на программу, чтобы увидеть её сайты. ⋯ — изменить путь." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click a program to see its sites. ⋯ changes the route."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点击程序查看其网站。⋯ 可更改路径。"
+          }
+        }
+      }
+    },
+    "Найти программу или сайт" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find a program or site"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查找程序或网站"
+          }
+        }
+      }
+    },
+    "Не удалось получить список соединений: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t get the connection list: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法获取连接列表：%@"
+          }
+        }
+      }
+    },
+    "Обновления macOS" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS updates"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 更新"
+          }
+        }
+      }
+    },
+    "Обновляется вживую" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updating live"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时更新"
+          }
+        }
+      }
+    },
+    "Остальное идёт напрямую" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything else goes direct"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其余流量直连"
+          }
+        }
+      }
+    },
+    "Остальное идёт через туннель" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything else goes through the tunnel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其余流量走隧道"
+          }
+        }
+      }
+    },
+    "Открыть в «Приложениях»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in Apps"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“应用”中打开"
+          }
+        }
+      }
+    },
+    "Подключаемся к туннелю…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecting to the tunnel…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在连接隧道…"
+          }
+        }
+      }
+    },
+    "Показать сайты программы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the program’s sites"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示该程序的网站"
+          }
+        }
+      }
+    },
+    "Показывать IP-адреса" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show IP addresses"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示 IP 地址"
+          }
+        }
+      }
+    },
+    "Попробуйте другой запрос или фильтр." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try another search or filter."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请尝试其他搜索词或筛选。"
+          }
+        }
+      }
+    },
+    "Почему этим путём?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Why this route?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为什么走这条路径？"
+          }
+        }
+      }
+    },
+    "Правило для IP-адреса" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IP address rule"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IP 地址规则"
+          }
+        }
+      }
+    },
+    "Правило для сайта: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Site rule: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网站规则：%@"
+          }
+        }
+      }
+    },
+    "Правило приложения: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App rule: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用规则：%@"
+          }
+        }
+      }
+    },
+    "Проверка сертификатов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certificate checks"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "证书校验"
+          }
+        }
+      }
+    },
+    "Программа %@ открыла %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ opened %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "程序 %@ 打开了 %@"
+          }
+        }
+      }
+    },
+    "Продолжить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续"
+          }
+        }
+      }
+    },
+    "Путь: напрямую, с вашего обычного IP" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Route: direct, from your usual IP"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路径：直连，使用您的常规 IP"
+          }
+        }
+      }
+    },
+    "Путь: через туннель (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Route: through the tunnel (%@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "路径：经隧道（%@）"
+          }
+        }
+      }
+    },
+    "Разорвать все соединения…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop all connections…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "断开所有连接…"
+          }
+        }
+      }
+    },
+    "Разорвать соединения программы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop the program’s connections"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "断开该程序的连接"
+          }
+        }
+      }
+    },
+    "Сейчас ни одна программа не пользуется интернетом." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No program is using the internet right now."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前没有程序在使用网络。"
+          }
+        }
+      }
+    },
+    "Синхронизация времени" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time sync"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "时间同步"
+          }
+        }
+      }
+    },
+    "Системный DNS" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System DNS"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统 DNS"
+          }
+        }
+      }
+    },
+    "Скрывать системные службы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide system services"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏系统服务"
+          }
+        }
+      }
+    },
+    "Смешанно" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mixed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "混合"
+          }
+        }
+      }
+    },
+    "Список замирает, пока курсор на нём" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The list freezes while the pointer is on it"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指针停在列表上时列表会冻结"
+          }
+        }
+      }
+    },
+    "Сработало: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matched: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "命中：%@"
+          }
+        }
+      }
+    },
+    "Уведомления Apple" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple notifications"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple 通知"
+          }
+        }
+      }
+    },
+    "Фоновые загрузки macOS" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS background downloads"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 后台下载"
+          }
+        }
+      }
+    },
+    "Часть сайтов идёт через туннель, часть — напрямую" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some sites go through the tunnel, some go direct"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "部分网站走隧道，部分直连"
+          }
+        }
+      }
+    },
+    "ваш сервер" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "your server"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "您的服务器"
+          }
+        }
+      }
+    },
+    "сайтов: %@ · соединений: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sites: %@ · connections: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网站：%@ · 连接：%@"
+          }
+        }
+      }
+    },
+    "сейчас" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "current"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前"
+          }
+        }
+      }
+    },
+    "системная служба" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "system service"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统服务"
+          }
+        }
+      }
+    },
+    "системная служба WebKit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebKit system service"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebKit 系统服务"
           }
         }
       }

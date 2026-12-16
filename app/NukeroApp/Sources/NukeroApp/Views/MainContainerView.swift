@@ -388,7 +388,7 @@ public struct MainContainerView: View {
                     case .websites:
                         WebsitesManagementView(vm: vm)
                     case .traffic:
-                        TrafficMonitorView(vm: vm)
+                        TrafficMonitorView(vm: vm) { selectSection(.apps) }
                     case .server:
                         ServerConfigView(vm: vm)
                     case .diagnostics:

@@ -855,7 +855,7 @@ private struct SiteRuleRow: View {
                 Button(rule.enabled ? L("Приостановить правило") : L("Включить правило"),
                        systemImage: rule.enabled ? "pause" : "play",
                        action: onTogglePause)
-                Divider()
+                Divider().overlay(SakugaTheme.divider)
                 Button(L("Удалить правило"), systemImage: "trash", role: .destructive, action: onDelete)
             } label: {
                 Image(systemName: "ellipsis")

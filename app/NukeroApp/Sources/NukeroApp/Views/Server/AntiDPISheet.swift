@@ -81,7 +81,7 @@ struct AntiDPISheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             VStack(alignment: .leading, spacing: 14) {
                 switch info.applicability {
@@ -120,7 +120,7 @@ struct AntiDPISheet: View {
             }
             .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             HStack {
                 SakugaButton(L("Отмена"), variant: .secondary, impact: .light, compact: true) {

@@ -147,7 +147,7 @@ public struct VGPageHeader<Actions: View>: View {
             .padding(.vertical, VGTokens.Spacing.cardPaddingCompact)
             .background(SakugaTheme.card)
 
-            Divider()
+            Divider().overlay(SakugaTheme.divider)
                 .opacity(0.6)
         }
     }
@@ -518,7 +518,7 @@ public struct VGUnsavedChangesBar: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
             HStack(spacing: VGTokens.Spacing.gridGap) {
                 HStack(spacing: VGTokens.Spacing.inlineGap) {
                     Circle()

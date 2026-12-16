@@ -767,7 +767,7 @@ public struct ServerConfigView: View {
                 Text(L("Отправляется HWID устройства"))
             }
             if sub.webPageUrl != nil || sub.supportUrl != nil {
-                Divider()
+                Divider().overlay(SakugaTheme.divider)
             }
             if let web = sub.webPageUrl, let url = safeHTTPSURL(web) {
                 Button(L("Личный кабинет")) { NSWorkspace.shared.open(url) }
@@ -775,7 +775,7 @@ public struct ServerConfigView: View {
             if let support = sub.supportUrl, let url = safeHTTPSURL(support) {
                 Button(L("Поддержка")) { NSWorkspace.shared.open(url) }
             }
-            Divider()
+            Divider().overlay(SakugaTheme.divider)
             Button(role: .destructive) {
                 subscriptionToDelete = sub
                 showingDeleteSubConfirmation = true
@@ -921,7 +921,7 @@ public struct ServerConfigView: View {
                 }
 
                 if !candidates.isEmpty {
-                    Divider()
+                    Divider().overlay(SakugaTheme.divider)
                     ForEach(candidates) { candidate in
                         Button {
                             Task { _ = await vm.setServerRelay(id: server.id, relayServerId: candidate.id) }
@@ -947,7 +947,7 @@ public struct ServerConfigView: View {
         }
 
         if !server.isActive {
-            Divider()
+            Divider().overlay(SakugaTheme.divider)
             Button(role: .destructive) {
                 serverToDelete = server
                 showingDeleteConfirmation = true
@@ -1071,7 +1071,7 @@ private struct AddServerSheet: View {
             }
             .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             Group {
                 if mode == .profile {
@@ -1101,7 +1101,7 @@ private struct AddServerSheet: View {
             }
             .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             HStack {
                 SakugaButton(L("Закрыть"), variant: .secondary, impact: .light, compact: true) {
@@ -1255,7 +1255,7 @@ private struct ReplaceServerConfigSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             VStack(alignment: .leading, spacing: 14) {
                 ServerConfigInputField(text: $input, placeholder: L("Новая ссылка, ключ vpn:// или содержимое .conf"))
@@ -1268,7 +1268,7 @@ private struct ReplaceServerConfigSheet: View {
             }
             .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             HStack {
                 SakugaButton(L("Отмена"), variant: .secondary, impact: .light, compact: true) {
@@ -1363,7 +1363,7 @@ private struct RenameServerSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             VStack(alignment: .leading, spacing: 10) {
                 ServerNameField(name: $name, placeholder: L("Название"))
@@ -1374,7 +1374,7 @@ private struct RenameServerSheet: View {
             }
             .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             HStack {
                 SakugaButton(L("Отмена"), variant: .secondary, impact: .light, compact: true) {

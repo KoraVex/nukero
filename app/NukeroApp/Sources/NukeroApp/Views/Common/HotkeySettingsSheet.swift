@@ -19,7 +19,7 @@ struct HotkeySettingsSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             VStack(alignment: .leading, spacing: 14) {
                 SakugaCheckbox(isChecked: Binding(
@@ -65,7 +65,7 @@ struct HotkeySettingsSheet: View {
             }
             .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             HStack {
                 Spacer()

@@ -219,7 +219,7 @@ public struct MenuBarExtraView: View {
                             }
                         ))
 
-                        Divider()
+                        Divider().overlay(SakugaTheme.divider)
 
                         Button(L("Выйти из Nukero"), role: .destructive) {
                             NSApp.terminate(nil)
