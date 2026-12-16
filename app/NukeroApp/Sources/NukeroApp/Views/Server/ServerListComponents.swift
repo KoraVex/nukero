@@ -114,8 +114,10 @@ struct ServerRow<MenuContent: View>: View {
                 .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(SakugaTheme.divider, lineWidth: 1.5))
                 .frame(width: Self.chipWidth, alignment: .leading)
 
-            status
-                .frame(width: Self.statusWidth, alignment: .trailing)
+            // A fixed slot even with nothing to show, so every row keeps the same columns.
+            Color.clear
+                .frame(width: Self.statusWidth, height: 1)
+                .overlay(alignment: .trailing) { status }
 
             Menu { menu() } label: {
                 Image(systemName: "ellipsis")
@@ -174,7 +176,7 @@ struct ServerRow<MenuContent: View>: View {
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), alignment: .topLeading)], alignment: .leading, spacing: 10) {
                 detail(L("Адрес"), "\(server.host):\(server.port)", copy: true)
-                detail(L("Протокол"), [server.protocolDisplay, server.flow.map(VGFormatters.formatProtocol)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                detail(L("Протокол"), protocolLine)
                 if let sni = server.sni, !sni.isEmpty { detail("SNI", sni) }
                 if !server.isAmneziaWG { detail(L("Входной релей"), server.relayServerName ?? L("напрямую")) }
             }
@@ -208,6 +210,11 @@ struct ServerRow<MenuContent: View>: View {
         .padding(.leading, 52)
         .padding(.trailing, 12)
         .padding(.bottom, 12)
+    }
+
+    private var protocolLine: String {
+        guard let flow = server.flow, !flow.isEmpty else { return server.protocolDisplay }
+        return "\(server.protocolDisplay) · \(VGFormatters.formatProtocol(flow))"
     }
 
     private func detail(_ label: String, _ value: String, copy: Bool = false) -> some View {
