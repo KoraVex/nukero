@@ -14,7 +14,7 @@ struct BackupServersSheet: View {
             BackupServersContent(vm: vm) { dismiss() }
         }
         .frame(width: 520)
-        .frame(minHeight: 420)
+        .frame(minHeight: 460, idealHeight: 580)
     }
 }
 

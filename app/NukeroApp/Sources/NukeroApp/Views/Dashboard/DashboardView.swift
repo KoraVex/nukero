@@ -136,6 +136,9 @@ public struct DashboardView: View {
                 .padding(VGTokens.Spacing.pagePadding)
             }
         }
+        .sheet(isPresented: $showingBackups) {
+            BackupServersSheet(vm: vm)
+        }
     }
 
     // MARK: - Hero
@@ -730,9 +733,6 @@ public struct DashboardView: View {
                 .foregroundStyle(SakugaTheme.accentText)
                 .disabled(!vm.isFailoverAvailable || vm.servers.count < 2)
                 .help(L("Выбрать, на какие серверы и в каком порядке переключаться при сбое"))
-                .sheet(isPresented: $showingBackups) {
-                    BackupServersSheet(vm: vm)
-                }
             SakugaCompactToggle(
                 isOn: Binding(get: { vm.autoFailoverEnabled }, set: { on in Task { await vm.setAutoFailover(on) } }),
                 label: L("Автопереключение")
