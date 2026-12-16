@@ -56,7 +56,7 @@ public struct AppsManagementView: View {
                 title: L("Приложения"),
                 subtitle: L("Какие программы идут через VPN, а какие мимо")
             ) {
-                SakugaButton(L("Добавить приложение"), systemImage: "plus", variant: .primary, impact: .medium, compact: true) {
+                SakugaButton(L("Добавить приложение"), systemImage: "plus", variant: .primary, impact: .medium, compact: true, opensSheet: true) {
                     pickerRequest = PickerRequest(query: "")
                 }
             }

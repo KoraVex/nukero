@@ -25,6 +25,10 @@ public struct SakugaButton: View {
     let compact: Bool
     let iconOnly: Bool
     let isLoading: Bool
+    /// The action opens or closes a sheet, or opens a file panel. AppKit slides those in on the main thread and blocks
+    /// it for ~170 ms, which would freeze any effect started on the same click; so such a button plays
+    /// only a light squash and runs the action a beat later.
+    let opensSheet: Bool
     let action: () -> Void
 
     @Environment(\.sakugaFX) private var fx
@@ -48,6 +52,7 @@ public struct SakugaButton: View {
         compact: Bool = false,
         iconOnly: Bool = false,
         isLoading: Bool = false,
+        opensSheet: Bool = false,
         action: @escaping () -> Void
     ) {
         self.title = title
@@ -58,6 +63,7 @@ public struct SakugaButton: View {
         self.compact = compact
         self.iconOnly = iconOnly
         self.isLoading = isLoading
+        self.opensSheet = opensSheet
         self.action = action
     }
 
@@ -149,7 +155,7 @@ public struct SakugaButton: View {
                             scaleX = variant == .primary ? 1.04 : 1.02
                             scaleY = variant == .primary ? 0.9 : 0.94
                         }
-                        if impact == .high {
+                        if impact == .high && !opensSheet {
                             fx?.triggerButtonPress(rect: stageRect)
                         }
                     }
@@ -168,6 +174,21 @@ public struct SakugaButton: View {
 
     private func fireAction() {
         guard isEnabled, !isLoading else { return }
+        if opensSheet {
+            guard !isCalm else { action(); return }
+            withAnimation(.spring(response: 0.16, dampingFraction: 0.6)) {
+                scaleX = 1.03
+                scaleY = 0.93
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.62)) {
+                    scaleX = 1.0
+                    scaleY = 1.0
+                }
+                action()
+            }
+            return
+        }
         if !isCalm {
             switch impact {
             case .high:

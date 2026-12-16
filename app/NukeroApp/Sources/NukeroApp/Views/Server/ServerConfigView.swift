@@ -299,7 +299,7 @@ public struct ServerConfigView: View {
                     .fixedSize()
                 }
 
-                SakugaButton(L("Запасные серверы"), systemImage: "list.number", variant: .secondary, impact: .medium, compact: true) {
+                SakugaButton(L("Запасные серверы"), systemImage: "list.number", variant: .secondary, impact: .medium, compact: true, opensSheet: true) {
                     showingBackupServers = true
                 }
                 .disabled(!vm.isFailoverAvailable || vm.servers.count < 2)

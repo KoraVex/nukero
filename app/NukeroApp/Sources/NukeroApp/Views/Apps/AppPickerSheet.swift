@@ -37,7 +37,7 @@ public struct AppPickerSheet: View {
 
                 Spacer()
 
-                SakugaButton(L("Выбрать .app…"), variant: .secondary, impact: .light, compact: true) {
+                SakugaButton(L("Выбрать .app…"), variant: .secondary, impact: .light, compact: true, opensSheet: true) {
                     openFilePicker()
                 }
             }
@@ -88,7 +88,7 @@ public struct AppPickerSheet: View {
                                 if isAlreadyAdded {
                                     VGStatusBadge(L("Добавлено"), tone: .neutral)
                                 } else {
-                                    SakugaButton(L("Добавить"), variant: .primary, impact: .medium, compact: true) {
+                                    SakugaButton(L("Добавить"), variant: .primary, impact: .medium, compact: true, opensSheet: true) {
                                         vm.addApp(name: app.name, bundlePath: app.path, action: .proxy)
                                         dismiss()
                                     }
@@ -108,7 +108,7 @@ public struct AppPickerSheet: View {
 
             HStack {
                 Spacer()
-                SakugaButton(L("Закрыть"), variant: .secondary, impact: .light, compact: true) {
+                SakugaButton(L("Закрыть"), variant: .secondary, impact: .light, compact: true, opensSheet: true) {
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)

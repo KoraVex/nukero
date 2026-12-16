@@ -48,7 +48,7 @@ struct SettingsView: View {
                             HStack(spacing: VGPrimitives.Space.s10) {
                                 HotkeyKeycaps(display: GlobalHotkeyManager.shared.shortcut.display,
                                               isEnabled: GlobalHotkeyManager.shared.isEnabled)
-                                SakugaButton(L("Настроить"), variant: .secondary, impact: .light, compact: true) {
+                                SakugaButton(L("Настроить"), variant: .secondary, impact: .light, compact: true, opensSheet: true) {
                                     showingHotkeySettings = true
                                 }
                             }
@@ -62,7 +62,7 @@ struct SettingsView: View {
 
                     section(L("Резервная копия")) {
                         row(L("Серверы, подписки и правила"), L("Зашифрованный файл: сохраните его или восстановите из него")) {
-                            SakugaButton(L("Резервная копия…"), systemImage: "archivebox", variant: .secondary, impact: .light, compact: true) {
+                            SakugaButton(L("Резервная копия…"), systemImage: "archivebox", variant: .secondary, impact: .light, compact: true, opensSheet: true) {
                                 showingBackupSheet = true
                             }
                         }
@@ -92,7 +92,7 @@ struct SettingsView: View {
                                   isOn: $autoReports)
                         divider
                         row(L("Оценить Nukero"), L("Пара слов помогает понять, что улучшать")) {
-                            SakugaButton(L("Написать отзыв"), systemImage: "star.bubble", variant: .secondary, impact: .light, compact: true) {
+                            SakugaButton(L("Написать отзыв"), systemImage: "star.bubble", variant: .secondary, impact: .light, compact: true, opensSheet: true) {
                                 vm.showingFeedbackSheet = true
                             }
                         }

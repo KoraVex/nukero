@@ -85,7 +85,7 @@ struct ServerConfigInputField: View {
                     }
                 }
 
-                SakugaButton(L("Выбрать файл…"), systemImage: "folder", variant: .secondary, impact: .light, compact: true) {
+                SakugaButton(L("Выбрать файл…"), systemImage: "folder", variant: .secondary, impact: .light, compact: true, opensSheet: true) {
                     showingFileImporter = true
                 }
                 .help(L("Файлы .conf, .vpn, .txt, .json или изображения QR. Можно перетащить файл в поле."))
