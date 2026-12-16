@@ -593,6 +593,21 @@ public struct DashboardView: View {
                 Rectangle().fill(SakugaTheme.divider).frame(height: 1).accessibilityHidden(true)
 
                 failoverRow
+
+                Spacer(minLength: 0)
+
+                SakugaButton(
+                    vm.failoverBackupOrder == nil ? L("Запасные серверы") : L("Запасные серверы · ваш порядок"),
+                    systemImage: "list.number",
+                    variant: .secondary,
+                    impact: .medium,
+                    fullWidth: true,
+                    compact: true
+                ) {
+                    showingBackups = true
+                }
+                .disabled(!vm.isFailoverAvailable || vm.servers.count < 2)
+                .help(L("Выбрать, на какие серверы и в каком порядке переключаться при сбое"))
             }
             .frame(maxHeight: .infinity, alignment: .top)
         }
@@ -727,12 +742,6 @@ public struct DashboardView: View {
                     .font(VGTokens.Typography.captionEmphasis)
                     .foregroundStyle(SakugaTheme.accentText)
             }
-            Button(L("Запасные")) { showingBackups = true }
-                .buttonStyle(.plain)
-                .font(VGTokens.Typography.captionEmphasis)
-                .foregroundStyle(SakugaTheme.accentText)
-                .disabled(!vm.isFailoverAvailable || vm.servers.count < 2)
-                .help(L("Выбрать, на какие серверы и в каком порядке переключаться при сбое"))
             SakugaCompactToggle(
                 isOn: Binding(get: { vm.autoFailoverEnabled }, set: { on in Task { await vm.setAutoFailover(on) } }),
                 label: L("Автопереключение")

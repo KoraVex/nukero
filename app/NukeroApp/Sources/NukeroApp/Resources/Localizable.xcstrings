@@ -16321,22 +16321,6 @@
         }
       }
     },
-    "Запасные": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Backups"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "备用"
-          }
-        }
-      }
-    },
     "Запасные серверы": {
       "localizations": {
         "en": {
@@ -16445,6 +16429,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "当前：%@"
+          }
+        }
+      }
+    },
+    "Запасные серверы · ваш порядок": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup servers · your order"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备用服务器 · 自定义顺序"
           }
         }
       }
