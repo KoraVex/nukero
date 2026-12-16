@@ -49,7 +49,7 @@ public enum SakugaTheme {
         static let cardDark = NSColor(srgbRed: 0.114, green: 0.102, blue: 0.235, alpha: 1.0)      // #1D1A3C
         static let surface2Dark = NSColor(srgbRed: 0.153, green: 0.137, blue: 0.302, alpha: 1.0)  // #27234D
         static let inkDark = NSColor(srgbRed: 0.949, green: 0.941, blue: 1.0, alpha: 1.0)         // #F2F0FF
-        static let dimDark = NSColor(srgbRed: 0.659, green: 0.635, blue: 0.847, alpha: 1.0)       // #A8A2D8
+        static let dimDark = NSColor(srgbRed: 0.737, green: 0.718, blue: 0.910, alpha: 1.0)       // #BCB7E8 (8.8:1 on Card; #A8A2D8 read as soft)
         static let dimDarkHighContrast = NSColor(srgbRed: 0.784, green: 0.765, blue: 0.941, alpha: 1.0) // #C8C3F0
         static let softDark = NSColor(srgbRed: 0.290, green: 0.251, blue: 0.620, alpha: 1.0)      // #4A409E
         static let priDark = NSColor(srgbRed: 0.490, green: 0.478, blue: 0.949, alpha: 1.0)       // #7D7AF2
@@ -72,7 +72,7 @@ public enum SakugaTheme {
         highContrastLight: Palette.dimLightHighContrast
     )
     public static let divider = adaptive(
-        dark: Palette.inkDark.withAlphaComponent(0.22),
+        dark: Palette.inkDark.withAlphaComponent(0.30),
         light: Palette.inkLight.withAlphaComponent(0.22),
         highContrastDark: Palette.inkDark.withAlphaComponent(0.55),
         highContrastLight: Palette.inkLight.withAlphaComponent(0.55)

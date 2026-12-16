@@ -46,7 +46,7 @@ struct OnboardingView: View {
             header
                 .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             VStack(alignment: .leading, spacing: 16) {
                 stepIndicator
@@ -62,7 +62,7 @@ struct OnboardingView: View {
             }
             .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             footer
                 .padding(VGTokens.Spacing.sheetPadding)

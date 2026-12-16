@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// presets and applies at once; a saved profile replaces every rule, so it asks first. `onApply` applies the
 /// chosen rules (the page offers «Отменить» afterwards).
 ///
-/// The menu is a card that unrolls downward from the pill like a scroll (`ScrollUnfurl`) and rolls back up
+/// The menu is a card that unrolls downward from the pill like a scroll (`SakugaScrollUnfurl`) and rolls back up
 /// when closed. `isOpen` is owned by the page so a click outside can close it; the page keeps the header
 /// above the content (`zIndex`) so the card floats over the list.
 struct RuleProfilesBar: View {
@@ -49,7 +49,7 @@ struct RuleProfilesBar: View {
             .overlay(alignment: .topTrailing) {
                 if isMounted {
                     card
-                        .modifier(ScrollUnfurl(progress: reveal))
+                        .modifier(SakugaScrollUnfurl(progress: reveal))
                         .sakugaStageFrame($cardRect)
                         .offset(y: 40)
                         .zIndex(2)
@@ -151,7 +151,7 @@ struct RuleProfilesBar: View {
                     ) { choose(profile) }
                 }
             }
-            Rectangle().fill(SakugaTheme.divider).frame(height: 1).padding(.vertical, 5).padding(.horizontal, 10)
+            SakugaMenuDivider()
             ProfileMenuRow(title: L("Сохранить текущие правила как профиль…"), systemImage: "square.and.arrow.down") {
                 close(then: {
                     newProfileName = ""
@@ -171,40 +171,13 @@ struct RuleProfilesBar: View {
                 .opacity(0)
                 .accessibilityHidden(true)
         }
-        .padding(.vertical, 6)
-        .frame(width: Self.cardWidth, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(SakugaTheme.card))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(SakugaTheme.ink, lineWidth: 2))
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(SakugaTheme.softShadow).offset(x: 4, y: 5))
-        .overlay(alignment: .topTrailing) {
-            // The notch pointing at the pill.
-            Rectangle()
-                .fill(SakugaTheme.card)
-                .frame(width: 11, height: 11)
-                .overlay(alignment: .topLeading) {
-                    Path { path in
-                        path.move(to: CGPoint(x: 0, y: 11))
-                        path.addLine(to: CGPoint(x: 0, y: 0))
-                        path.addLine(to: CGPoint(x: 11, y: 0))
-                    }
-                    .stroke(SakugaTheme.ink, lineWidth: 2)
-                }
-                .rotationEffect(.degrees(45))
-                .offset(x: -28, y: -5)
-        }
+        .sakugaMenuCard(width: Self.cardWidth, notchTrailing: 28)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L("Профиль правил"))
     }
 
     private func sectionHeader(_ text: String) -> some View {
-        Text(text.uppercased())
-            .font(.system(size: 10.5, weight: .black, design: .rounded))
-            .tracking(0.5)
-            .foregroundStyle(SakugaTheme.dim)
-            .padding(.horizontal, 14)
-            .padding(.top, 8)
-            .padding(.bottom, 3)
-            .accessibilityAddTraits(.isHeader)
+        SakugaMenuHeader(text: text)
     }
 
     // MARK: - Open / close
@@ -401,49 +374,5 @@ private struct ProfileMenuRow: View {
         .buttonStyle(.plain)
         .help(label)
         .accessibilityLabel(label)
-    }
-}
-
-/// Unrolls a card from its top edge like a scroll: only the top `progress` of it shows, and a roller
-/// rides the lower edge, thinning away as it settles. Animatable, so every frame of a spring is drawn.
-private struct ScrollUnfurl: ViewModifier, Animatable {
-    var progress: CGFloat
-
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    func body(content: Content) -> some View {
-        let p = min(max(progress, 0), 1)
-        content
-            .mask(alignment: .top) {
-                GeometryReader { g in
-                    // Extra room on the sides and below for the border shadow.
-                    Rectangle()
-                        .frame(width: g.size.width + 16, height: max(0, (g.size.height + 10) * p))
-                        .offset(x: -4)
-                }
-            }
-            .overlay(alignment: .top) {
-                GeometryReader { g in
-                    let thickness = 12 * min(1, (1 - p) * 5)
-                    if thickness > 0.5 {
-                        Capsule()
-                            .fill(SakugaTheme.card)
-                            .overlay(Capsule().strokeBorder(SakugaTheme.ink, lineWidth: 2))
-                            .overlay(
-                                Capsule()
-                                    .fill(SakugaTheme.softShadow)
-                                    .frame(height: thickness * 0.3)
-                                    .offset(y: thickness * 0.2)
-                            )
-                            .frame(width: g.size.width + 8, height: thickness)
-                            .offset(x: -4, y: g.size.height * p - thickness / 2)
-                            .allowsHitTesting(false)
-                    }
-                }
-            }
-            .allowsHitTesting(p > 0.95)
     }
 }

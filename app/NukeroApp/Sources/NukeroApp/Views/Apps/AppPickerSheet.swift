@@ -43,13 +43,13 @@ public struct AppPickerSheet: View {
             }
             .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             VGSearchField(L("Поиск среди установленных приложений…"), text: $searchQuery)
                 .padding(.horizontal, VGTokens.Spacing.sheetPadding)
                 .padding(.vertical, VGTokens.Spacing.gridGap)
 
-            Divider().opacity(0.5)
+            Divider().overlay(SakugaTheme.divider)
 
             if isLoading {
                 VGLoadingStateView(L("Поиск установленных приложений…"))
@@ -104,7 +104,7 @@ public struct AppPickerSheet: View {
                 }
             }
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             HStack {
                 Spacer()

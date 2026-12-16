@@ -56,7 +56,7 @@ public struct FeedbackSheet: View {
         VStack(spacing: 0) {
             header
                 .padding(VGTokens.Spacing.sheetPadding)
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     stars
@@ -77,7 +77,7 @@ public struct FeedbackSheet: View {
                 .padding(VGTokens.Spacing.sheetPadding)
             }
             .frame(maxHeight: 560)
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
             footer
                 .padding(VGTokens.Spacing.sheetPadding)
         }

@@ -188,7 +188,7 @@ public struct DiagnosticsView: View {
             }
             .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             ScrollView {
                 Text(supportReportPreview)
@@ -201,7 +201,7 @@ public struct DiagnosticsView: View {
             .frame(minHeight: 340, maxHeight: 460)
             .background(SakugaTheme.surface2)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             HStack {
                 SakugaButton(L("Закрыть"), variant: .secondary, impact: .light) {
@@ -261,7 +261,7 @@ public struct DiagnosticsView: View {
                 }
 
                 if let report = vm.auditReport {
-                    Divider().opacity(0.45)
+                    Divider().overlay(SakugaTheme.divider)
 
                     HStack(spacing: 8) {
                         let summaryColor: Color = report.passed

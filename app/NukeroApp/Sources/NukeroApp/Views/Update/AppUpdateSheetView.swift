@@ -18,7 +18,7 @@ struct AppUpdateSheetView: View {
             header
                 .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             VStack(alignment: .leading, spacing: 14) {
                 if releaseUpdater.backendSyncNeeded {
@@ -39,7 +39,7 @@ struct AppUpdateSheetView: View {
             }
             .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             UpdateSheetFooter(vm: vm, releaseUpdater: releaseUpdater)
                 .padding(VGTokens.Spacing.sheetPadding)

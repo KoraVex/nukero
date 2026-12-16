@@ -38,7 +38,7 @@ public struct ServerExportSheet: View {
             }
             .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             VStack(spacing: 14) {
                 if let img = qrImage {
@@ -83,7 +83,7 @@ public struct ServerExportSheet: View {
             }
             .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             HStack {
                 SakugaButton(L("Закрыть"), variant: .secondary, impact: .light, compact: true) {

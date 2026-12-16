@@ -40,7 +40,7 @@ struct HappRoutingImportSheet: View {
             }
             .padding(VGTokens.Spacing.sheetPadding)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -51,7 +51,7 @@ struct HappRoutingImportSheet: View {
             }
             .frame(minHeight: 260, maxHeight: 460)
 
-            Divider().opacity(0.6)
+            Divider().overlay(SakugaTheme.divider)
 
             footer
                 .padding(VGTokens.Spacing.sheetPadding)
