@@ -330,13 +330,26 @@ public struct FailoverMonitor {
         }
     }
 
-    /// Reachable servers other than the active one, the other engine first (an AmneziaWG outage
-    /// is usually UDP being dropped, which Xray over TCP survives), then by latency.
+    /// Reachable servers other than the active one and the `excluded` ones. With the owner's `order`,
+    /// listed servers come first in that order and the rest follow by the automatic rule; without it
+    /// (`nil`) the automatic rule alone: the other engine first (an AmneziaWG outage is usually UDP
+    /// being dropped, which Xray over TCP survives), then by latency.
     public static func candidates(_ entries: [ServerPingEntry], activeId: String?, failedEngine: String?,
-                                  excluding excluded: Set<String> = []) -> [ServerPingEntry] {
-        entries
+                                  excluding excluded: Set<String> = [],
+                                  order: [String]? = nil) -> [ServerPingEntry] {
+        var rank: [String: Int] = [:]
+        for (index, id) in (order ?? []).enumerated() where rank[id] == nil {
+            rank[id] = index
+        }
+        return entries
             .filter { $0.reachable && $0.id != activeId && !excluded.contains($0.id) }
             .sorted { a, b in
+                switch (rank[a.id], rank[b.id]) {
+                case let (ra?, rb?): return ra < rb
+                case (.some, nil): return true
+                case (nil, .some): return false
+                case (nil, nil): break
+                }
                 let aOther = failedEngine != nil && a.engine != failedEngine
                 let bOther = failedEngine != nil && b.engine != failedEngine
                 if aOther != bOther { return aOther }

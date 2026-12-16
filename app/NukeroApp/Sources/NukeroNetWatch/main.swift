@@ -388,6 +388,14 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost {
         FailoverSettings.readGeneration(settingsPath: failoverSettingsPath)
     }
 
+    var failoverBackupOrder: [String]? {
+        FailoverSettings.readOrder(settingsPath: failoverSettingsPath)
+    }
+
+    var failoverExcludedServers: [String] {
+        FailoverSettings.readExcluded(settingsPath: failoverSettingsPath)
+    }
+
     var hasPrimaryNetwork: Bool {
         guard let store = dynamicStore,
               let value = SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) as? [String: Any] else {

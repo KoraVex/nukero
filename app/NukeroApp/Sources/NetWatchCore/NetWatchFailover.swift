@@ -43,11 +43,17 @@ public protocol FailoverHost: NetWatchHost {
     var isLowPowerMode: Bool { get }
     /// `generation` of `failover.json`.
     var failoverSettingsGeneration: Int { get }
+    /// Owner's backup priority from `failover.json` (`nil` = automatic order).
+    var failoverBackupOrder: [String]? { get }
+    /// Servers `failover.json` excludes from automatic failover.
+    var failoverExcludedServers: [String] { get }
 }
 
 public extension FailoverHost {
     var isLowPowerMode: Bool { false }
     var failoverSettingsGeneration: Int { 0 }
+    var failoverBackupOrder: [String]? { nil }
+    var failoverExcludedServers: [String] { [] }
 }
 
 /// Fields of the 0644 `active_server.json` that failover uses.
@@ -163,7 +169,11 @@ public final class NetWatchFailover {
         monitor.beginSwitching()
         publish(context)
         let failedId = context.activeServerId
-        let candidates = FailoverMonitor.candidates(pingServers(), activeId: failedId, failedEngine: context.engine)
+        // The owner's order and exclusions are re-read every cycle, so a change applies to the next outage.
+        let candidates = FailoverMonitor.candidates(
+            pingServers(), activeId: failedId, failedEngine: context.engine,
+            excluding: Set(host.failoverExcludedServers), order: host.failoverBackupOrder
+        )
         // What this cycle was decided on. Only our own successful activations move it (active server id);
         // nothing is re-read into it, so a change made by someone else during a ping or verify stays visible.
         var expected = context
