@@ -53,15 +53,16 @@ class TestFetchThirdParty(unittest.TestCase):
     def test_rulesets_are_pinned_to_commits_and_sha256(self):
         with open(SCRIPT, encoding="utf-8") as f:
             text = f.read()
-        for var in ("GEOSITE_COMMIT", "GEOIP_COMMIT"):
-            self.assertRegex(text, rf'(?m)^{var}="[0-9a-f]{{40}}"$')
+        self.assertRegex(text, r'(?m)^GEOSITE_COMMIT="[0-9a-f]{40}"$')
+        self.assertNotIn("GEOIP_COMMIT", text, "geoip-ru.srs is built from RIR statistics, not downloaded")
         entries = re.findall(r'^    "([a-z0-9-]+\.srs)\|(https://[^|]+)\|([0-9a-f]*)"$', text, re.MULTILINE)
-        self.assertEqual({e[0] for e in entries}, {"geosite-ru.srs", "geoip-ru.srs", "geosite-category-ads-all.srs"})
+        self.assertEqual({e[0] for e in entries}, {"geosite-ru.srs", "geosite-category-ads-all.srs"})
         for name, url, sha in entries:
             self.assertRegex(sha, r"^[0-9a-f]{64}$", name)
             self.assertNotIn("/rule-set/", url, f"{name} must be pinned to a commit, not the moving branch")
-            self.assertRegex(url, r"/\$\{GEO(SITE|IP)_COMMIT\}/")
+            self.assertRegex(url, r"/\$\{GEOSITE_COMMIT\}/")
         self.assertFalse(os.path.exists(os.path.join(PROJECT_ROOT, "scripts", "fetch-rulesets.sh")))
+        self.assertIn('"${SCRIPT_DIR}/build-geoip-ru.sh" "${STAGE}/sing-box" "${STAGE}/rulesets/geoip-ru.srs"', text)
 
     def test_custom_singbox_build_is_byte_reproducible(self):
         explicit = os.environ.get("NUKERO_BUILD_TOOLS_DIR")

@@ -9,7 +9,8 @@
 #   <dest>/LICENSES/sing-box.THIRD_PARTY.txt   (Go dependencies notices)
 #   <dest>/LICENSES/Xray-core.LICENSE
 #   <dest>/LICENSES/rulesets.NOTICE.txt        (sources + licenses of the bundled rule-sets)
-#   <dest>/rulesets/*.srs                      (pinned sing-box binary rule-sets, ADR 0007)
+#   <dest>/rulesets/*.srs                      (pinned sing-box binary rule-sets, ADR 0007; geoip-ru.srs is built
+#                                               from the pinned RIPE NCC snapshot by build-geoip-ru.sh)
 #   <dest>/VERSIONS                            (pinned versions + hashes + build tags)
 #
 # Usage: scripts/fetch-third-party.sh <dest-dir> [arch]
@@ -27,11 +28,10 @@ XRAY_VERSION="26.11.9"
 
 # Bundled sing-box rule-sets (ADR 0007): pinned to an immutable commit of each upstream `rule-set`
 # branch and verified by SHA-256. Bump the commit and the hashes together; never point at a branch.
+# geoip-ru.srs is NOT downloaded: scripts/build-geoip-ru.sh builds it from a pinned RIPE NCC snapshot.
 GEOSITE_COMMIT="29e228229b5fa1a076f5bb02105788a294b3ddbb"
-GEOIP_COMMIT="c948ee42f8a031c96bda72b172dc97a9906083d5"
 RULESETS=(
     "geosite-ru.srs|https://raw.githubusercontent.com/SagerNet/sing-geosite/${GEOSITE_COMMIT}/geosite-category-ru.srs|db80c555ebd6caf61b01a663997e3dce14e79c18816394149cf474f31ff84960"
-    "geoip-ru.srs|https://raw.githubusercontent.com/SagerNet/sing-geoip/${GEOIP_COMMIT}/geoip-ru.srs|77bc1d9328af24e5e79cac3e0c6e6964695a7049c4d65e4beea858f0845595eb"
     "geosite-category-ads-all.srs|https://raw.githubusercontent.com/SagerNet/sing-geosite/${GEOSITE_COMMIT}/geosite-category-ads-all.srs|09ee1b95769b26b8f7efc636f53026d9dc80ce22444221e848bc6602044f70c4"
 )
 
@@ -107,14 +107,16 @@ for entry in "${RULESETS[@]}"; do
     install -m 644 "${rs_file}" "${STAGE}/rulesets/${rs_name}"
     RULESET_VERSIONS+="rule-set ${rs_name} sha256:${rs_sha} ${rs_url}"$'\n'
 done
-cat > "${STAGE}/LICENSES/rulesets.NOTICE.txt" <<EOF
-Bundled sing-box rule-sets (unmodified binary .srs files, ADR 0007):
+read -r GEOIP_ASSET GEOIP_SNAPSHOT_SHA256 GEOIP_SRS_SHA256 GEOIP_SNAPSHOT_DATE < <("${SCRIPT_DIR}/build-geoip-ru.sh" --print-pins)
+cat > "${STAGE}/LICENSES/rulesets.NOTICE.txt" <<NOTICE_EOF
+Bundled sing-box rule-sets (binary .srs files, ADR 0007):
 - geosite-ru.srs, geosite-category-ads-all.srs: SagerNet/sing-geosite @ ${GEOSITE_COMMIT}
-  (GPL-3.0 tooling; domain data from v2fly/domain-list-community, MIT).
-- geoip-ru.srs: SagerNet/sing-geoip @ ${GEOIP_COMMIT}
-  (GPL-3.0 tooling; IP data derived from MaxMind GeoLite2 via Dreamacro/maxmind-geoip, CC BY-SA 4.0).
-  This product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com
-EOF
+  (GPL-3.0 tooling; domain data from v2fly/domain-list-community, MIT). Unmodified.
+- geoip-ru.srs: built by Nukero (scripts/build-geoip-ru.sh) from the public delegated-extended
+  statistics of the RIPE NCC, snapshot ${GEOIP_SNAPSHOT_DATE} (records RU|ipv4|allocated/assigned,
+  aggregated to CIDR). Source: https://ftp.ripe.net/pub/stats/ripencc/ . No commercial geolocation
+  database is used.
+NOTICE_EOF
 
 NUKERO_ARCH="${ARCH}" nukero_build_singbox \
     "${REPO_ROOT}" \
@@ -126,6 +128,8 @@ NUKERO_ARCH="${ARCH}" nukero_build_singbox \
     "${STAGE}/LICENSES/sing-box.THIRD_PARTY.txt"
 
 require_macho_arch "${STAGE}/sing-box"
+"${SCRIPT_DIR}/build-geoip-ru.sh" "${STAGE}/sing-box" "${STAGE}/rulesets/geoip-ru.srs"
+RULESET_VERSIONS+="rule-set geoip-ru.srs sha256:${GEOIP_SRS_SHA256} built-from RIPE NCC ${GEOIP_ASSET} sha256:${GEOIP_SNAPSHOT_SHA256} https://ftp.ripe.net/pub/stats/ripencc/"$'\n'
 install -m 755 "${WORK}/xray/xray" "${STAGE}/xray"
 install -m 644 "${WORK}/xray/LICENSE" "${STAGE}/LICENSES/Xray-core.LICENSE"
 
