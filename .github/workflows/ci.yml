@@ -61,6 +61,19 @@ jobs:
           go build -trimpath -o "${RUNNER_TEMP}/nukero-awg" ./cmd/nukero-awg
           echo "NUKERO_AWG_TEST_BIN=${RUNNER_TEMP}/nukero-awg" >> "$GITHUB_ENV"
 
+      - name: Vet and test the RIR geoip builder
+        working-directory: src/geoip
+        env:
+          GOTOOLCHAIN: local
+          GOFLAGS: -mod=readonly
+          GOMODCACHE: ${{ runner.temp }}/build-tools/gomod
+          GOCACHE: ${{ runner.temp }}/build-tools/gocache
+        run: |
+          export PATH="${RUNNER_TEMP}/build-tools/go/bin:${PATH}"
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::gofmt differences"; exit 1; }
+          go vet ./...
+          go test -race -count=1 -timeout 600s ./...
+
       - name: Run shell and contract tests
         run: python3 -m unittest discover -s tests -v
 
