@@ -36,8 +36,15 @@ public extension View {
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
         popover(isPresented: isPresented, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge) {
-            SakugaStageContainer(isPopover: true) { content() }
-                .presentationBackground(SakugaTheme.card)
+            SakugaStageContainer(isPopover: true) {
+                content()
+                    .overlay(
+                        RoundedRectangle(cornerRadius: SakugaTheme.Metrics.cardRadius, style: .continuous)
+                            .strokeBorder(SakugaTheme.ink, lineWidth: SakugaTheme.Metrics.borderWidth)
+                    )
+                    .padding(3)
+            }
+            .presentationBackground(SakugaTheme.card)
         }
     }
 }
