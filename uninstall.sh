@@ -11,6 +11,20 @@ C_GREEN="\033[32m"
 C_YELLOW="\033[33m"
 C_CYAN="\033[36m"
 
+# --from-app: started by Nukero.app itself (Settings → Данные → «Удалить Nukero…»), which waits for
+# the result and quits on its own. The app and its login agent are then left running, never killed
+# here: killing the app mid-run would hide the outcome from the user.
+FROM_APP=0
+for arg in "$@"; do
+    case "${arg}" in
+        --from-app) FROM_APP=1 ;;
+        *)
+            echo "Usage: sudo ./uninstall.sh [--from-app]" >&2
+            exit 2
+            ;;
+    esac
+done
+
 echo -e "\n${C_BOLD}${C_CYAN}=== 🛡️  Uninstalling Nukero ===${C_RESET}\n"
 
 if [[ $EUID -ne 0 ]]; then
@@ -32,7 +46,9 @@ TARGET_UID="$(id -u "${TARGET_USER}" 2>/dev/null || true)"
 TARGET_HOME=$(dscl . -read "/Users/${TARGET_USER}" NFSHomeDirectory 2>/dev/null | awk '{print $2}' || echo "/Users/${TARGET_USER}")
 
 # Stop desktop app and any running pause watcher before unloading daemons
-pkill -x "NukeroApp" 2>/dev/null || true
+if [[ "${FROM_APP}" -eq 0 ]]; then
+    pkill -x "NukeroApp" 2>/dev/null || true
+fi
 if [[ -f "/var/run/nukero/pause_watcher.pid" ]]; then
     PW_PID="$(tr -d '[:space:]' < /var/run/nukero/pause_watcher.pid 2>/dev/null || true)"
     if [[ "${PW_PID}" =~ ^[0-9]+$ ]] && ps -p "${PW_PID}" -o command= 2>/dev/null | grep -q "pause-watcher"; then
@@ -79,7 +95,9 @@ rm -f /usr/local/libexec/nukero-gid890-exec /usr/local/libexec/.nukero-gid890-ex
 rm -rf /usr/local/libexec/nukero-python /usr/local/libexec/nukero-python.new.* /usr/local/libexec/nukero-python.old.*
 
 if [[ -n "${TARGET_HOME}" && "${TARGET_USER}" != "root" && -f "${TARGET_HOME}/Library/LaunchAgents/com.nukero.app.plist" ]]; then
-    if [[ -n "${TARGET_UID}" && "${TARGET_UID}" != "0" ]]; then
+    # Booting the agent out would kill the app that runs this script; its plist is gone, so the
+    # agent is not loaded again at the next login either way.
+    if [[ "${FROM_APP}" -eq 0 && -n "${TARGET_UID}" && "${TARGET_UID}" != "0" ]]; then
         launchctl bootout "gui/${TARGET_UID}/com.nukero.app" 2>/dev/null || true
     fi
     rm -f "${TARGET_HOME}/Library/LaunchAgents/com.nukero.app.plist"
@@ -165,7 +183,11 @@ if [[ ${#DS_LEFTOVERS[@]} -eq 0 ]]; then
     echo -e "    ${C_GREEN}✓ User '_nukero_proxy' and groups 888/889/890 removed${C_RESET}"
 else
     echo -e "    ${C_RED}[!] macOS refused to delete: ${DS_LEFTOVERS[*]}${C_RESET}" >&2
-    echo -e "    ${C_YELLOW}[i] Give Terminal Full Disk Access (System Settings → Privacy & Security), then run:${C_RESET}" >&2
+    if [[ "${FROM_APP}" -eq 1 ]]; then
+        echo -e "    ${C_YELLOW}[i] Give Terminal Full Disk Access (System Settings → Privacy & Security), then run in Terminal:${C_RESET}" >&2
+    else
+        echo -e "    ${C_YELLOW}[i] Give Terminal Full Disk Access (System Settings → Privacy & Security), then run:${C_RESET}" >&2
+    fi
     for ds_record in "${DS_LEFTOVERS[@]}"; do
         echo -e "        sudo dscl . -delete ${ds_record}" >&2
     done
