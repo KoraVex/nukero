@@ -392,6 +392,31 @@ public final class NukeroService {
         return (0, 0, 0)
     }
 
+    /// Owner's answer to a provider's address proposal (`sub-refresh --stdin`, no new sudoers line).
+    /// `.acceptNewAddress` fetches from the proposed address and switches only if it returns a
+    /// valid list; the other answers only update `servers.json`. The app never sees the full URLs.
+    public enum SubscriptionAddressAnswer: Sendable {
+        case acceptNewAddress, declineNewAddress, acceptFallback, declineFallback
+
+        var payload: (key: String, value: String) {
+            switch self {
+            case .acceptNewAddress: return ("urlChange", "accept")
+            case .declineNewAddress: return ("urlChange", "decline")
+            case .acceptFallback: return ("fallback", "accept")
+            case .declineFallback: return ("fallback", "decline")
+            }
+        }
+    }
+
+    public func answerSubscriptionAddress(id: String, answer: SubscriptionAddressAnswer) async throws {
+        let data = try JSONSerialization.data(withJSONObject: ["id": id, answer.payload.key: answer.payload.value])
+        let result = await executor.execute(arguments: ["server", "sub-refresh", "--stdin"], stdinData: data, timeout: 35.0)
+        guard result.isSuccess else {
+            let errorDetails = result.stderr.isEmpty ? result.stdout : result.stderr
+            throw NukeroError.commandFailed(Self.localizedSubscriptionError(Self.sanitizeCLIError(errorDetails, fallback: L("Не удалось сменить адрес подписки"))))
+        }
+    }
+
     /// Exports a server profile (`uri`, `awg-conf`, or `xray-json`) via admin password prompt (`osascript`),
     /// intentionally NOT via passwordless `sudoers`. Result stays strictly in memory.
     public func exportServer(id: String) async throws -> ExportedServer {

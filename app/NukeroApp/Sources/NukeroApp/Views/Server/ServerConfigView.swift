@@ -669,6 +669,7 @@ public struct ServerConfigView: View {
     private func groupBody(_ group: ServerGroup) -> some View {
         if let sub = group.subscription {
             subscriptionAlertBanner(sub)
+            subscriptionAddressBanners(sub)
             if let announce = sub.announce, !announce.isEmpty {
                 Text(announce)
                     .font(VGTokens.Typography.caption)
@@ -766,6 +767,9 @@ public struct ServerConfigView: View {
             if sub.sendHwid {
                 Text(L("Отправляется HWID устройства"))
             }
+            if let fallback = sub.fallbackHost {
+                Text(L("Запасной адрес: %@", DeepLinkParser.stripBidi(fallback)))
+            }
             if sub.webPageUrl != nil || sub.supportUrl != nil {
                 Divider().overlay(SakugaTheme.divider)
             }
@@ -832,6 +836,70 @@ public struct ServerConfigView: View {
             parts.append(L("до %@", expiry.formatted(.dateTime.day().month(.abbreviated))))
         }
         return parts.joined(separator: " · ")
+    }
+
+    /// Provider proposals (`new-url`/`new-domain`, `fallback-url`) wait here for the owner: nothing
+    /// changes before a click, and «Перейти» switches only if the new address returns a valid list.
+    @ViewBuilder
+    private func subscriptionAddressBanners(_ sub: SubscriptionInfo) -> some View {
+        if let host = sub.pendingUrlHost {
+            addressBanner(
+                text: host == sub.urlHost
+                    ? L("Провайдер выдал новую ссылку подписки на том же адресе %@.", DeepLinkParser.stripBidi(host))
+                    : L("Провайдер сообщает новый адрес подписки: %@ (сейчас %@).", DeepLinkParser.stripBidi(host), sub.urlHost),
+                accept: L("Перейти"),
+                decline: L("Оставить прежний"),
+                sub: sub,
+                onAccept: .acceptNewAddress,
+                onDecline: .declineNewAddress
+            )
+        }
+        if let host = sub.pendingFallbackHost {
+            addressBanner(
+                text: L("Провайдер предлагает запасной адрес %@ — на случай, если основной перестанет открываться.", DeepLinkParser.stripBidi(host)),
+                accept: L("Разрешить"),
+                decline: L("Не нужно"),
+                sub: sub,
+                onAccept: .acceptFallback,
+                onDecline: .declineFallback
+            )
+        }
+    }
+
+    private func addressBanner(
+        text: String,
+        accept: String,
+        decline: String,
+        sub: SubscriptionInfo,
+        onAccept: NukeroService.SubscriptionAddressAnswer,
+        onDecline: NukeroService.SubscriptionAddressAnswer
+    ) -> some View {
+        let tint = VGTokens.Colors.accentPrimary
+        return HStack(spacing: 8) {
+            Image(systemName: "arrow.triangle.swap")
+                .foregroundStyle(tint)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(VGTokens.Typography.captionStrong)
+                .foregroundStyle(VGTokens.Colors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button(decline) {
+                Task { _ = await vm.answerSubscriptionAddress(id: sub.id, answer: onDecline) }
+            }
+            .buttonStyle(.link)
+            .font(VGTokens.Typography.caption)
+            SakugaButton(accept, variant: .primary, impact: .medium, compact: true,
+                         isLoading: vm.refreshingSubscriptionId == sub.id) {
+                Task { _ = await vm.answerSubscriptionAddress(id: sub.id, answer: onAccept) }
+            }
+        }
+        .disabled(vm.refreshingSubscriptionId != nil)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(tint.opacity(0.45), lineWidth: 1))
+        .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder

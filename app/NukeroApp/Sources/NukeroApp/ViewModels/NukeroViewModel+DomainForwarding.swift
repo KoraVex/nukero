@@ -46,6 +46,9 @@ extension NukeroViewModel {
     public func refreshSubscription(id: String, sendHwid: Bool? = nil, userAgent: SubscriptionUserAgent? = nil) async -> Bool {
         await serverFailoverController.refreshSubscription(id: id, sendHwid: sendHwid, userAgent: userAgent)
     }
+    public func answerSubscriptionAddress(id: String, answer: NukeroService.SubscriptionAddressAnswer) async -> Bool {
+        await serverFailoverController.answerSubscriptionAddress(id: id, answer: answer)
+    }
     public func exportServer(id: String) async -> NukeroService.ExportedServer? {
         await serverFailoverController.exportServer(id: id)
     }

@@ -13,6 +13,12 @@ public struct ParsedSubscription: Equatable, Sendable {
     public let announce: String?
     public let webPageUrl: String?
     public let supportUrl: String?
+    /// Provider-announced address changes (Happ convention: `new-url`, `new-domain`, `fallback-url`
+    /// as headers or `#key: value` body lines). Only proposals: `SubscriptionCommands` stores them
+    /// as pending and nothing changes before the owner confirms.
+    public let newURL: String?
+    public let newDomain: String?
+    public let fallbackURL: String?
 
     public init(
         name: String,
@@ -22,7 +28,10 @@ public struct ParsedSubscription: Equatable, Sendable {
         jsonConfigs: [[String: JSONValue]] = [],
         announce: String? = nil,
         webPageUrl: String? = nil,
-        supportUrl: String? = nil
+        supportUrl: String? = nil,
+        newURL: String? = nil,
+        newDomain: String? = nil,
+        fallbackURL: String? = nil
     ) {
         self.name = name
         self.updateIntervalHours = updateIntervalHours
@@ -32,6 +41,9 @@ public struct ParsedSubscription: Equatable, Sendable {
         self.announce = announce
         self.webPageUrl = webPageUrl
         self.supportUrl = supportUrl
+        self.newURL = newURL
+        self.newDomain = newDomain
+        self.fallbackURL = fallbackURL
     }
 }
 
@@ -79,6 +91,7 @@ public enum SubscriptionParser {
 
         var links: [String] = []
         var jsonConfigs: [[String: JSONValue]] = []
+        var bodyDirectives: [String: String] = [:]
 
         if trimmed.hasPrefix("{") || trimmed.hasPrefix("[") {
             jsonConfigs = try parseXrayJSONSubscription(trimmed)
@@ -105,7 +118,13 @@ public enum SubscriptionParser {
             if !decodedText.isEmpty {
                 for rawLine in decodedText.split(whereSeparator: \.isNewline) {
                     let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !line.isEmpty, !line.hasPrefix("#") else { continue }
+                    if line.hasPrefix("#") {
+                        if let (key, value) = parseBodyDirective(line), bodyDirectives[key] == nil {
+                            bodyDirectives[key] = value
+                        }
+                        continue
+                    }
+                    guard !line.isEmpty else { continue }
                     let lower = line.lowercased()
                     if supportedSchemes.contains(where: { lower.hasPrefix($0) }) {
                         links.append(line)
@@ -129,6 +148,10 @@ public enum SubscriptionParser {
         let announce = parseAnnounce(lowerHeaders["announce"])
         let webPageUrl = parseSafeHTTPSURL(lowerHeaders["profile-web-page-url"])
         let supportUrl = parseSafeHTTPSURL(lowerHeaders["support-url"])
+        // A header wins over the same directive in the body.
+        let newURL = parseSafeHTTPSURL(lowerHeaders["new-url"] ?? bodyDirectives["new-url"])
+        let newDomain = parseDomain(lowerHeaders["new-domain"] ?? bodyDirectives["new-domain"])
+        let fallbackURL = parseSafeHTTPSURL(lowerHeaders["fallback-url"] ?? bodyDirectives["fallback-url"])
         let resolvedName = (headerTitle?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap {
             $0.isEmpty ? nil : $0
         } ?? fallbackName
@@ -145,8 +168,48 @@ public enum SubscriptionParser {
             jsonConfigs: jsonConfigs,
             announce: announce,
             webPageUrl: webPageUrl,
-            supportUrl: supportUrl
+            supportUrl: supportUrl,
+            newURL: newURL,
+            newDomain: newDomain,
+            fallbackURL: fallbackURL
         )
+    }
+
+    /// Body directives the parser understands: `#new-url: …`, `#new-domain: …`, `#fallback-url: …`.
+    static let bodyDirectiveKeys: Set<String> = ["new-url", "new-domain", "fallback-url"]
+
+    static func parseBodyDirective(_ line: String) -> (String, String)? {
+        let content = line.drop(while: { $0 == "#" }).trimmingCharacters(in: .whitespaces)
+        guard let colon = content.firstIndex(of: ":") else { return nil }
+        let key = content[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+        guard bodyDirectiveKeys.contains(key) else { return nil }
+        let value = content[content.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        return value.isEmpty ? nil : (key, value)
+    }
+
+    /// `new-domain`: a bare ASCII hostname (optionally `host:port`), no scheme, path or userinfo.
+    public static func parseDomain(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !value.isEmpty, value.count <= 260,
+              value.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-" || $0 == ":") }),
+              let probe = URL(string: "https://\(value)/"), probe.host != nil,
+              (try? SubscriptionSSRF.validateURL(probe.absoluteString)) != nil else {
+            return nil
+        }
+        return value
+    }
+
+    /// The subscription URL with its host (and port) replaced by `domain`; path, query and
+    /// fragment are kept. Nil when the result would not pass the SSRF URL check.
+    public static func url(_ current: String, withDomain domain: String) -> String? {
+        guard var comps = URLComponents(string: current) else { return nil }
+        let parts = domain.split(separator: ":", maxSplits: 1)
+        comps.host = String(parts[0])
+        comps.port = parts.count == 2 ? Int(parts[1]) : nil
+        if parts.count == 2 && comps.port == nil { return nil }
+        guard let result = comps.string, (try? SubscriptionSSRF.validateURL(result)) != nil else { return nil }
+        return result
     }
 
     /// Parses an Xray JSON subscription: either a JSON array of full Xray configs `[ {...}, ... ]`

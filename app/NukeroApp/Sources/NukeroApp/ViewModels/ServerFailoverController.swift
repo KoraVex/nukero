@@ -327,6 +327,25 @@ public final class ServerFailoverController {
         }
     }
 
+    public func answerSubscriptionAddress(id: String, answer: NukeroService.SubscriptionAddressAnswer) async -> Bool {
+        guard refreshingSubscriptionId == nil else { return false }
+        refreshingSubscriptionId = id
+        defer { refreshingSubscriptionId = nil }
+        do {
+            try await service.answerSubscriptionAddress(id: id, answer: answer)
+            await loadServers()
+            switch answer {
+            case .acceptNewAddress: onToast(L("Подписка переехала на новый адрес"), false)
+            case .acceptFallback: onToast(L("Запасной адрес подписки сохранён"), false)
+            case .declineNewAddress, .declineFallback: break
+            }
+            return true
+        } catch {
+            onToast(L("Ошибка подписки: %@", "\(error.localizedDescription)"), true)
+            return false
+        }
+    }
+
     public func exportServer(id: String) async -> NukeroService.ExportedServer? {
         do {
             return try await service.exportServer(id: id)

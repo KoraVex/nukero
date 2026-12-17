@@ -285,6 +285,12 @@ public struct SubscriptionInfo: Codable, Identifiable, Equatable, Sendable {
     public let sendHwid: Bool
     /// Id from `SubscriptionUserAgent` (`nukero` when absent).
     public let userAgent: String
+    /// Host of an address the provider proposed (`new-url`/`new-domain`), waiting for the owner.
+    public let pendingUrlHost: String?
+    /// Host of a fallback address the provider proposed (`fallback-url`), waiting for the owner.
+    public let pendingFallbackHost: String?
+    /// Host of the fallback address the owner approved; used only when the main one fails.
+    public let fallbackHost: String?
 
     public init(
         id: String,
@@ -298,7 +304,10 @@ public struct SubscriptionInfo: Codable, Identifiable, Equatable, Sendable {
         webPageUrl: String? = nil,
         supportUrl: String? = nil,
         sendHwid: Bool = false,
-        userAgent: String = SubscriptionUserAgent.default.rawValue
+        userAgent: String = SubscriptionUserAgent.default.rawValue,
+        pendingUrlHost: String? = nil,
+        pendingFallbackHost: String? = nil,
+        fallbackHost: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -312,11 +321,15 @@ public struct SubscriptionInfo: Codable, Identifiable, Equatable, Sendable {
         self.supportUrl = supportUrl
         self.sendHwid = sendHwid
         self.userAgent = userAgent
+        self.pendingUrlHost = pendingUrlHost
+        self.pendingFallbackHost = pendingFallbackHost
+        self.fallbackHost = fallbackHost
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, urlHost, updatedAt, updateIntervalHours, userInfo, serverCount
         case announce, webPageUrl, supportUrl, sendHwid, userAgent
+        case pendingUrlHost, pendingFallbackHost, fallbackHost
     }
 
     public init(from decoder: Decoder) throws {
@@ -333,6 +346,9 @@ public struct SubscriptionInfo: Codable, Identifiable, Equatable, Sendable {
         supportUrl = try c.decodeIfPresent(String.self, forKey: .supportUrl)
         sendHwid = try c.decodeIfPresent(Bool.self, forKey: .sendHwid) ?? false
         userAgent = try c.decodeIfPresent(String.self, forKey: .userAgent) ?? SubscriptionUserAgent.default.rawValue
+        pendingUrlHost = try c.decodeIfPresent(String.self, forKey: .pendingUrlHost)
+        pendingFallbackHost = try c.decodeIfPresent(String.self, forKey: .pendingFallbackHost)
+        fallbackHost = try c.decodeIfPresent(String.self, forKey: .fallbackHost)
     }
 }
 

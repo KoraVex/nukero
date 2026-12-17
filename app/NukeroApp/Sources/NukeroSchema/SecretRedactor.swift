@@ -43,7 +43,7 @@ public enum SecretRedactor {
         options: [.caseInsensitive]
     )
     private static let jsonFieldRegex = try? NSRegularExpression(
-        pattern: #"("(?:publicKey|shortId|secret|id|password|pass|psk|privateKey|presharedKey|headerProtectionKey|i[1-5]|token|auth|subscriptionUrl)"\s*:\s*")[^"]+(")"#,
+        pattern: #"("(?:publicKey|shortId|secret|id|password|pass|psk|privateKey|presharedKey|headerProtectionKey|i[1-5]|token|auth|subscriptionUrl|pendingUrl|declinedUrl|fallbackUrl|pendingFallbackUrl|declinedFallbackUrl)"\s*:\s*")[^"]+(")"#,
         options: [.caseInsensitive]
     )
     private static let jsonEncryptionRegex = try? NSRegularExpression(
