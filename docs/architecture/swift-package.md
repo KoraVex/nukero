@@ -39,9 +39,9 @@
 |---|---|
 | `App/` | Точка входа, `AppDelegate` (политика Dock, тема), окно и `MenuBarExtra`. |
 | `ViewModels/` | `NukeroViewModel` — фасад для экранов; доменные контроллеры: `DiagnosticsController`, `LanAllowController`, `PauseSessionController`, `RulesStore`, `ServerFailoverController`. |
-| `Services/` | Внешний мир: вызовы CLI (`NukeroService`, `CLIExecutor`), обновления (`GitHubReleaseUpdater`, `LocalRepoUpdater`, `ResumableDownloader`), Clash API (`TrafficMonitorService`), автозапуск, хоткей, отзывы, удаление (`AppUninstaller`). |
+| `Services/` | Внешний мир: вызовы CLI (`NukeroService`, `CLIExecutor`), обновления (`GitHubReleaseUpdater`, `LocalRepoUpdater`, `ResumableDownloader`), Clash API (`TrafficMonitorService`) и запись истории трафика (`TrafficHistoryRecorder`), «Проверить соединение» (`ConnectionCheckService`), профили правил (`RuleProfilesStore`), автозапуск, хоткей, отзывы, удаление (`AppUninstaller`). |
 | `Models/` | Модели и чистая логика экранов: аудит простыми словами (`AuditPresentation`), разбор журналов (`LogParsing`), группировка трафика, разделы боковой панели. |
-| `Utilities/` | Локализация (`L10n`), форматтеры, настройки приложения (`AppPreferences`), отчёт для поддержки, импорт Happ, QR, отзывы. |
+| `Utilities/` | Локализация (`L10n`), форматтеры, настройки приложения (`AppPreferences`), отчёт для поддержки, импорт Happ, deep link `nukero://` (`DeepLinkParser`, ссылка профиля правил `RuleProfileShareLink`), QR, отзывы. |
 | `Views/` | Экраны по разделам боковой панели: `Dashboard` («Обзор»), `Server`, `Apps`, `Websites`, `Traffic`, `Diagnostics`, `Settings`; плюс `MenuBar`, `Onboarding`, `Update`, `Feedback`, общие компоненты `Common` и дизайн-система `Sakuga`. |
 | `Resources/` | `Localizable.xcstrings` (ключи — русский текст, переводы `en` и `zh-Hans`), спрайты переключателя. |
 
