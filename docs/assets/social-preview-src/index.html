@@ -1,0 +1,57 @@
+<!doctype html>
+<!-- Nukero social preview (GitHub Social preview + README hero), Sakuga Paper & Ink. 1280x640 CSS px, rendered at 2x by scripts/build-social-preview.sh. Colors are SakugaTheme tokens. --><html><head><meta charset="utf-8"><style>
+:root{--paper:#F8F7FD;--card:#FFFFFF;--ink:#1D1A4A;--dim:#5B5685;--soft:#B8B3FF;--pri:#8F8DF7;--line:#5A4FD8;--pink:#FF5FA8;--pinkf:#CF2674;
+--dbg:#13112A;--dcard:#1D1A3C;--ds2:#27234D;--dink:#F2F0FF;--ddim:#BCB7E8;--dsoft:#4A409E;}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:640px;overflow:hidden}
+body{font-family:ui-rounded,"SF Pro Rounded",-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace}
+.jp{font-family:"Hiragino Mincho ProN","Hiragino Mincho Pro",serif}
+.sfx{font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;font-weight:900}
+
+body{background:var(--paper);color:var(--ink);position:relative}
+.dots{position:absolute;inset:0;background-image:radial-gradient(var(--soft) 3.2px,transparent 3.6px);background-size:22px 22px;
+ -webkit-mask-image:linear-gradient(225deg,#000 0%,rgba(0,0,0,.55) 30%,transparent 62%);transform:rotate(0deg)}
+.frame{position:absolute;inset:22px;border:3px solid var(--ink);border-radius:26px}
+.left{position:absolute;left:76px;top:70px;width:640px}
+.brand{display:flex;align-items:center;gap:22px}
+.brand img{width:118px;height:118px;filter:drop-shadow(5px 6px 0 var(--ink))}
+.name{font-size:74px;font-weight:900;letter-spacing:-1.5px;line-height:1}
+.meta{margin-top:8px;font-size:19px;font-weight:700;color:var(--dim)}
+h1{margin-top:44px;font-size:58px;line-height:1.04;font-weight:900;letter-spacing:-1.2px}
+h1 em{font-style:normal;color:var(--pinkf);position:relative;white-space:nowrap}
+h1 em:after{content:"";position:absolute;left:-4px;right:-4px;bottom:4px;height:12px;background:var(--soft);z-index:-1;transform:skew(-12deg)}
+p.sub{margin-top:20px;font-size:23px;line-height:1.36;color:var(--dim);font-weight:600;width:600px}
+.chips{position:absolute;left:76px;bottom:62px;display:flex;gap:12px}
+.chip{border:2.4px solid var(--ink);background:var(--card);border-radius:11px;padding:8px 14px;font-weight:800;font-size:17px;box-shadow:3px 4px 0 var(--soft)}
+.card{position:absolute;right:76px;top:96px;width:430px;background:var(--card);border:2.8px solid var(--ink);border-radius:16px;box-shadow:8px 10px 0 var(--soft);padding:24px 24px 20px}
+.top{display:flex;align-items:center;justify-content:space-between;padding-bottom:16px;border-bottom:2px dashed #C9CBE0}
+.st{font-size:27px;font-weight:900}
+.st small{display:block;font-size:15px;color:var(--dim);font-weight:700;margin-top:3px}
+.tog{width:84px;height:46px;border-radius:23px;background:var(--pinkf);border:2.6px solid var(--ink);position:relative;box-shadow:3px 4px 0 var(--ink)}
+.tog:after{content:"";position:absolute;right:5px;top:5px;width:31px;height:31px;border-radius:50%;background:#fff;border:2.4px solid var(--ink)}
+.row{display:flex;align-items:center;gap:14px;padding:12px 0 0;font-size:19px;font-weight:700}
+.ok{flex:none;width:30px;height:30px;border-radius:9px;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:17px;font-weight:900}
+.foot{margin-top:18px;display:flex;justify-content:space-between;align-items:center;background:#F1EFFC;border:2px solid var(--ink);border-radius:11px;padding:10px 14px;font-weight:800;font-size:17px}
+.foot b{color:var(--pinkf)}
+.don{position:absolute;right:42px;top:44px;font-size:64px;color:var(--pink);-webkit-text-stroke:3px var(--ink);transform:rotate(12deg);letter-spacing:-4px}
+.url{position:absolute;right:80px;bottom:66px;font-size:18px;color:var(--dim);font-weight:600}
+</style></head><body>
+<div class="dots"></div><div class="frame"></div>
+<div class="left">
+ <div class="brand"><img src="../../../app/NukeroApp/Design/AppIcon.svg"><div><div class="name">Nukero</div><div class="meta">macOS 14+ · Apple Silicon · Open source</div></div></div>
+ <h1>The VPN that<br>never <em>blinks.</em></h1>
+ <p class="sub">A kernel kill-switch for macOS. If the tunnel drops, the internet stops — your real IP and DNS never leak.</p>
+</div>
+<div class="chips"><span class="chip">VLESS Reality</span><span class="chip">Hysteria 2</span><span class="chip">AmneziaWG</span><span class="chip">WireGuard</span></div>
+<div class="card">
+ <div class="top"><div class="st">Protected<small>Fail-closed · kill-switch armed</small></div><div class="tog"></div></div>
+ <div class="row"><span class="ok">✓</span>No VPN — no internet</div>
+ <div class="row"><span class="ok">✓</span>DNS &amp; IPv6 can't leak</div>
+ <div class="row"><span class="ok">✓</span>Each engine in its own jail</div>
+ <div class="row"><span class="ok">✓</span>Sites see the server, not you</div>
+ <div class="foot"><span>Leak audit</span><b class="mono">16 / 16 passed</b></div>
+</div>
+<div class="don sfx">ドン!</div>
+<div class="url mono">github.com/KoraVex/nukero</div>
+</body></html>
