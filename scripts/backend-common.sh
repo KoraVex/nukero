@@ -344,6 +344,12 @@ nukero_stage_backend_payload() {
         cp "${repo_root}/install.sh" "${dest_dir}/install.sh"
         chmod +x "${dest_dir}/install.sh"
     fi
+    # Run by the app's «Удалить Nukero…» (Settings → Данные). Not part of backend.sha256: nothing
+    # installs it, so editing it must not offer users a root reinstall; the app's signature covers it.
+    if [[ -f "${repo_root}/uninstall.sh" ]]; then
+        cp "${repo_root}/uninstall.sh" "${dest_dir}/uninstall.sh"
+        chmod +x "${dest_dir}/uninstall.sh"
+    fi
     if [[ -f "${repo_root}/scripts/backend-common.sh" ]]; then
         cp "${repo_root}/scripts/backend-common.sh" "${dest_dir}/scripts/backend-common.sh"
         chmod +x "${dest_dir}/scripts/backend-common.sh"

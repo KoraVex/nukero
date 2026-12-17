@@ -18944,6 +18944,342 @@
           }
         }
       }
+    },
+    "Удалить Nukero" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uninstall Nukero"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "卸载 Nukero"
+          }
+        }
+      }
+    },
+    "Убирает защиту, системные компоненты и само приложение. Перед этим можно сохранить резервную копию" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removes the protection, the system components and the app itself. You can save a backup first"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除保护、系统组件和应用本身。可以先保存备份"
+          }
+        }
+      }
+    },
+    "Удалить Nukero…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uninstall Nukero…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "卸载 Nukero…"
+          }
+        }
+      }
+    },
+    "Удалить Nukero?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uninstall Nukero?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "卸载 Nukero？"
+          }
+        }
+      }
+    },
+    "После удаления интернет снова пойдёт напрямую, без защищённого подключения." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After uninstalling, your internet traffic goes direct again, without the protected connection."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "卸载后，网络流量将重新直连，不再经过受保护的连接。"
+          }
+        }
+      }
+    },
+    "Будет удалено" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Will be removed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将被移除"
+          }
+        }
+      }
+    },
+    "Останется" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Will be kept"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将保留"
+          }
+        }
+      }
+    },
+    "Защита и аварийный выключатель: фоновые службы и правила брандмауэра" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protection and the kill switch: background services and firewall rules"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保护和紧急断网开关：后台服务和防火墙规则"
+          }
+        }
+      }
+    },
+    "Серверы, подписки, правила и журналы Nukero" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nukero servers, subscriptions, rules and logs"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nukero 的服务器、订阅、规则和日志"
+          }
+        }
+      }
+    },
+    "Системные компоненты в /usr/local и разрешения администратора" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System components in /usr/local and administrator permissions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "/usr/local 中的系统组件和管理员权限"
+          }
+        }
+      }
+    },
+    "Приложение Nukero из папки «Программы»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Nukero app in the Applications folder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“应用程序”文件夹中的 Nukero 应用"
+          }
+        }
+      }
+    },
+    "Резервные копии, которые вы сохранили" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backups you have saved"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你保存的备份"
+          }
+        }
+      }
+    },
+    "Запасная копия списка серверов в папке ~/.nukero-backup" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A spare copy of the server list in ~/.nukero-backup"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "~/.nukero-backup 中的服务器列表备用副本"
+          }
+        }
+      }
+    },
+    "Ваши файлы и другие программы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your files and other apps"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的文件和其他应用"
+          }
+        }
+      }
+    },
+    "Сначала сохраните резервную копию" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save a backup first"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先保存备份"
+          }
+        }
+      }
+    },
+    "Пригодится, если вы установите Nukero снова: серверы и правила вернутся одним файлом" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Handy if you install Nukero again: servers and rules come back from a single file"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果再次安装 Nukero 会很有用：服务器和规则可通过一个文件恢复"
+          }
+        }
+      }
+    },
+    "Удаляем… Подтвердите действие паролем администратора. Когда всё закончится, Nukero закроется." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uninstalling… Confirm with the administrator password. Nukero will quit when it is done."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在卸载… 请输入管理员密码确认。完成后 Nukero 将退出。"
+          }
+        }
+      }
+    },
+    "Удаление отменено — пароль администратора не введён. Ничего не изменилось." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uninstall cancelled — the administrator password was not entered. Nothing has changed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "卸载已取消——未输入管理员密码。没有任何更改。"
+          }
+        }
+      }
+    },
+    "Не удалось удалить Nukero до конца: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nukero could not be fully uninstalled: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未能完全卸载 Nukero：%@"
+          }
+        }
+      }
+    },
+    "Не удалось удалить Nukero (код %@)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not uninstall Nukero (code %@)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法卸载 Nukero（代码 %@）。"
+          }
+        }
+      }
+    },
+    "В этой сборке нет программы удаления. Запустите uninstall.sh из папки с исходным кодом Nukero." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This build has no uninstaller. Run uninstall.sh from the Nukero source folder."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此版本不含卸载程序。请从 Nukero 源代码文件夹运行 uninstall.sh。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

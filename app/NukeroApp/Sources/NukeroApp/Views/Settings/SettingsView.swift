@@ -42,6 +42,7 @@ struct SettingsView: View {
     @State private var showingLanguageRestart: Bool = false
     @State private var showingBackupSheet: Bool = false
     @State private var showingLicenses: Bool = false
+    @State private var showingUninstall: Bool = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -76,6 +77,7 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showingBackupSheet) { BackupSheet(vm: vm) }
         .sheet(isPresented: $showingLicenses) { LicensesSheet() }
+        .sheet(isPresented: $showingUninstall) { UninstallSheet(vm: vm) }
         .alert(L("Перезапустить Nukero?"), isPresented: $showingLanguageRestart) {
             Button(L("Перезапустить")) { AppRelauncher.relaunch() }
             Button(L("Позже"), role: .cancel) {}
@@ -176,6 +178,12 @@ struct SettingsView: View {
             row(L("Знакомство с Nukero"), L("Снова показать первые шаги: что защищает Nukero и как им пользоваться")) {
                 SakugaButton(L("Пройти заново"), systemImage: "sparkles", variant: .secondary, impact: .light, compact: true, opensSheet: true) {
                     openOnboarding()
+                }
+            }
+            divider
+            row(L("Удалить Nukero"), L("Убирает защиту, системные компоненты и само приложение. Перед этим можно сохранить резервную копию")) {
+                SakugaButton(L("Удалить Nukero…"), systemImage: "trash", variant: .danger, impact: .light, compact: true, opensSheet: true) {
+                    showingUninstall = true
                 }
             }
         }
