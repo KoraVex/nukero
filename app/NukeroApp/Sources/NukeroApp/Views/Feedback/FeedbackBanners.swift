@@ -33,14 +33,13 @@ struct FeedbackRatingPromptCard: View {
 
     private var buttons: some View {
         HStack(spacing: 8) {
-            Menu {
-                Button(L("Напомнить позже"), action: onLater)
-                Button(L("Больше не спрашивать"), action: onNever)
+            SakugaMenuButton {
+                Button(L("Напомнить позже"), systemImage: "clock", action: onLater)
+                Button(L("Больше не спрашивать"), systemImage: "bell.slash", action: onNever)
             } label: {
                 Text(L("Позже"))
                     .font(VGTokens.Typography.caption)
             }
-            .menuStyle(.borderlessButton)
             .fixedSize()
             SakugaButton(L("Оценить"), systemImage: "star", variant: .primary, impact: .light, compact: true, action: onRate)
         }

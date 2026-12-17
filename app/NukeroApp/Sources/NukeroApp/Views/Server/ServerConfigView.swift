@@ -749,9 +749,9 @@ public struct ServerConfigView: View {
     // MARK: - Subscription parts
 
     private func subscriptionMenu(_ sub: SubscriptionInfo) -> some View {
-        Menu {
-            Text(sub.urlHost)
-            Menu(L("User-Agent подписки")) {
+        SakugaMenuButton {
+            SakugaMenuNote(sub.urlHost)
+            Section {
                 let current = storedUserAgent(of: sub)
                 ForEach(SubscriptionUserAgent.allCases, id: \.self) { option in
                     Button {
@@ -759,29 +759,27 @@ public struct ServerConfigView: View {
                         guard option != current else { return }
                         Task { _ = await vm.refreshSubscription(id: sub.id, userAgent: option) }
                     } label: {
-                        if option == current {
-                            Label(option.title, systemImage: "checkmark")
-                        } else {
-                            Text(option.title)
-                        }
+                        Label { Text(option.title) } icon: { SakugaMenuCheck(option == current) }
                     }
                 }
+            } header: {
+                SakugaMenuHeader(text: L("User-Agent подписки"))
             }
             .disabled(vm.refreshingSubscriptionId != nil)
             if sub.sendHwid {
-                Text(L("Отправляется HWID устройства"))
+                SakugaMenuNote(L("Отправляется HWID устройства"))
             }
             if let fallback = sub.fallbackHost {
-                Text(L("Запасной адрес: %@", DeepLinkParser.stripBidi(fallback)))
+                SakugaMenuNote(L("Запасной адрес: %@", DeepLinkParser.stripBidi(fallback)))
             }
             if sub.webPageUrl != nil || sub.supportUrl != nil {
                 Divider().overlay(SakugaTheme.divider)
             }
             if let web = sub.webPageUrl, let url = safeHTTPSURL(web) {
-                Button(L("Личный кабинет")) { NSWorkspace.shared.open(url) }
+                Button(L("Личный кабинет"), systemImage: "person.crop.circle") { NSWorkspace.shared.open(url) }
             }
             if let support = sub.supportUrl, let url = safeHTTPSURL(support) {
-                Button(L("Поддержка")) { NSWorkspace.shared.open(url) }
+                Button(L("Поддержка"), systemImage: "questionmark.bubble") { NSWorkspace.shared.open(url) }
             }
             Divider().overlay(SakugaTheme.divider)
             Button(role: .destructive) {
@@ -797,8 +795,6 @@ public struct ServerConfigView: View {
                 .frame(width: 30, height: 30)
                 .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(SakugaTheme.divider, lineWidth: 1.5))
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
         .fixedSize()
         .help(L("Настройки подписки"))
         .accessibilityLabel(L("Настройки подписки %@", sub.name))
@@ -981,35 +977,25 @@ public struct ServerConfigView: View {
 
         let candidates = vm.relayCandidates(for: server)
         if !server.isAmneziaWG && (!candidates.isEmpty || server.relayServerId != nil) {
-            Menu {
+            Divider().overlay(SakugaTheme.divider)
+            Section {
                 Button {
                     Task { _ = await vm.setServerRelay(id: server.id, relayServerId: nil) }
                 } label: {
-                    if server.relayServerId == nil {
-                        Label(L("Напрямую (без релея)"), systemImage: "checkmark")
-                    } else {
-                        Text(L("Напрямую (без релея)"))
+                    Label { Text(L("Напрямую (без релея)")) } icon: { SakugaMenuCheck(server.relayServerId == nil) }
+                }
+                ForEach(candidates) { candidate in
+                    Button {
+                        Task { _ = await vm.setServerRelay(id: server.id, relayServerId: candidate.id) }
+                    } label: {
+                        Label { Text(candidate.name) } icon: { SakugaMenuCheck(server.relayServerId == candidate.id) }
                     }
                 }
-
-                if !candidates.isEmpty {
-                    Divider().overlay(SakugaTheme.divider)
-                    ForEach(candidates) { candidate in
-                        Button {
-                            Task { _ = await vm.setServerRelay(id: server.id, relayServerId: candidate.id) }
-                        } label: {
-                            if server.relayServerId == candidate.id {
-                                Label(candidate.name, systemImage: "checkmark")
-                            } else {
-                                Text(candidate.name)
-                            }
-                        }
-                    }
-                }
-            } label: {
-                Label(L("Входной релей"), systemImage: "arrow.triangle.branch")
+            } header: {
+                SakugaMenuHeader(text: L("Входной релей"))
             }
             .disabled(vm.isUpdatingServer || vm.activatingServerId != nil)
+            Divider().overlay(SakugaTheme.divider)
         }
 
         Button {

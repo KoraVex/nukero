@@ -312,7 +312,7 @@ private struct AppRuleRow: View {
                     }
                 }
 
-            Menu {
+            SakugaMenuButton {
                 Button(L("Показать в Finder"), systemImage: "folder", action: onReveal)
                     .disabled(!exists)
                 Divider()
@@ -323,8 +323,6 @@ private struct AppRuleRow: View {
                     .foregroundStyle(SakugaTheme.dim)
                     .frame(width: 28, height: 28)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel(L("Действия с %@", app.name))
         }
