@@ -296,6 +296,11 @@ extension NukeroViewModel {
             serverFailoverController?.applyBackendFailover(newStatus.failover)
             pauseController.setPauseEndDate(activePauseEnd)
             TrafficMonitorService.shared.configure(url: newStatus.clashApiUrl, secret: newStatus.clashApiSecret)
+            TrafficHistoryRecorder.shared.statusDidChange(
+                protectionActive: protectionState.isProtectionActive,
+                singboxPid: newStatus.singboxRunning.pid,
+                serverId: newStatus.activeServerId
+            )
             ensureExitIPResolution()
         } catch {
             guard epoch == stateEpoch, !Task.isCancelled else { return }

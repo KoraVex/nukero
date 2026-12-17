@@ -282,6 +282,24 @@ public final class TrafficMonitorService {
         }
     }
 
+    /// One `/connections` snapshot for the traffic history, without touching the live monitor's state.
+    public func fetchSnapshot() async -> ClashConnectionSnapshot? {
+        if apiSecret.isEmpty, let localSecret = NukeroService.shared.readLocalApiSecret() {
+            apiSecret = localSecret
+        }
+        guard let requestUrl = URL(string: "http://\(apiUrl)/connections") else { return nil }
+        var request = URLRequest(url: requestUrl)
+        request.httpMethod = "GET"
+        if !apiSecret.isEmpty {
+            request.setValue("Bearer \(apiSecret)", forHTTPHeaderField: "Authorization")
+        }
+        guard let (data, response) = try? await urlSession.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              data.count <= 64 * 1024 * 1024
+        else { return nil }
+        return try? await payloadDecoder.decodeSnapshot(data)
+    }
+
     // MARK: - One-Shot HTTP Snapshot Fallback
     public func fetchConnectionsOnce() async {
         guard let requestUrl = URL(string: "http://\(apiUrl)/connections") else {

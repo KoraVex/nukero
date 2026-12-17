@@ -133,6 +133,8 @@ public struct TrafficMonitorView: View {
                 VStack(alignment: .leading, spacing: VGTokens.Spacing.sectionGap) {
                     metricsGrid
 
+                    TrafficHistoryCard(history: TrafficHistoryRecorder.shared.history, servers: vm.servers)
+
                     HStack(spacing: 10) {
                         VGSearchField(L("Найти программу или сайт"), text: $searchText)
                             .frame(minWidth: 180)

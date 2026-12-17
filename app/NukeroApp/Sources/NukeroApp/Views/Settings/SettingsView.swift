@@ -46,6 +46,8 @@ struct SettingsView: View {
     @State private var showingBackupSheet: Bool = false
     @State private var showingLicenses: Bool = false
     @State private var showingUninstall: Bool = false
+    @State private var showingClearTrafficHistory: Bool = false
+    @AppStorage(TrafficHistoryRecorder.enabledKey) private var trafficHistoryEnabled: Bool = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -81,6 +83,15 @@ struct SettingsView: View {
         .sheet(isPresented: $showingBackupSheet) { BackupSheet(vm: vm) }
         .sheet(isPresented: $showingLicenses) { LicensesSheet() }
         .sheet(isPresented: $showingUninstall) { UninstallSheet(vm: vm) }
+        .alert(L("Очистить историю трафика?"), isPresented: $showingClearTrafficHistory) {
+            Button(L("Отмена"), role: .cancel) {}
+            Button(L("Очистить"), role: .destructive) {
+                TrafficHistoryRecorder.shared.clear()
+                vm.showToast(L("История трафика очищена"))
+            }
+        } message: {
+            Text(L("Счётчики по дням и серверам удалятся с этого Mac. Отменить это нельзя."))
+        }
         .alert(L("Перезапустить Nukero?"), isPresented: $showingLanguageRestart) {
             Button(L("Перезапустить")) { AppRelauncher.relaunch() }
             Button(L("Позже"), role: .cancel) {}
@@ -200,6 +211,21 @@ struct SettingsView: View {
             row(L("Резервная копия"), L("Серверы, подписки и правила в зашифрованном файле: сохраните его или восстановите из него")) {
                 SakugaButton(L("Резервная копия…"), systemImage: "archivebox", variant: .secondary, impact: .light, compact: true, opensSheet: true) {
                     showingBackupSheet = true
+                }
+            }
+            divider
+            row(L("История трафика"), L("Сколько данных прошло по дням и серверам, только на этом Mac. Посещённые сайты не сохраняются")) {
+                HStack(spacing: 10) {
+                    SakugaButton(L("Очистить…"), systemImage: "trash", variant: .secondary, impact: .light, compact: true) {
+                        showingClearTrafficHistory = true
+                    }
+                    SakugaCompactToggle(
+                        isOn: Binding(
+                            get: { trafficHistoryEnabled },
+                            set: { TrafficHistoryRecorder.shared.setEnabled($0) }
+                        ),
+                        label: L("История трафика")
+                    )
                 }
             }
             divider
