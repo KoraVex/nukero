@@ -150,6 +150,11 @@ public struct SakugaDropdown<ID: Hashable>: View {
         .frame(minWidth: max(180, width ?? 0))
         .fixedSize(horizontal: true, vertical: true)
         .padding(6)
+        .overlay(
+            RoundedRectangle(cornerRadius: SakugaTheme.Metrics.cardRadius, style: .continuous)
+                .strokeBorder(SakugaTheme.ink, lineWidth: SakugaTheme.Metrics.borderWidth)
+        )
+        .padding(3)
     }
 }
 

@@ -14,6 +14,7 @@ struct ServerConfigInputField: View {
 
     @State private var showingFileImporter: Bool = false
     @State private var showingQRImageImporter: Bool = false
+    @State private var showingQRMenu = false
     @State private var multipleQRPayloads: [String] = []
     @State private var showingQRPickerSheet: Bool = false
     @State private var isDropTargeted: Bool = false
@@ -90,23 +91,23 @@ struct ServerConfigInputField: View {
                 }
                 .help(L("Файлы .conf, .vpn, .txt, .json или изображения QR. Можно перетащить файл в поле."))
 
-                Menu {
-                    Button {
-                        showingQRImageImporter = true
-                    } label: {
-                        Label(L("Выбрать изображение с QR…"), systemImage: "photo")
-                    }
-                    Button {
-                        loadQRFromPasteboard()
-                    } label: {
-                        Label(L("Вставить скриншот из буфера"), systemImage: "doc.on.clipboard")
-                    }
-                } label: {
-                    Label(L("Из QR-кода…"), systemImage: "qrcode.viewfinder")
-                        .font(VGTokens.Typography.captionEmphasis)
+                SakugaButton(L("Из QR-кода…"), systemImage: "qrcode.viewfinder", variant: .secondary, impact: .light, compact: true) {
+                    showingQRMenu.toggle()
                 }
-                .menuStyle(.borderedButton)
-                .controlSize(.small)
+                .sakugaPopover(isPresented: $showingQRMenu, arrowEdge: .bottom) {
+                    VStack(spacing: 0) {
+                        SakugaMenuItem(title: L("Выбрать изображение с QR…"), leading: .icon("photo")) {
+                            showingQRMenu = false
+                            showingQRImageImporter = true
+                        }
+                        SakugaMenuItem(title: L("Вставить скриншот из буфера"), leading: .icon("doc.on.clipboard")) {
+                            showingQRMenu = false
+                            loadQRFromPasteboard()
+                        }
+                    }
+                    .padding(.vertical, 6)
+                    .frame(width: 270)
+                }
                 .help(L("Распознать ссылку или конфигурацию из QR-кода (изображение или скриншот в буфере)"))
 
                 Spacer(minLength: VGTokens.Spacing.inlineGap)
