@@ -166,6 +166,45 @@ public enum PFControl {
         return parseBlockedPackets(res.stdout.components(separatedBy: .newlines))
     }
 
+    /// Reads, without changing anything, whether the kill-switch is in force in the kernel right now.
+    /// Unlike `getStatus`, a missing `anchor "nukero"` line in `/etc/pf.conf` does not count: only the
+    /// loaded main ruleset decides whether the anchor is evaluated.
+    public static func killSwitchHealth(runner: CommandRunner = BoundedProcess()) -> KillSwitchHealth {
+        let info = runner.runPrivileged(pfctl, ["-s", "info"], timeout: 5.0)
+        let main = runner.runPrivileged(pfctl, ["-sr"], timeout: 5.0)
+        let anchor = runner.runPrivileged(pfctl, ["-a", "nukero", "-s", "rules"], timeout: 5.0)
+        guard info.succeeded, main.succeeded, anchor.succeeded else {
+            let failed = [("pfctl -s info", info), ("pfctl -sr", main), ("pfctl -a nukero -s rules", anchor)]
+                .filter { !$0.1.succeeded }
+                .map { $0.1.timedOut ? "\($0.0) timed out" : "\($0.0) exit \($0.1.status)" }
+            return .unknown(failed.joined(separator: ", "))
+        }
+        return parseKillSwitchHealth(info: info.stdout, mainRules: main.stdout, anchorRules: anchor.stdout)
+    }
+
+    /// Pure part of `killSwitchHealth`: PF enabled, the main ruleset (`pfctl -sr`) jumps into `anchor "nukero"`, and that
+    /// anchor ends with the global `block return out quick all`.
+    public static func parseKillSwitchHealth(info: String, mainRules: String, anchorRules: String) -> KillSwitchHealth {
+        var missing: [KillSwitchHealth.Missing] = []
+        if !info.contains("Status: Enabled") {
+            missing.append(.pfDisabled)
+        }
+        let mainLinked = mainRules.components(separatedBy: .newlines).contains { line in
+            let s = line.trimmingCharacters(in: .whitespaces)
+            return s == "anchor \"nukero\"" || s.hasPrefix("anchor \"nukero\" ")
+        }
+        if !mainLinked {
+            missing.append(.anchorNotLinked)
+        }
+        let killSwitchLoaded = anchorRules.components(separatedBy: .newlines).contains {
+            $0.trimmingCharacters(in: .whitespaces) == "block return out quick all"
+        }
+        if !killSwitchLoaded {
+            missing.append(.anchorRulesMissing)
+        }
+        return missing.isEmpty ? .armed : .disarmed(missing)
+    }
+
     /// Parse `ifconfig` output and return `(ipv4List, ipv6List)` for physical/non-tunnel interfaces.
     public static func extractNonTunnelInterfaceIPs(_ ifconfigOutput: String) -> (ipv4: [String], ipv6: [String]) {
         var ipv4s: [String] = []
@@ -257,4 +296,19 @@ public enum PFControl {
         let isLinkLocal = bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80
         return !isLinkLocal
     }
+}
+
+/// Whether the PF kill-switch is in force in the kernel (`PFControl.killSwitchHealth`).
+public enum KillSwitchHealth: Equatable, Sendable {
+    /// What a disarmed kill-switch lacks, in check order.
+    public enum Missing: String, Equatable, Sendable {
+        case pfDisabled = "pf-disabled"
+        case anchorNotLinked = "anchor-not-linked"
+        case anchorRulesMissing = "anchor-rules-missing"
+    }
+
+    case armed
+    case disarmed([Missing])
+    /// `pfctl` itself failed or timed out: nothing is known, so nothing must be re-armed on it.
+    case unknown(String)
 }

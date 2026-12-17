@@ -246,3 +246,47 @@ final class SysNetCoreTests: XCTestCase {
         }
     }
 }
+
+final class KillSwitchHealthTests: XCTestCase {
+    private let anchorRules = "block return out quick on lo0 proto tcp from any to 127.0.0.1 port = 10808 group 888\nblock return out quick all\n"
+    private let mainRules = "scrub-anchor \"com.apple/*\" all fragment reassemble\nanchor \"nukero\" all\nanchor \"com.apple/*\" all\n"
+
+    func testArmedNeedsEnabledLinkedAndLoaded() {
+        XCTAssertEqual(PFControl.parseKillSwitchHealth(info: "Status: Enabled for 0 days", mainRules: mainRules, anchorRules: anchorRules), .armed)
+    }
+
+    func testEachMissingPieceIsNamed() {
+        XCTAssertEqual(PFControl.parseKillSwitchHealth(info: "Status: Disabled", mainRules: mainRules, anchorRules: anchorRules),
+                       .disarmed([.pfDisabled]))
+        XCTAssertEqual(PFControl.parseKillSwitchHealth(info: "Status: Enabled", mainRules: "anchor \"com.apple/*\" all\n", anchorRules: anchorRules),
+                       .disarmed([.anchorNotLinked]))
+        XCTAssertEqual(PFControl.parseKillSwitchHealth(info: "Status: Enabled", mainRules: mainRules, anchorRules: ""),
+                       .disarmed([.anchorRulesMissing]))
+    }
+
+    func testOtherAnchorNamesDoNotCountAsLinked() {
+        let main = "anchor \"nukero-captive\" all\nanchor \"nukero/egress\" all\n"
+        XCTAssertEqual(PFControl.parseKillSwitchHealth(info: "Status: Enabled", mainRules: main, anchorRules: anchorRules),
+                       .disarmed([.anchorNotLinked]))
+    }
+
+    func testFailedPfctlIsUnknownNotDisarmed() {
+        // `-s info` answers "Disabled" but the ruleset read times out: still unknown, never a re-arm trigger.
+        let runner = ScriptedPfctl { args in
+            args.contains("rules") || args == ["-sr"] ? CommandOutput(status: 124, stdout: "", timedOut: true)
+                                   : CommandOutput(status: 0, stdout: "Status: Disabled\n")
+        }
+        XCTAssertEqual(PFControl.killSwitchHealth(runner: runner),
+                       .unknown("pfctl -sr timed out, pfctl -a nukero -s rules timed out"))
+    }
+}
+
+/// Answers every `pfctl` call (also through `sudo -n` when tests run unprivileged) from a closure.
+private struct ScriptedPfctl: CommandRunner {
+    let answer: ([String]) -> CommandOutput
+
+    func run(_ path: String, _ args: [String], timeout: TimeInterval) -> CommandOutput {
+        let pfArgs = (path as NSString).lastPathComponent == "sudo" ? Array(args.dropFirst(2)) : args
+        return answer(pfArgs)
+    }
+}
