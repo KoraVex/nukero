@@ -844,20 +844,34 @@ private func runServer(_ args: [String]) throws -> Int32 {
         return try emitServerOutcome(out, pretty: false)
 
     case "ping":
+        // `--stdin` takes `{"target":"gstatic|cloudflare","timeoutSec":5..15}` (PingSettings,
+        // strict: a closed target list, no free-text URL). Read-only: no StateLock.
+        let usage = "Usage: nukero server ping [--json] [--stdin]"
         var isJSON = false
+        var fromStdin = false
         for arg in rest {
             if arg == "--json" { isJSON = true }
+            else if arg == "--stdin" { fromStdin = true }
             else if arg == "--help" || arg == "-h" {
-                print("Usage: nukero server ping [--json]")
+                print(usage)
                 return 0
             } else {
-                throw CLIError.usage("Usage: nukero server ping [--json]")
+                throw CLIError.usage(usage)
+            }
+        }
+        var settings: PingSettings? = nil
+        if fromStdin {
+            let raw = try BoundedStdin.read(maxBytes: 4096)
+            do {
+                settings = try PingSettings.parseStrict(Data(raw.utf8))
+            } catch {
+                throw CLIError.usage("Invalid ping settings: \(error)")
             }
         }
         let store = ServerStore.load(persistIfMigrated: false)
         let servers = (store["servers"]?.arrayValue ?? []).compactMap { $0.objectValue }
         let activeId = store["activeId"]?.stringValue ?? ""
-        let results = ServerCommands.pingServers(servers: servers, activeId: activeId)
+        let results = ServerCommands.pingServers(servers: servers, activeId: activeId, settings: settings)
         if isJSON {
             try printJSON(.array(results), pretty: true)
             return 0

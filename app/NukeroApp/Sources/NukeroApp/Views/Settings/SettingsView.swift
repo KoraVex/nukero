@@ -38,6 +38,8 @@ struct SettingsView: View {
     @AppStorage(FeedbackService.autoReportsKey) private var autoReports: Bool = false
     @AppStorage(UpdatePreferences.autoCheckKey) private var autoCheckUpdates: Bool = true
     @AppStorage(DockIconPreference.defaultsKey) private var showDockIcon: Bool = true
+    @AppStorage(PingPreferences.targetKey) private var pingTargetRaw: String = PingSettings.default.target.rawValue
+    @AppStorage(PingPreferences.timeoutKey) private var pingTimeoutSec: Int = PingSettings.defaultTimeoutSec
 
     @State private var languageChoice: AppLanguage = L10n.preference
     @State private var showingLanguageRestart: Bool = false
@@ -112,6 +114,31 @@ struct SettingsView: View {
             }
             divider
             HotkeySettingRow()
+            divider
+            row(L("Адрес для проверки серверов"), L("Куда идёт запрос при пинге серверов и «Проверить соединение»; принимается только ответ 204")) {
+                Picker(L("Адрес для проверки серверов"), selection: Binding(
+                    get: { PingProbeTarget(rawValue: pingTargetRaw) ?? PingSettings.default.target },
+                    set: { pingTargetRaw = $0.rawValue }
+                )) {
+                    ForEach(PingProbeTarget.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .fixedSize()
+            }
+            divider
+            row(L("Ожидание ответа"), L("Сколько ждать сервер при пинге; на медленной мобильной сети стоит увеличить")) {
+                Stepper(
+                    L("%@ с", "\(PingSettings.timeoutRange.contains(pingTimeoutSec) ? pingTimeoutSec : PingSettings.defaultTimeoutSec)"),
+                    value: Binding(
+                        get: { PingSettings.timeoutRange.contains(pingTimeoutSec) ? pingTimeoutSec : PingSettings.defaultTimeoutSec },
+                        set: { pingTimeoutSec = $0 }
+                    ),
+                    in: PingSettings.timeoutRange
+                )
+                .monospacedDigit()
+                .fixedSize()
+            }
         }
     }
 

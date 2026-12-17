@@ -744,6 +744,7 @@ Defaults:%admin env_reset
     /usr/local/bin/nukero server list, \
     /usr/local/bin/nukero server list --json, \
     /usr/local/bin/nukero server ping --json, \
+    /usr/local/bin/nukero server ping --json --stdin, \
     /usr/local/bin/nukero server sync-pf, \
     /usr/local/bin/nukero server import --stdin, \
     /usr/local/bin/nukero server import-vless --stdin, \

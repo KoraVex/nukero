@@ -12,9 +12,12 @@ public protocol BypassProbing: Sendable {
         dnsServers: [String],
         timeout: TimeInterval
     ) -> [String]
+    /// `settings` picks the URL-test target and per-attempt timeout (owner's choice, ADR-free:
+    /// a closed list); nil keeps the built-in gstatic target and `XrayURLProber.defaultProbeTimeout`.
     func pingServersViaGID890(
         servers: [[String: JSONValue]],
-        timeout: TimeInterval
+        timeout: TimeInterval,
+        settings: PingSettings?
     ) -> [ProbeServerResult]
     /// The single fetch entry point. Conformers MUST forward `extraHeaders` (e.g. opt-in `X-HWID`)
     /// to the request; the header-less overload below is a convenience that always routes here.
@@ -37,9 +40,17 @@ extension BypassProbing {
 
     public func pingServersViaGID890(
         servers: [[String: JSONValue]],
-        timeout: TimeInterval = 2.0
+        timeout: TimeInterval = 2.0,
+        settings: PingSettings?
     ) -> [ProbeServerResult] {
         []
+    }
+
+    public func pingServersViaGID890(
+        servers: [[String: JSONValue]],
+        timeout: TimeInterval = 2.0
+    ) -> [ProbeServerResult] {
+        pingServersViaGID890(servers: servers, timeout: timeout, settings: nil)
     }
 
     /// Header-less convenience; never a separate code path, so headers can't be dropped by dispatch.
@@ -170,9 +181,12 @@ public struct BypassProbeClient: BypassProbing, Sendable {
     /// Probe all servers concurrently via direct physical interface (`IP_BOUND_IF`) inside the GID 890 worker.
     public func pingServersViaGID890(
         servers: [[String: JSONValue]],
-        timeout: TimeInterval = 2.0
+        timeout: TimeInterval = 2.0,
+        settings: PingSettings?
     ) -> [ProbeServerResult] {
         guard !servers.isEmpty else { return [] }
+        let urlTestTimeout = settings.map { TimeInterval($0.timeoutSec) } ?? ProbeWorker.defaultURLTestTimeoutSec
+        let probeURL = settings?.target.url ?? XrayURLProber.defaultProbeURL
 
         let iface = physicalDefaultInterface()
         let ifIndex = PhysicalInterface.interfaceIndex(for: iface)
@@ -198,7 +212,8 @@ public struct BypassProbeClient: BypassProbing, Sendable {
             "awgBin": .string(paths.awgBin),
             "awgTimeout": .double(ProbeWorker.defaultAWGTimeoutSec),
             "xrayBin": .string(paths.xrayBin),
-            "urlTestTimeout": .double(ProbeWorker.defaultURLTestTimeoutSec),
+            "urlTestTimeout": .double(urlTestTimeout),
+            "probeURL": .string(probeURL),
         ]
         if let iface {
             req["iface"] = .string(iface)
@@ -208,8 +223,7 @@ public struct BypassProbeClient: BypassProbing, Sendable {
         }
 
         let xrayCount = prepared.filter { $0.xrayProbeOutbounds != nil }.count
-        let batches = max(1, (xrayCount + XrayURLProber.batchSize - 1) / XrayURLProber.batchSize)
-        let scaledTimeout = min(45.0, max(workerTimeout, Double(batches) * (XrayURLProber.startupWaitTimeout + XrayURLProber.worstCaseProbeDuration(timeout: ProbeWorker.defaultURLTestTimeoutSec)) + 4.0))
+        let scaledTimeout = max(workerTimeout, PingSettings.workerBudget(urlTestTimeout: urlTestTimeout, xrayServers: xrayCount))
 
         guard let resp = invokeWorker(request: .object(req), timeout: scaledTimeout),
               resp["ok"]?.boolValue == true,
