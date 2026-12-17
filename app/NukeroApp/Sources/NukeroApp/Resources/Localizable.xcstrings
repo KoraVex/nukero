@@ -7649,6 +7649,22 @@
         }
       }
     },
+    "Удерживайте" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold it"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请按住"
+          }
+        }
+      }
+    },
     "Удерживайте, чтобы подключить" : {
       "localizations" : {
         "en" : {

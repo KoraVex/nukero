@@ -1213,8 +1213,8 @@ private struct AddServerSheet: View {
                             label: L("Подключить"),
                             doneLabel: L("Подключаю…"),
                             hint: L("Удерживайте, чтобы подключить"),
-                            minWidth: 190,
-                            height: 40,
+                            compact: true,
+                            shortHint: L("Удерживайте"),
                             isBusy: isImporting
                         ) {
                             importAction(activateImmediately: true)
