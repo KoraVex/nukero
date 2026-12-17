@@ -132,7 +132,7 @@ public enum AuditPresentation {
         }
     }
 
-    public enum Verdict: Equatable {
+    public enum Verdict: String, Equatable, Sendable {
         case clean, warnings, problem, incomplete
     }
 
@@ -151,5 +151,59 @@ public enum AuditPresentation {
     /// Checks of a group, in backend order.
     public static func items(of group: AuditGroup, in report: AuditReport) -> [AuditTestItem] {
         report.tests.filter { AuditGroup.of($0.id) == group }
+    }
+
+    /// Per-group counts of a report, small enough to keep between launches.
+    public static func digest(for report: AuditReport) -> [AuditGroupDigest] {
+        AuditGroup.allCases.compactMap { group in
+            let states = items(of: group, in: report).map(AuditCheckState.init)
+            guard !states.isEmpty else { return nil }
+            return AuditGroupDigest(group: group, states: states)
+        }
+    }
+}
+
+/// How one audit group came out: counts only, no check details.
+public struct AuditGroupDigest: Equatable, Sendable {
+    public enum Status: String, Equatable, Sendable {
+        case passed
+        /// Nothing wrong, but some checks wait for the user's real IP.
+        case waiting
+        /// Degraded or not measured.
+        case warning
+        case failed
+    }
+
+    public let group: AuditGroup
+    public let passed: Int
+    /// Checks that apply in this network (without «not needed here»).
+    public let applicable: Int
+    public let waiting: Int
+    public let status: Status
+
+    public init(group: AuditGroup, passed: Int, applicable: Int, waiting: Int, status: Status) {
+        self.group = group
+        self.passed = passed
+        self.applicable = applicable
+        self.waiting = waiting
+        self.status = status
+    }
+
+    init(group: AuditGroup, states: [AuditCheckState]) {
+        let status: Status
+        if states.contains(.failed) {
+            status = .failed
+        } else if states.contains(.degraded) || states.contains(.unknown) {
+            status = .warning
+        } else if states.contains(.waitingForReference) {
+            status = .waiting
+        } else {
+            status = .passed
+        }
+        self.init(group: group,
+                  passed: states.filter { $0 == .passed }.count,
+                  applicable: states.filter { $0 != .notApplicable }.count,
+                  waiting: states.filter { $0 == .waitingForReference }.count,
+                  status: status)
     }
 }

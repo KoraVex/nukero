@@ -60,7 +60,9 @@ public final class DiagnosticsController {
         do {
             let report = try await service.runAudit()
             self.auditReport = report
-            let summary = AuditSummary(date: Date(), passed: report.passed, passedCount: report.passedCount, total: report.total)
+            let summary = AuditSummary(date: Date(), passed: report.passed, passedCount: report.passedCount, total: report.total,
+                                       verdict: AuditPresentation.verdict(for: report),
+                                       groups: AuditPresentation.digest(for: report))
             summary.save()
             self.lastAudit = summary
             if report.passed {
@@ -151,23 +153,55 @@ public final class DiagnosticsController {
     }
 }
 
-/// Date and score of the last leak audit (`UserDefaults`, no test details).
+/// Date, score and per-group counts of the last leak audit (`UserDefaults`, no check details).
 public struct AuditSummary: Equatable, Sendable {
     public let date: Date
     public let passed: Bool
     public let passedCount: Int
     public let total: Int
+    /// `nil` for summaries saved before Overview v2.
+    public let verdict: AuditPresentation.Verdict?
+    public let groups: [AuditGroupDigest]?
 
     private static let key = "lastAuditSummary"
+
+    public init(date: Date, passed: Bool, passedCount: Int, total: Int,
+                verdict: AuditPresentation.Verdict? = nil, groups: [AuditGroupDigest]? = nil) {
+        self.date = date
+        self.passed = passed
+        self.passedCount = passedCount
+        self.total = total
+        self.verdict = verdict
+        self.groups = groups
+    }
 
     public static func load(_ defaults: UserDefaults = .standard) -> AuditSummary? {
         guard let raw = defaults.dictionary(forKey: key),
               let at = raw["at"] as? Double, let passed = raw["passed"] as? Bool,
               let count = raw["passedCount"] as? Int, let total = raw["total"] as? Int, total > 0 else { return nil }
-        return AuditSummary(date: Date(timeIntervalSince1970: at), passed: passed, passedCount: count, total: total)
+        let verdict = (raw["verdict"] as? String).flatMap(AuditPresentation.Verdict.init(rawValue:))
+        let groups = (raw["groups"] as? [[String: Any]]).map { list in
+            list.compactMap { item -> AuditGroupDigest? in
+                guard let id = item["group"] as? Int, let group = AuditGroup(rawValue: id),
+                      let status = (item["status"] as? String).flatMap(AuditGroupDigest.Status.init(rawValue:)),
+                      let passed = item["passed"] as? Int, let applicable = item["applicable"] as? Int,
+                      let waiting = item["waiting"] as? Int else { return nil }
+                return AuditGroupDigest(group: group, passed: passed, applicable: applicable, waiting: waiting, status: status)
+            }
+        }
+        return AuditSummary(date: Date(timeIntervalSince1970: at), passed: passed, passedCount: count, total: total,
+                            verdict: verdict, groups: groups?.isEmpty == true ? nil : groups)
     }
 
     public func save(_ defaults: UserDefaults = .standard) {
-        defaults.set(["at": date.timeIntervalSince1970, "passed": passed, "passedCount": passedCount, "total": total], forKey: Self.key)
+        var raw: [String: Any] = ["at": date.timeIntervalSince1970, "passed": passed, "passedCount": passedCount, "total": total]
+        if let verdict { raw["verdict"] = verdict.rawValue }
+        if let groups {
+            raw["groups"] = groups.map {
+                ["group": $0.group.rawValue, "status": $0.status.rawValue,
+                 "passed": $0.passed, "applicable": $0.applicable, "waiting": $0.waiting] as [String: Any]
+            }
+        }
+        defaults.set(raw, forKey: Self.key)
     }
 }

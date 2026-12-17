@@ -125,6 +125,8 @@ public struct DashboardView: View {
                             securityCard
                         }
                     }
+
+                    DashboardSummaryCards(vm: vm)
                 }
                 .background(
                     GeometryReader { geo in
@@ -485,14 +487,18 @@ public struct DashboardView: View {
                     }
                     .help(L("Приложения считаются, пока окно Nukero открыто; остальное попадает в «Остальные»."))
 
-                    Button {
+                    Spacer(minLength: 0)
+
+                    SakugaButton(
+                        L("Все программы и соединения"),
+                        systemImage: "chart.bar.xaxis",
+                        variant: .secondary,
+                        impact: .medium,
+                        fullWidth: true,
+                        compact: true
+                    ) {
                         vm.requestedNavigationSection = .traffic
-                    } label: {
-                        Text(L("Все приложения и соединения →"))
-                            .font(VGTokens.Typography.captionEmphasis)
-                            .foregroundStyle(SakugaTheme.accentText)
                     }
-                    .buttonStyle(.plain)
                 } else {
                     Text(L("Включите защиту, чтобы видеть скорость и трафик по приложениям."))
                         .font(VGTokens.Typography.body)
@@ -564,16 +570,23 @@ public struct DashboardView: View {
                     .font(VGTokens.Typography.sectionTitle)
                     .foregroundStyle(VGTokens.Colors.textPrimary)
 
-                auditRow
+                auditVerdictRow
 
-                Rectangle().fill(SakugaTheme.divider).frame(height: 1).accessibilityHidden(true)
+                if let groups = vm.lastAudit?.groups, !vm.isRunningAudit {
+                    VStack(spacing: VGPrimitives.Space.s4) {
+                        ForEach(groups, id: \.group) { auditGroupRow($0) }
+                    }
+                    .padding(.vertical, VGPrimitives.Space.s4)
+                }
 
-                LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)],
-                          alignment: .leading, spacing: VGPrimitives.Space.s8) {
-                    componentDot(L("Движок %@", vm.status.upstreamEngine.title), ok: vm.status.upstreamProcess.running)
-                    componentDot(L("Туннель"), ok: vm.status.singboxRunning.running)
-                    componentDot(L("Kill-switch"), ok: vm.status.pfEnabled && !vm.isPauseActive)
-                    componentDot(L("Сетевой сторож"), ok: vm.status.netwatchActive == true)
+                if !downComponents.isEmpty {
+                    HStack(alignment: .firstTextBaseline, spacing: VGPrimitives.Space.s6) {
+                        Circle().fill(VGTokens.Colors.statusDanger).frame(width: 8, height: 8).accessibilityHidden(true)
+                        Text(L("Сейчас не работает: %@", downComponents.joined(separator: ", ")))
+                            .font(VGTokens.Typography.captionStrong)
+                            .foregroundStyle(VGTokens.Colors.statusDanger)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
 
                 DisclosureGroup(isExpanded: $showingTechDetails) {
@@ -596,37 +609,65 @@ public struct DashboardView: View {
 
                 Spacer(minLength: 0)
 
-                SakugaButton(
-                    vm.failoverBackupOrder == nil ? L("Запасные серверы") : L("Запасные серверы · ваш порядок"),
-                    systemImage: "list.number",
-                    variant: .secondary,
-                    impact: .medium,
-                    fullWidth: true,
-                    compact: true
-                ) {
-                    showingBackups = true
+                HStack(spacing: VGPrimitives.Space.s10) {
+                    SakugaButton(
+                        vm.failoverBackupOrder == nil ? L("Запасные серверы") : L("Запасные серверы · ваш порядок"),
+                        systemImage: "list.number",
+                        variant: .secondary,
+                        impact: .medium,
+                        fullWidth: true,
+                        compact: true,
+                        opensSheet: true
+                    ) {
+                        showingBackups = true
+                    }
+                    .disabled(!vm.isFailoverAvailable || vm.servers.count < 2)
+                    .help(L("Выбрать, на какие серверы и в каком порядке переключаться при сбое"))
+
+                    SakugaButton(
+                        L("Все проверки"),
+                        systemImage: "checklist",
+                        variant: .secondary,
+                        impact: .medium,
+                        fullWidth: true,
+                        compact: true
+                    ) {
+                        showDiagnostics(.audit)
+                    }
+                    .help(L("Открыть все 16 проверок защиты в «Диагностике»"))
                 }
-                .disabled(!vm.isFailoverAvailable || vm.servers.count < 2)
-                .help(L("Выбрать, на какие серверы и в каком порядке переключаться при сбое"))
             }
             .frame(maxHeight: .infinity, alignment: .top)
         }
     }
 
-    private var auditRow: some View {
-        HStack(spacing: VGPrimitives.Space.s12) {
+    /// Components that should run while protection is on but don't (live, unlike the audit).
+    private var downComponents: [String] {
+        guard vm.isProtectionActive else { return [] }
+        var names: [String] = []
+        if !vm.status.upstreamProcess.running { names.append(L("движок %@", vm.status.upstreamEngine.title)) }
+        if !vm.status.singboxRunning.running { names.append(L("туннель")) }
+        if !vm.status.pfEnabled { names.append(L("блокировка без VPN")) }
+        if vm.status.netwatchActive == false { names.append(L("сетевой сторож")) }
+        return names
+    }
+
+    private var auditVerdictRow: some View {
+        let verdict = auditVerdict
+        return HStack(spacing: VGPrimitives.Space.s12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(L("Проверка утечек"))
-                    .font(VGTokens.Typography.bodyEmphasis)
-                    .foregroundStyle(VGTokens.Colors.textPrimary)
+                Text(verdict.title)
+                    .font(.system(.title3, design: .rounded, weight: .heavy))
+                    .foregroundStyle(verdict.color)
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     Text(auditCaption(now: context.date))
                         .font(VGTokens.Typography.caption)
-                        .foregroundStyle(auditTint)
+                        .foregroundStyle(VGTokens.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: VGPrimitives.Space.s8)
-            if let report = vm.auditReport, report.passed, !vm.isRunningAudit {
+            if vm.lastAudit?.verdict == .clean, !vm.isRunningAudit {
                 Text(L("ЧИСТО"))
                     .font(.system(.caption, design: .rounded, weight: .black))
                     .foregroundStyle(VGTokens.Colors.statusProtected)
@@ -635,11 +676,7 @@ public struct DashboardView: View {
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(VGTokens.Colors.statusProtected, lineWidth: 2))
                     .rotationEffect(.degrees(-8))
                     .transition(reduceMotion ? .opacity : .scale(scale: 2.2).combined(with: .opacity))
-            } else if let report = vm.auditReport, !report.passed, !vm.isRunningAudit {
-                Button(L("Подробнее")) { showDiagnostics(.audit) }
-                    .buttonStyle(.plain)
-                    .font(VGTokens.Typography.captionEmphasis)
-                    .foregroundStyle(SakugaTheme.accentText)
+                    .accessibilityHidden(true)
             }
             SakugaButton(
                 vm.isRunningAudit ? L("Проверяю…") : L("Проверить"),
@@ -652,34 +689,72 @@ public struct DashboardView: View {
             }
             .disabled(vm.isRunningAudit)
         }
-        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.55), value: vm.auditReport?.passed)
+        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.55), value: vm.lastAudit?.verdict)
     }
 
-    private var auditTint: Color {
-        guard let last = vm.lastAudit, !vm.isRunningAudit else { return VGTokens.Colors.textSecondary }
-        return last.passed ? VGTokens.Colors.textSecondary : VGTokens.Colors.statusWarning
+    private var auditVerdict: (title: String, color: Color) {
+        if vm.isRunningAudit { return (L("Проверяем защиту…"), VGTokens.Colors.textPrimary) }
+        guard let last = vm.lastAudit else { return (L("Проверьте, нет ли утечек"), VGTokens.Colors.textPrimary) }
+        switch last.verdict {
+        case .clean: return (L("Утечек нет"), VGTokens.Colors.textPrimary)
+        case .warnings: return (L("Есть замечания"), VGTokens.Colors.statusWarning)
+        case .incomplete: return (L("Проверка не завершена"), VGTokens.Colors.statusWarning)
+        case .problem: return (L("Найдена проблема"), VGTokens.Colors.statusDanger)
+        case nil: return (L("Проверка утечек"), VGTokens.Colors.textPrimary)
+        }
     }
 
     private func auditCaption(now: Date) -> String {
-        if vm.isRunningAudit { return L("Проверяю туннель, DNS и фильтр…") }
-        guard let last = vm.lastAudit else { return L("Ещё не проверяли · 16 проверок туннеля, DNS и фильтра") }
+        if vm.isRunningAudit { return L("16 проверок занимают до 20 секунд. Интернет при этом работает.") }
+        guard let last = vm.lastAudit else { return L("16 проверок: kill-switch, DNS, изоляция программ и выход в интернет.") }
         let ago = VGFormatters.formatAgeAgo(seconds: Int(now.timeIntervalSince(last.date)))
-        return L("%@ · пройдено %@ из %@", ago, "\(last.passedCount)", "\(last.total)")
+        guard let groups = last.groups else {
+            return L("Проверено %@ · запустите снова, чтобы увидеть результат по группам", ago)
+        }
+        let waiting = groups.reduce(0) { $0 + $1.waiting }
+        return waiting > 0
+            ? L("Проверено %@ · %@ ждут сравнения с вашим IP", ago, "\(waiting)")
+            : L("Проверено %@", ago)
     }
 
-    private func componentDot(_ name: String, ok: Bool) -> some View {
-        HStack(spacing: VGPrimitives.Space.s6) {
-            Circle()
-                .fill(ok ? VGTokens.Colors.statusProtected : VGTokens.Colors.statusDanger)
-                .frame(width: 7, height: 7)
-                .accessibilityHidden(true)
-            Text(name)
+    private func auditGroupRow(_ digest: AuditGroupDigest) -> some View {
+        let color: Color
+        let note: String
+        switch digest.status {
+        case .passed:
+            color = VGTokens.Colors.statusProtected
+            note = L("%@ из %@", "\(digest.passed)", "\(digest.applicable)")
+        case .waiting:
+            color = SakugaTheme.effectLine
+            note = L("%@ из %@ · ждёт сравнения", "\(digest.passed)", "\(digest.applicable)")
+        case .warning:
+            color = VGTokens.Colors.statusWarning
+            note = L("%@ из %@ · есть замечания", "\(digest.passed)", "\(digest.applicable)")
+        case .failed:
+            color = VGTokens.Colors.statusDanger
+            note = L("%@ из %@ · проблема", "\(digest.passed)", "\(digest.applicable)")
+        }
+        return HStack(spacing: VGPrimitives.Space.s8) {
+            Group {
+                if digest.status == .waiting {
+                    Circle().strokeBorder(color, lineWidth: 2)
+                } else {
+                    Circle().fill(color)
+                }
+            }
+            .frame(width: 9, height: 9)
+            .accessibilityHidden(true)
+            Text(digest.group.subtitle)
                 .font(VGTokens.Typography.body)
                 .foregroundStyle(VGTokens.Colors.textPrimary)
                 .lineLimit(1)
+            Spacer(minLength: VGPrimitives.Space.s8)
+            Text(note)
+                .font(VGTokens.Typography.caption)
+                .foregroundStyle(digest.status == .passed ? VGTokens.Colors.textSecondary : color)
+                .lineLimit(1)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityValue(ok ? L("работает") : L("не работает"))
     }
 
     private var techRows: [(String, String)] {
@@ -713,10 +788,9 @@ public struct DashboardView: View {
             }
             Spacer(minLength: VGPrimitives.Space.s8)
             if vm.preferredServerWhileOnFallback != nil {
-                Button(L("Вернуться")) { Task { await vm.returnToPreferredServer() } }
-                    .buttonStyle(.plain)
-                    .font(VGTokens.Typography.captionEmphasis)
-                    .foregroundStyle(SakugaTheme.accentText)
+                SakugaButton(L("Вернуться"), variant: .secondary, impact: .medium, compact: true) {
+                    Task { await vm.returnToPreferredServer() }
+                }
             }
             SakugaCompactToggle(
                 isOn: Binding(get: { vm.autoFailoverEnabled }, set: { on in Task { await vm.setAutoFailover(on) } }),
