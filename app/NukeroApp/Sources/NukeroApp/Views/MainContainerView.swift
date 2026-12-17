@@ -14,6 +14,8 @@ public struct MainContainerView: View {
     @State private var showingOnboarding: Bool = false
     @State private var didEvaluateOnboarding: Bool = false
     @State private var pendingDeepLink: DeepLinkPayload? = nil
+    /// A `nukero://rules?…` link waiting for review in `RuleProfileImportSheet`.
+    @State private var pendingRulesLink: RulesLinkItem? = nil
     @State private var showingCommandPalette: Bool = false
     @AppStorage(SubscriptionAlertNotifier.enabledKey) private var warnAboutSubscriptionExpiry: Bool = true
     @State private var deepLinkSendHwid: Bool = false
@@ -95,6 +97,9 @@ public struct MainContainerView: View {
             }
             .sheet(item: $pendingDeepLink) { payload in
                 deepLinkConfirmationSheet(payload)
+            }
+            .sheet(item: $pendingRulesLink) { item in
+                RuleProfileImportSheet(vm: vm, initialInput: item.link)
             }
             .sheet(isPresented: $showingUpdateSheet) {
                 AppUpdateSheetView(vm: vm)
@@ -426,13 +431,18 @@ public struct MainContainerView: View {
     }
 
     private func consumePendingDeepLink() {
-        let busy = pendingDeepLink != nil || showingUpdateSheet || showingOnboarding || Self.isAnyModalOnScreen()
+        let busy = pendingDeepLink != nil || pendingRulesLink != nil || showingUpdateSheet || showingOnboarding || Self.isAnyModalOnScreen()
         switch AppDelegate.deepLinkInbox.take(isBusy: busy) {
         case .none:
             return
         case .present(let url):
             guard let parsed = DeepLinkParser.parse(url) else {
                 vm.showToast(L("Ссылка Nukero не распознана"), isError: true)
+                return
+            }
+            if case .rules(let link) = parsed {
+                pendingRulesLink = RulesLinkItem(link: link)
+                selectedSection = .websites
                 return
             }
             deepLinkSendHwid = false
@@ -496,10 +506,19 @@ public struct MainContainerView: View {
                         Task { _ = await vm.importServer(text: text, activateImmediately: false) }
                     }
                 }
+            case .rules:
+                // Routed to `RuleProfileImportSheet` in `consumePendingDeepLink`; never shown here.
+                EmptyView()
             }
         }
         .padding(VGTokens.Spacing.sheetPadding)
         .frame(width: 440)
         .background(SakugaTheme.background)
     }
+}
+
+/// Identifiable wrapper so a rules link can drive `.sheet(item:)`.
+struct RulesLinkItem: Identifiable, Equatable {
+    let link: String
+    var id: String { link }
 }

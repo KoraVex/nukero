@@ -4,11 +4,14 @@ import NukeroSchema
 public enum DeepLinkPayload: Equatable, Identifiable, Sendable {
     case subscription(url: String, displayHost: String)
     case server(payload: String, format: ServerImportFormat, displayHost: String)
+    /// `nukero://rules?…` — a rule profile; reviewed in `RuleProfileImportSheet`, never applied on open.
+    case rules(link: String)
 
     public var id: String {
         switch self {
         case .subscription(let url, _): return "sub:\(url)"
         case .server(let payload, _, _): return "srv:\(payload)"
+        case .rules(let link): return "rules:\(link)"
         }
     }
 
@@ -16,11 +19,12 @@ public enum DeepLinkPayload: Equatable, Identifiable, Sendable {
         switch self {
         case .subscription(_, let host): return host
         case .server(_, _, let host): return host
+        case .rules: return ""
         }
     }
 }
 
-/// Safe parser for `nukero://import/...` and `nukero://add/...` deep links.
+/// Safe parser for `nukero://import/...`, `nukero://add/...` and `nukero://rules?...` deep links.
 ///
 /// Security invariants:
 /// - Rejects any payload larger than 16 KiB.
@@ -48,6 +52,10 @@ public enum DeepLinkParser {
         guard url.scheme?.lowercased() == "nukero" else { return nil }
 
         let action = (url.host ?? "").lowercased()
+        if action == "rules" {
+            // Decoded and size-checked again by `RuleProfileShareLink.decode` in the review sheet.
+            return .rules(link: stripBidi(rawStr))
+        }
         guard action == "import" || action == "add" else {
             // Strictly forbid on/off/activate or any other verb
             return nil

@@ -21,6 +21,9 @@ struct RuleProfilesBar: View {
     @State private var profileToApply: RuleProfile?
     /// Non-nil while the Happ import sheet is open (pre-filled from a Happ JSON file, or empty).
     @State private var happImportInput: String?
+    /// Profile being shared as a `nukero://rules` link / QR (name + rules).
+    @State private var shareItem: RuleShareItem?
+    @State private var showingLinkImport = false
 
     /// 0 = rolled up, 1 = fully unrolled. The card stays mounted while it rolls up.
     @State private var reveal: CGFloat = 0
@@ -61,6 +64,12 @@ struct RuleProfilesBar: View {
             }
             .sheet(isPresented: Binding(get: { happImportInput != nil }, set: { if !$0 { happImportInput = nil } }), onDismiss: reload) {
                 HappRoutingImportSheet(vm: vm, initialInput: happImportInput ?? "")
+            }
+            .sheet(item: $shareItem) { item in
+                RuleProfileShareSheet(name: item.name, rules: item.rules)
+            }
+            .sheet(isPresented: $showingLinkImport, onDismiss: reload) {
+                RuleProfileImportSheet(vm: vm)
             }
             .alert(L("Сохранить профиль правил"), isPresented: $showingSavePrompt) {
                 TextField(L("Название"), text: $newProfileName)
@@ -146,6 +155,7 @@ struct RuleProfilesBar: View {
                     ProfileMenuRow(
                         title: profile.name,
                         isCurrent: activeProfile?.id == profile.id,
+                        onShare: { close(then: { shareItem = RuleShareItem(name: profile.name, rules: profile.rules) }) },
                         onExport: { close(then: { export(profile) }) },
                         onDelete: { close(then: { profileToDelete = profile }) }
                     ) { choose(profile) }
@@ -157,6 +167,12 @@ struct RuleProfilesBar: View {
                     newProfileName = ""
                     showingSavePrompt = true
                 })
+            }
+            ProfileMenuRow(title: L("Поделиться текущими правилами…"), systemImage: "qrcode") {
+                close(then: { shareItem = RuleShareItem(name: activeName, rules: vm.rules) })
+            }
+            ProfileMenuRow(title: L("Импортировать по ссылке или QR…"), systemImage: "link.badge.plus") {
+                close(then: { showingLinkImport = true })
             }
             ProfileMenuRow(title: L("Импортировать профиль из файла…"), systemImage: "doc.badge.plus") {
                 close(then: { importProfile() })
@@ -305,6 +321,7 @@ private struct ProfileMenuRow: View {
     let title: String
     var systemImage: String? = nil
     var isCurrent: Bool = false
+    var onShare: (() -> Void)? = nil
     var onExport: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
     let action: () -> Void
@@ -341,6 +358,9 @@ private struct ProfileMenuRow: View {
             .buttonStyle(.plain)
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
 
+            if hovering, let onShare {
+                iconButton("qrcode", label: L("Поделиться ссылкой или QR"), action: onShare)
+            }
             if hovering, let onExport {
                 iconButton("square.and.arrow.up", label: L("Экспортировать профиль"), action: onExport)
             }
@@ -375,4 +395,10 @@ private struct ProfileMenuRow: View {
         .help(label)
         .accessibilityLabel(label)
     }
+}
+
+private struct RuleShareItem: Identifiable {
+    let id = UUID()
+    let name: String
+    let rules: UserRules
 }
