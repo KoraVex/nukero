@@ -42,4 +42,5 @@
 | Трейсбеки CLI | `/var/log/nukero-cli.log` | `root 600` | Создаётся только при сбое CLI, проходит `SecretRedactor.redact` |
 | Пользовательские логи GUI | `~/Library/Logs/Nukero/*.log` | `user:staff` | Логи запуска браузера и relaunch-обновлений |
 | macOS Приложение | `/Applications/Nukero.app` | `user:admin 755` | Нативное SwiftUI GUI + `frontend.sha256` |
+| История трафика | `~/Library/Application Support/Nukero/traffic-history.json` (`0600`) | `user:staff` | Байты по дням (всего, напрямую) и по id сервера за 365 дней из счётчиков sing-box; без доменов, IP и программ. Выключатель и «Очистить…» — «Настройки → Данные» |
 | LaunchAgent GUI | `~/Library/LaunchAgents/com.nukero.app.plist` | `user:staff` | Единый автозапуск приложения |
