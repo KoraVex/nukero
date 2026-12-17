@@ -1,50 +1,72 @@
 <p align="center">
-  <img src="docs/assets/social-preview.png" alt="Nukero — Fail-Closed VPN Kill-Switch for macOS" width="840" />
+  <img src="docs/assets/social-preview.png" alt="Nukero — VPN для macOS, который не моргает: kill-switch в ядре, без утечек IP и DNS" width="840" />
 </p>
 
 <h1 align="center">Nukero</h1>
 
 <p align="center">
-  <strong>Fail-Closed VPN Kill-Switch &amp; Split-Tunneling для macOS (Apple Silicon)</strong><br />
-  XNU PF · sing-box TUN · Xray-core &amp; AmneziaWG 3.1 · Нативное SwiftUI-приложение
+  <strong>VPN для macOS, который не моргает.</strong><br />
+  Упал туннель — интернет закрыт. Настоящий IP, DNS и IPv6 не утекают ни на миг: ни при сне, ни при смене Wi-Fi, ни при сбое.
+</p>
+
+<p align="center">
+  <b>Русский</b> · <a href="README.en.md">English</a>
 </p>
 
 <p align="center">
   <a href="https://github.com/KoraVex/nukero/releases/latest">
-    <img src="https://img.shields.io/github/v/release/KoraVex/nukero?style=flat-square&color=0f766e" alt="Latest Release" />
+    <img src="https://img.shields.io/github/v/release/KoraVex/nukero?style=flat-square&color=CF2674&label=release" alt="Latest Release" />
   </a>
   <a href="https://github.com/KoraVex/nukero/actions/workflows/ci.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/KoraVex/nukero/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" />
   </a>
   <a href="https://koravex.github.io/nukero/">
-    <img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+ Apple Silicon" />
+    <img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-1D1A4A?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+ Apple Silicon" />
   </a>
   <a href="LICENSE">
-    <img src="https://img.shields.io/github/license/KoraVex/nukero?style=flat-square&color=334155" alt="MIT License" />
+    <img src="https://img.shields.io/github/license/KoraVex/nukero?style=flat-square&color=5A4FD8" alt="MIT License" />
   </a>
-  <a href="https://koravex.github.io/nukero/">
-    <img src="https://img.shields.io/badge/Landing-koravex.github.io-0f766e?style=flat-square" alt="Landing Page" />
+  <a href="https://github.com/KoraVex/nukero/releases/latest">
+    <img src="https://img.shields.io/github/downloads/KoraVex/nukero/total?style=flat-square&color=8F8DF7&label=downloads" alt="Downloads" />
   </a>
 </p>
 
+### Установка — одна команда
+
+```bash
+curl -fsSL https://github.com/KoraVex/nukero/releases/latest/download/install-app.sh | bash
+```
+
+Без `sudo`, Homebrew и Python: скрипт берёт последний релиз, проверяет подпись **Ed25519** и **SHA-256** и ставит `Nukero.app` в `/Applications`. Дальше приложение само проведёт через настройку: Touch ID → ссылка на сервер или подписку → «Включить». Другие способы — в разделе [Быстрый старт](#-быстрый-старт-и-обновление).
+
+### Что вы получаете
+
+- **Ноль утечек, а не «почти ноль».** Kill-switch живёт в ядре macOS (`Packet Filter`), а не в приложении: даже если VPN упал или процесс завис, трафик мимо туннеля не уйдёт. Если PF выключит чужая программа, Nukero включит его обратно за 15 секунд.
+- **Все популярные протоколы в одном окне.** VLESS Reality, Trojan, VMess, Shadowsocks, Hysteria 2 (движок Xray) и WireGuard / AmneziaWG 3.1 (свой движок). Сервер добавляется ссылкой, ключом `vpn://`, файлом `.conf`, QR-кодом или подпиской.
+- **Сервер упал — переключение само.** Фоновая служба чинит туннель и уходит на запасной сервер, даже когда окно приложения закрыто.
+- **Российские сервисы — напрямую, остальное — через VPN.** Готовые наборы правил для сайтов и программ: Госуслуги и банки без VPN, AI-сервисы только через туннель. Звонки и игры (UDP) тоже идут через туннель.
+- **Ничего не ломается.** AirDrop, Continuity и Xcode ↔ iPhone работают при включённой защите.
+- **Проверка в один клик.** 16 проверок утечек простыми словами и обезличенный отчёт для поддержки.
+- **Бесплатно и открыто.** MIT, нативное SwiftUI-приложение на русском, английском и китайском, обновления с проверкой подписи.
+
 <p align="center">
-  <a href="#-быстрый-старт-и-обновление">Быстрый старт</a> ·
   <a href="#-почему-nukero">Почему Nukero</a> ·
+  <a href="#-быстрый-старт-и-обновление">Быстрый старт</a> ·
   <a href="ARCHITECTURE.md">Архитектура</a> ·
   <a href="CHANGELOG.md">История версий</a> ·
   <a href="SECURITY.md">Безопасность</a> ·
   <a href="CONTRIBUTING.md">Участие</a>
 </p>
 
+> Для разработчиков — [ARCHITECTURE.md](ARCHITECTURE.md) • [SECURITY.md](SECURITY.md) • [CONTRIBUTING.md](CONTRIBUTING.md). Технически Nukero — герметичный контур **Fail-Closed**: весь трафик, не проходящий через `utun99` или авторизованный узел `<ip>:<port>` в sub-anchor `nukero/egress`, сбрасывается ядром macOS. Текущая версия — в [VERSION](VERSION), изменения — в [CHANGELOG.md](CHANGELOG.md).
 ---
 
-**Nukero** — системная защита от микроразрывов («моргания») VPN, утечек реального IPv4/IPv6 и незашифрованных DNS-запросов для macOS (`arm64`, macOS 14+).
+## 📌 В чём проблема («Моргание VPN»)?
 
-Система реализует герметичный контур **Fail-Closed**: весь трафик, не проходящий через `utun99` или авторизованный узел `<ip>:<port>` в sub-anchor `nukero/egress`, сбрасывается ядром macOS (`Packet Filter`).
-
-> Для разработчиков — [ARCHITECTURE.md](ARCHITECTURE.md) • [SECURITY.md](SECURITY.md) • [CONTRIBUTING.md](CONTRIBUTING.md)
-
-**Коротко:** серверы VLESS, Trojan, VMess, Shadowsocks, Hysteria 2 (движок Xray), WireGuard / AmneziaWG 3.1 (свой движок) и подписки (`https://`, с выбором User-Agent для капризных панелей и предупреждением об окончании срока или трафика) добавляются одним полем — ссылкой, ключом `vpn://`, файлом `.conf` или QR-кодом; автопереключение на рабочий сервер в фоновой службе, даже без приложения; звонки и игры (UDP) через туннель; AirDrop/Continuity и Xcode ↔ iPhone при включённой защите; установка в 1 команду без `sudo` и Homebrew, пошаговый онбординг, экспорт обезличенного отчёта для поддержки; интерфейс на русском, английском и китайском. Текущая версия — в [VERSION](VERSION), что изменилось — в [CHANGELOG.md](CHANGELOG.md).
+1. **Микроразрывы туннеля**: при реконнекте, выходе из сна или смене сети (`Wi-Fi ↔ USB-модем`) туннель кратковременно падает.
+2. **Мгновенный fallback**: сетевой стек macOS переводит маршрут по умолчанию на физический интерфейс (`en0`/`en5`).
+3. **Утечка IPv6 и DNS**: `mDNSResponder` отправляет запросы на локальный DNS роутера (RFC1918), а браузеры и Swift-приложения при наличии IPv6 обходят IPv4-туннель по Happy Eyeballs.
+4. **Итог**: компрометация сессий, сброс OAuth и блокировка аккаунтов AI-сервисов.
 
 ---
 
@@ -58,61 +80,6 @@
 | **Отказ сервера** | Приходится вручную искать рабочий узел | Фоновая служба `nukero-netwatch` сама чинит туннель и переключается на резервный сервер (даже с закрытым окном) |
 | **AirDrop и Xcode ↔ iPhone** | Часто ломаются жёстким kill-switch | Разрешён только link-local `fe80::/10` и ULA `fd00::/8` (без DNS и без выхода в публичный IPv6) |
 | **Установка и обновления** | Homebrew, Python или неподписанные архивы | 1 команда без Homebrew и Python; релизы проверяются подписью **Ed25519** и **SHA-256** |
-
----
-
-## 📌 В чём проблема («Моргание VPN»)?
-
-1. **Микроразрывы туннеля**: при реконнекте, выходе из сна или смене сети (`Wi-Fi ↔ USB-модем`) туннель кратковременно падает.
-2. **Мгновенный fallback**: сетевой стек macOS переводит маршрут по умолчанию на физический интерфейс (`en0`/`en5`).
-3. **Утечка IPv6 и DNS**: `mDNSResponder` отправляет запросы на локальный DNS роутера (RFC1918), а браузеры и Swift-приложения при наличии IPv6 обходят IPv4-туннель по Happy Eyeballs.
-4. **Итог**: компрометация сессий, сброс OAuth и блокировка аккаунтов AI-сервисов.
-
----
-
-## 🏛️ Архитектура Triple-GID Jail & TUN
-
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│ macOS Приложения (Dock, Spotlight, LaunchServices)                     │
-│ Claude.app, Cursor.app, Codex.app, Chrome, Terminal, CLI               │
-└───────────────────────────────────┬────────────────────────────────────┘
-                                    │ (Шлюз по умолчанию: utun99)
-                                    ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│ ЗОНА 3: Headless sing-box TUN Daemon (GID 890: nukero-tun, root)     │
-│ • Интерфейс: utun99 (172.19.0.1/30, стек gVisor, auto_route)           │
-│ • Hijack-DNS: DNS -> DoH 1.1.1.1 (через xray-upstream)                 │
-│ • Прямой РФ-DNS: DoH (https://77.88.8.8:443/dns-query)                 │
-│ • Split-Tunneling: rules.json (process_path_regex и process_path)      │
-│ • Clash API: 127.0.0.1:9090 (секрет api_secret, 0640 root:admin)       │
-└──────────────────┬─────────────────────────────────┬───────────────────┘
-                   │ .ru / Госуслуги / LAN           │ Зарубежный / AI трафик
-                   ▼                                 ▼
-         [Прямой выход direct]          [Локальный сокет: 127.0.0.1:18088]
-                   │                                 │
-                   │                                 ▼
-                   │   ┌─────────────────────────────────────────────────────────────┐
-                   │   │ ЗОНА 2: Headless Xray-core (GID 889: _nukero_proxy)       │
-                   │   │ • Вход: SOCKS5 (18088) и HTTP (18089) строго lo0 (127.0.0.1)│
-                   │   │ • Протоколы: VLESS Reality (Vision), TLS (TCP/xhttp/WS/gRPC)│
-                   │   │ • Выход: ТОЛЬКО sub-anchor nukero/egress (<ip>:<port>)    │
-                   │   └───────────────────────┬─────────────────────────────────────┘
-                   │                           │
-                   ▼                           ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│ ЯДРО macOS XNU PF (/etc/pf.anchors/nukero + nukero/egress)        │
-│ • pass quick on lo0 all / pass quick on utun99 all                     │
-│ • anchor "egress" (GID 889 -> { <ip> } port <port> proto {tcp, udp})   │
-│ • pass out quick inet proto {tcp, udp} all group 890 (ТОЛЬКО IPv4)     │
-│ • block return out quick proto {tcp, udp} to <lan_networks> port 53    │
-│ • link-local IPv6 (fe80::/10): ICMPv6, mDNSv6, AirDrop/Continuity      │
-│ • ULA IPv6 (fd00::/8 ↔ fd00::/8): Xcode ↔ iPhone (CoreDevice), без DNS │
-│ • block return out quick inet6 all + block return out quick all        │
-└────────────────────────────────────────────────────────────────────────┘
-```
-
-**ЗОНА 1 (GID 888: `nukero`)**: setuid-песочница `nukero-exec` (`04750 root:admin`) для явного запуска изолированных CLI-сессий (`nukero run`, `nukero shell`) и изолированного OAuth-браузера `nukero-browser` с профилем в `/var/db/nukero/browser-profile` (`0770 root:nukero`). Обычный пользователь исключён из группы `888`.
 
 ---
 
@@ -184,6 +151,52 @@ sudo ./install.sh
 
 ---
 
+## 🏛️ Архитектура Triple-GID Jail & TUN
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│ macOS Приложения (Dock, Spotlight, LaunchServices)                     │
+│ Claude.app, Cursor.app, Codex.app, Chrome, Terminal, CLI               │
+└───────────────────────────────────┬────────────────────────────────────┘
+                                    │ (Шлюз по умолчанию: utun99)
+                                    ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│ ЗОНА 3: Headless sing-box TUN Daemon (GID 890: nukero-tun, root)     │
+│ • Интерфейс: utun99 (172.19.0.1/30, стек gVisor, auto_route)           │
+│ • Hijack-DNS: DNS -> DoH 1.1.1.1 (через xray-upstream)                 │
+│ • Прямой РФ-DNS: DoH (https://77.88.8.8:443/dns-query)                 │
+│ • Split-Tunneling: rules.json (process_path_regex и process_path)      │
+│ • Clash API: 127.0.0.1:9090 (секрет api_secret, 0640 root:admin)       │
+└──────────────────┬─────────────────────────────────┬───────────────────┘
+                   │ .ru / Госуслуги / LAN           │ Зарубежный / AI трафик
+                   ▼                                 ▼
+         [Прямой выход direct]          [Локальный сокет: 127.0.0.1:18088]
+                   │                                 │
+                   │                                 ▼
+                   │   ┌─────────────────────────────────────────────────────────────┐
+                   │   │ ЗОНА 2: Headless Xray-core (GID 889: _nukero_proxy)       │
+                   │   │ • Вход: SOCKS5 (18088) и HTTP (18089) строго lo0 (127.0.0.1)│
+                   │   │ • Протоколы: VLESS Reality (Vision), TLS (TCP/xhttp/WS/gRPC)│
+                   │   │ • Выход: ТОЛЬКО sub-anchor nukero/egress (<ip>:<port>)    │
+                   │   └───────────────────────┬─────────────────────────────────────┘
+                   │                           │
+                   ▼                           ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│ ЯДРО macOS XNU PF (/etc/pf.anchors/nukero + nukero/egress)        │
+│ • pass quick on lo0 all / pass quick on utun99 all                     │
+│ • anchor "egress" (GID 889 -> { <ip> } port <port> proto {tcp, udp})   │
+│ • pass out quick inet proto {tcp, udp} all group 890 (ТОЛЬКО IPv4)     │
+│ • block return out quick proto {tcp, udp} to <lan_networks> port 53    │
+│ • link-local IPv6 (fe80::/10): ICMPv6, mDNSv6, AirDrop/Continuity      │
+│ • ULA IPv6 (fd00::/8 ↔ fd00::/8): Xcode ↔ iPhone (CoreDevice), без DNS │
+│ • block return out quick inet6 all + block return out quick all        │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+**ЗОНА 1 (GID 888: `nukero`)**: setuid-песочница `nukero-exec` (`04750 root:admin`) для явного запуска изолированных CLI-сессий (`nukero run`, `nukero shell`) и изолированного OAuth-браузера `nukero-browser` с профилем в `/var/db/nukero/browser-profile` (`0770 root:nukero`). Обычный пользователь исключён из группы `888`.
+
+---
+
 ## 💻 Управление через CLI (`nukero`)
 
 | Команда | Описание |
@@ -250,7 +263,7 @@ sudo ./uninstall.sh
 ```
 
 ## 📦 Сторонние компоненты
-Готовый релиз содержит немодифицированные бинарники из официальных релизов (точные версии, ссылки и SHA-256 — в `Contents/Resources/backend/third_party/VERSIONS` и описании релиза; тексты лицензий — в `third_party/LICENSES/`):
+Готовый релиз содержит немодифицированный Xray-core из официального релиза и `sing-box`, собранный воспроизводимо из неизменённых исходников официального тега с минимальным набором build tags ([ADR 0006](docs/adr/0006-custom-singbox-build.md)) (точные версии, ссылки и SHA-256 — в `Contents/Resources/backend/third_party/VERSIONS` и описании релиза; тексты лицензий — в `third_party/LICENSES/`):
 - [sing-box](https://github.com/SagerNet/sing-box) — GPL-3.0-or-later; исходный код соответствующей версии доступен по тегу в репозитории проекта.
 - [Xray-core](https://github.com/XTLS/Xray-core) — MPL-2.0.
 - `nukero-awg` собирается из `src/awg` (MIT) и статически включает [amneziawg-go](https://github.com/amnezia-vpn/amneziawg-go) (MIT), [gVisor](https://github.com/google/gvisor) (Apache-2.0) и модули `golang.org/x` (BSD-3-Clause); полный текст лицензий — в `third_party/LICENSES/nukero-awg.THIRD_PARTY.txt`.
