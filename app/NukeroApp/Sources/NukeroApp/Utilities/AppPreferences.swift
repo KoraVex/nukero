@@ -56,3 +56,32 @@ public enum UpdatePreferences {
         defaults.object(forKey: autoCheckKey) as? Bool ?? true
     }
 }
+
+/// Whether Nukero shows its icon in the Dock. Missing means «on». The menu bar icon always stays,
+/// so turning the Dock icon off never leaves the app unreachable.
+public enum DockIconPreference {
+    public static let defaultsKey = "showDockIcon"
+
+    public static func isShown(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: defaultsKey) as? Bool ?? true
+    }
+
+    /// `.accessory` keeps menus, windows and the menu bar extra working, only without a Dock tile or ⌘Tab entry.
+    public static func activationPolicy(showDockIcon: Bool) -> NSApplication.ActivationPolicy {
+        showDockIcon ? .regular : .accessory
+    }
+
+    /// Switches the policy live. A policy change can drop the app's focus, so the
+    /// window the user was looking at (Settings) is brought back to the front.
+    @MainActor
+    public static func apply(showDockIcon: Bool) {
+        let policy = activationPolicy(showDockIcon: showDockIcon)
+        guard NSApp.activationPolicy() != policy else { return }
+        let keyWindow = NSApp.keyWindow
+        NSApp.setActivationPolicy(policy)
+        DispatchQueue.main.async {
+            NSApp.activate()
+            keyWindow?.makeKeyAndOrderFront(nil)
+        }
+    }
+}

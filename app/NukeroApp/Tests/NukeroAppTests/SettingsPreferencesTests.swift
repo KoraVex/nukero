@@ -42,6 +42,19 @@ final class SettingsPreferencesTests: XCTestCase {
         XCTAssertFalse(UpdatePreferences.autoCheckEnabled(defaults))
     }
 
+    func testDockIconIsShownUntilTurnedOff() {
+        XCTAssertTrue(DockIconPreference.isShown(defaults))
+        XCTAssertEqual(DockIconPreference.activationPolicy(showDockIcon: DockIconPreference.isShown(defaults)), .regular)
+
+        defaults.set(false, forKey: DockIconPreference.defaultsKey)
+        XCTAssertFalse(DockIconPreference.isShown(defaults))
+        XCTAssertEqual(DockIconPreference.activationPolicy(showDockIcon: false), .accessory,
+                       "without a Dock icon the app stays an accessory, so the menu bar icon keeps it reachable")
+
+        defaults.set(true, forKey: DockIconPreference.defaultsKey)
+        XCTAssertTrue(DockIconPreference.isShown(defaults))
+    }
+
     func testLicenseListReadsBundledFolderWithReadableTitles() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("licenses-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

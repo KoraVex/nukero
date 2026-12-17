@@ -84,7 +84,15 @@ public struct NukeroApp: App {
     }
     
     private func openControlCenter() {
-        NSApp.activate()
         openWindow(id: "control-center")
+        // Without a Dock icon (`.accessory`) opening the window alone leaves it behind the
+        // frontmost app, so activate and order it front once SwiftUI has created it.
+        NSApp.activate()
+        DispatchQueue.main.async {
+            NSApp.activate()
+            NSApp.windows
+                .first { $0.identifier?.rawValue.hasPrefix("control-center") == true }?
+                .makeKeyAndOrderFront(nil)
+        }
     }
 }

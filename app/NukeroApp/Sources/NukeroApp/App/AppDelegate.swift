@@ -9,8 +9,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func applicationDidFinishLaunching(_ notification: Notification) {
         // Ignore SIGPIPE so writing stdin to an early-exiting child process never terminates the app
         signal(SIGPIPE, SIG_IGN)
-        // Allow app to continue running in background as MenuBarExtra even if window is closed
-        NSApp.setActivationPolicy(.regular)
+        // Dock tile is optional (Settings → Вид); the MenuBarExtra keeps the app reachable either way
+        NSApp.setActivationPolicy(DockIconPreference.activationPolicy(showDockIcon: DockIconPreference.isShown()))
         MainActor.assumeIsolated { AppAppearance.stored().apply() }
     }
 

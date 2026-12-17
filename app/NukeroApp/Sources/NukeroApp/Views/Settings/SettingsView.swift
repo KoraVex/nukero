@@ -37,6 +37,7 @@ struct SettingsView: View {
     @AppStorage(NotificationPreferences.failoverSwitchesKey) private var notifyFailover: Bool = true
     @AppStorage(FeedbackService.autoReportsKey) private var autoReports: Bool = false
     @AppStorage(UpdatePreferences.autoCheckKey) private var autoCheckUpdates: Bool = true
+    @AppStorage(DockIconPreference.defaultsKey) private var showDockIcon: Bool = true
 
     @State private var languageChoice: AppLanguage = L10n.preference
     @State private var showingLanguageRestart: Bool = false
@@ -134,6 +135,15 @@ struct SettingsView: View {
             divider
             toggleRow(L("Скорость ↑/↓ в строке меню"), L("Показывает текущую скорость рядом со значком щита"),
                       isOn: $showMenuBarTrafficSpeed)
+            divider
+            toggleRow(L("Показывать в Dock"), L("Если выключить, Nukero останется только в строке меню — окно открывается через значок щита"),
+                      isOn: Binding(
+                          get: { showDockIcon },
+                          set: { shown in
+                              showDockIcon = shown
+                              DockIconPreference.apply(showDockIcon: shown)
+                          }
+                      ))
         }
     }
 

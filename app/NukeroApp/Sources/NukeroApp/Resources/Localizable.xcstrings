@@ -8113,6 +8113,38 @@
         }
       }
     },
+    "Показывать в Dock" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Dock"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在程序坞中显示"
+          }
+        }
+      }
+    },
+    "Если выключить, Nukero останется только в строке меню — окно открывается через значок щита" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When off, Nukero lives only in the menu bar — open the window from the shield icon"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭后，Nukero 只显示在菜单栏中——可通过盾牌图标打开窗口"
+          }
+        }
+      }
+    },
     "Скорость ↑/↓ в строке меню" : {
       "localizations" : {
         "en" : {
