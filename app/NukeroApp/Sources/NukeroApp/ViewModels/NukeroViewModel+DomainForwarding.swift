@@ -20,6 +20,7 @@ extension NukeroViewModel {
     public var lastAudit: AuditSummary? { diagnosticsController.lastAudit }
     public var diagnosticsSnapshot: DiagnosticsLogsSnapshot? { diagnosticsController.diagnosticsSnapshot }
     public var isLoadingDiagnostics: Bool { diagnosticsController.isLoadingDiagnostics }
+    public var diagnosticsLoadError: String? { diagnosticsController.diagnosticsLoadError }
 
     public var pauseEndDate: Date? { pauseController.pauseEndDate }
     public var isTogglingPause: Bool { pauseController.isTogglingPause }
@@ -316,10 +317,6 @@ extension NukeroViewModel {
 
     public func loadDiagnosticsLogs(silent: Bool = false) async {
         await diagnosticsController.loadDiagnosticsLogs(silent: silent)
-    }
-
-    public func copyDiagnosticsMarkdownReport() {
-        diagnosticsController.copyDiagnosticsMarkdownReport()
     }
 
     public func prepareSupportReport() async -> String {

@@ -136,42 +136,4 @@ public enum VGFormatters {
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%02d:%02d", m, s)
     }
 
-    /// Converts raw ANSI log text into clean AttributedString with semantic level highlighting
-    public static func attributedLogs(from raw: String, searchQuery: String = "") -> AttributedString {
-        let cleaned = stripANSI(raw)
-        let lines = cleaned.components(separatedBy: .newlines)
-        let trimmedQuery = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        var result = AttributedString()
-
-        for (idx, line) in lines.enumerated() {
-            var attrLine = AttributedString(line)
-            attrLine.font = VGTokens.Typography.logLine
-
-            let upper = line.uppercased()
-            if upper.contains("ERROR") || upper.contains("FATAL") || upper.contains("FAIL") {
-                attrLine.foregroundColor = VGTokens.Colors.statusDanger
-            } else if upper.contains("WARN") {
-                attrLine.foregroundColor = VGTokens.Colors.statusWarning
-            } else if upper.contains("DEBUG") {
-                attrLine.foregroundColor = .secondary
-            } else {
-                attrLine.foregroundColor = .primary
-            }
-
-            if !trimmedQuery.isEmpty {
-                var searchStart = attrLine.startIndex
-                while searchStart < attrLine.endIndex,
-                      let range = attrLine[searchStart...].range(of: trimmedQuery, options: .caseInsensitive) {
-                    attrLine[range].backgroundColor = VGTokens.Colors.statusWarning.opacity(0.28)
-                    searchStart = range.upperBound
-                }
-            }
-
-            result.append(attrLine)
-            if idx < lines.count - 1 {
-                result.append(AttributedString("\n"))
-            }
-        }
-        return result
-    }
 }

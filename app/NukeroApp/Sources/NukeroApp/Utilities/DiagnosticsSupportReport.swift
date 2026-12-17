@@ -187,7 +187,8 @@ public enum DiagnosticsSupportReport {
             lines.append("```")
         }
 
-        var output = lines.joined(separator: "\n")
+        // 0. Terminal colour codes from sing-box make the log unreadable for a human reader.
+        var output = LogParser.stripANSI(lines.joined(separator: "\n"))
 
         // 1. Redact all known secret patterns + clashApiSecret + extra tokens
         output = SecretRedactor.redact(output, extraSecrets: extraSecrets)

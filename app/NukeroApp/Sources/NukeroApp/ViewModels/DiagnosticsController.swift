@@ -12,6 +12,8 @@ public final class DiagnosticsController {
     public var isRunningAudit: Bool = false
     public var diagnosticsSnapshot: DiagnosticsLogsSnapshot? = nil
     public var isLoadingDiagnostics: Bool = false
+    /// Why the last log refresh failed; cleared by the next successful one. Shown inline in the Logs tab.
+    public var diagnosticsLoadError: String? = nil
     public var isAcquiringReference: Bool = false
 
     public struct StateSnapshot {
@@ -95,90 +97,13 @@ public final class DiagnosticsController {
 
         do {
             diagnosticsSnapshot = try await service.fetchDiagnosticLogs()
+            diagnosticsLoadError = nil
         } catch {
+            diagnosticsLoadError = error.localizedDescription
             if !silent {
                 onToast(L("Ошибка чтения логов: %@", "\(error.localizedDescription)"), true)
             }
         }
-    }
-
-    public func buildMarkdownReport() -> String {
-        let snapState = onNeedStateSnapshot()
-        let status = snapState.status
-        var lines: [String] = []
-        lines.append("# Nukero Diagnostic Report")
-        lines.append("")
-        lines.append("- **Generated:** \(diagnosticsSnapshot?.generatedAt ?? ISO8601DateFormatter().string(from: Date()))")
-        lines.append("- **Protection Active:** \(snapState.isProtectionActive)")
-        lines.append("- **PF Enabled:** \(status.pfEnabled) (Rules: \(status.pfRulesCount), Blocked packets: \(status.pfBlockedPackets))")
-        let upstream = status.upstreamProcess
-        lines.append("- **Upstream engine:** \(status.upstream?.summary ?? status.upstreamEngine.title), running=\(upstream.running), pid=\(upstream.pid.map(String.init) ?? "none")")
-        lines.append("- **Xray:** running=\(status.xrayRunning.running), pid=\(status.xrayRunning.pid.map(String.init) ?? "none")")
-        lines.append("- **sing-box:** running=\(status.singboxRunning.running), pid=\(status.singboxRunning.pid.map(String.init) ?? "none"), utun=\(status.utunInterface ?? "none")")
-        lines.append("- **Active Server:** \(snapState.activeServerName ?? status.activeServerName ?? "none")")
-        lines.append("")
-
-        if let report = auditReport {
-            lines.append("## \(report.total)-Point Leak Audit (\(report.passedCount)/\(report.total))")
-            for item in report.tests {
-                lines.append("- [\(item.passed ? "x" : " ")] **\(item.name)** — \(item.details)")
-            }
-            lines.append("")
-        }
-
-        if let snap = diagnosticsSnapshot {
-            lines.append("## PF Rules")
-            lines.append("```")
-            lines.append(snap.system.pfRules)
-            lines.append("```")
-            lines.append("")
-            lines.append("## utun99")
-            lines.append("```")
-            lines.append(snap.system.utun)
-            lines.append("```")
-            lines.append("")
-            lines.append("## DNS (scutil --dns)")
-            lines.append("```")
-            lines.append(snap.system.dns)
-            lines.append("```")
-            lines.append("")
-            lines.append("## sing-box Log (tail 150)")
-            lines.append("```")
-            lines.append(snap.logs.singbox)
-            lines.append("```")
-            lines.append("")
-            lines.append("## Xray Log (tail 150)")
-            lines.append("```")
-            lines.append(snap.logs.xray)
-            lines.append("```")
-            lines.append("")
-            if let awgLog = snap.logs.awg, !awgLog.isEmpty {
-                lines.append("## AmneziaWG Log (tail 150)")
-                lines.append("```")
-                lines.append(awgLog)
-                lines.append("```")
-                lines.append("")
-            }
-            lines.append("## PF / Boot Log (tail 150)")
-            lines.append("```")
-            lines.append(snap.logs.pf)
-            lines.append("```")
-            if let netwatchLog = snap.logs.netwatch, !netwatchLog.isEmpty {
-                lines.append("")
-                lines.append("## NetWatch Log (tail 150)")
-                lines.append("```")
-                lines.append(netwatchLog)
-                lines.append("```")
-            }
-        }
-
-        return lines.joined(separator: "\n")
-    }
-
-    public func copyDiagnosticsMarkdownReport() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(buildMarkdownReport(), forType: .string)
-        onToast(L("Markdown-отчёт скопирован в буфер"), false)
     }
 
     public func buildSupportReport() -> String {

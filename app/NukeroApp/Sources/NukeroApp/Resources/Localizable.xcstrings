@@ -241,54 +241,6 @@
         }
       }
     },
-    "(Лог AmneziaWG недоступен: обновите системные компоненты)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(AmneziaWG log unavailable: update system components)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "（AmneziaWG 日志不可用：请更新系统组件）"
-          }
-        }
-      }
-    },
-    "(Лог NetWatch недоступен)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(NetWatch log unavailable)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "（NetWatch 日志不可用）"
-          }
-        }
-      }
-    },
-    "(Совпадений по «%@» не найдено)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(No matches for “%@”)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "（未找到与“%@”匹配的内容）"
-          }
-        }
-      }
-    },
     ". В ключе есть другие протоколы — они пропущены" : {
       "localizations" : {
         "en" : {
@@ -509,22 +461,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在隧道恢复之前，Kill-Switch 会阻断网络。您的真实 IP 不会暴露。"
-          }
-        }
-      }
-    },
-    "Markdown-отчёт скопирован в буфер" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Markdown report copied to clipboard"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Markdown 报告已复制到剪贴板"
           }
         }
       }
@@ -753,22 +689,6 @@
         }
       }
     },
-    "Авто (5с)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auto (5s)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自动（5秒）"
-          }
-        }
-      }
-    },
     "Автозапуск при входе включен" : {
       "localizations" : {
         "en" : {
@@ -797,22 +717,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已停用登录时启动"
-          }
-        }
-      }
-    },
-    "Автообновление логов каждые 5 секунд" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Refresh logs automatically every 5 seconds"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "每 5 秒自动刷新日志"
           }
         }
       }
@@ -941,38 +845,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在原子替换并重启…"
-          }
-        }
-      }
-    },
-    "Аудит утечек" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Leak audit"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "泄漏审计"
-          }
-        }
-      }
-    },
-    "Аудит утечек (%@/%@)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Leak audit (%@/%@)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "泄漏审计（%@/%@）"
           }
         }
       }
@@ -1473,22 +1345,6 @@
         }
       }
     },
-    "Все %@ проверок успешно пройдены: утечек нет" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All %@ checks passed: no leaks"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "全部 %@ 项检查通过：无泄漏"
-          }
-        }
-      }
-    },
     "Все проверки пройдены: Утечек нет!" : {
       "localizations" : {
         "en" : {
@@ -1869,38 +1725,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "退出 Nukero"
-          }
-        }
-      }
-    },
-    "Выполняется 16-точечный аудит утечек…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Running the 16-point leak audit…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在执行 16 项泄漏审计…"
-          }
-        }
-      }
-    },
-    "Выполняется…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Running…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在执行…"
           }
         }
       }
@@ -2897,22 +2721,6 @@
         }
       }
     },
-    "Комплексный аудит утечек (nukero test)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Full leak audit (nukero test)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "全面泄漏审计（nukero test）"
-          }
-        }
-      }
-    },
     "Контрольная сумма SHA-256 не совпадает" : {
       "localizations" : {
         "en" : {
@@ -3041,22 +2849,6 @@
         }
       }
     },
-    "Копировать «%@»" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy “%@”"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "复制“%@”"
-          }
-        }
-      }
-    },
     "Копировать адрес" : {
       "localizations" : {
         "en" : {
@@ -3117,38 +2909,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "流量监控"
-          }
-        }
-      }
-    },
-    "Нажмите «Обновить», чтобы загрузить последние 150 строк логов и состояние PF/DNS/utun99." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Press “Refresh” to load the last 150 log lines and the PF/DNS/utun99 state."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "点击“刷新”以加载最近 150 行日志以及 PF/DNS/utun99 状态。"
-          }
-        }
-      }
-    },
-    "Нажмите «Проверить утечки», чтобы выполнить 16 активных тестов изоляции." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Press “Check for leaks” to run 16 active isolation tests."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "点击“检查泄漏”以执行 16 项主动隔离测试。"
           }
         }
       }
@@ -4961,22 +4721,6 @@
         }
       }
     },
-    "Отчёт MD" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MD report"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MD 报告"
-          }
-        }
-      }
-    },
     "Отчёт для поддержки" : {
       "localizations" : {
         "en" : {
@@ -6257,22 +6001,6 @@
         }
       }
     },
-    "Предпросмотр и сохранение обезличенного отчёта для поддержки" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preview and save a redacted support report"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "预览并保存脱敏的支持报告"
-          }
-        }
-      }
-    },
     "Приложение обновилось — синхронизируйте Kill-Switch, демоны и CLI с новой версией. Потребуется Touch ID." : {
       "localizations" : {
         "en" : {
@@ -6525,22 +6253,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在检查 GitHub 发布…"
-          }
-        }
-      }
-    },
-    "Проверка ядра PF, изоляции GID 888/889/890, mDNS, utun99, netwatch и выходного IP" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Checks the PF core, GID 888/889/890 isolation, mDNS, utun99, netwatch and the exit IP"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "检查 PF 核心、GID 888/889/890 隔离、mDNS、utun99、netwatch 和出口 IP"
           }
         }
       }
@@ -7233,22 +6945,6 @@
         }
       }
     },
-    "Системные логи (последние 150 строк)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "System logs (last 150 lines)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "系统日志（最近 150 行）"
-          }
-        }
-      }
-    },
     "Системный / Фоновый" : {
       "localizations" : {
         "en" : {
@@ -7341,70 +7037,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "复制出口 IP"
-          }
-        }
-      }
-    },
-    "Скопировать отчёт" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy report"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "复制报告"
-          }
-        }
-      }
-    },
-    "Скопировать результаты аудита" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy audit results"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "复制审计结果"
-          }
-        }
-      }
-    },
-    "Скопировать сводный диагностический отчёт в Markdown" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy a summary diagnostic report in Markdown"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "以 Markdown 格式复制诊断摘要报告"
-          }
-        }
-      }
-    },
-    "Скопировать содержимое текущей вкладки логов" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy the contents of the current log tab"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "复制当前日志标签页的内容"
           }
         }
       }
@@ -8317,22 +7949,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未检测到默认网关（RFC1918）"
-          }
-        }
-      }
-    },
-    "Экспорт для поддержки…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Export for Support…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导出支持报告…"
           }
         }
       }
@@ -12481,70 +12097,6 @@
         }
       }
     },
-    "Без эталонного IP проверки выхода дают UNKNOWN: сравнивать не с чем." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Without a reference IP the egress checks report UNKNOWN: there is nothing to compare with."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "没有参考 IP 时，出口检查结果为 UNKNOWN：没有可比较的对象。"
-          }
-        }
-      }
-    },
-    "Получить эталонный IP" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Get reference IP"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "获取参考 IP"
-          }
-        }
-      }
-    },
-    "Получить эталонный IP?" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Get the reference IP?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "获取参考 IP？"
-          }
-        }
-      }
-    },
-    "Отправить мой реальный IP" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send my real IP"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "发送我的真实 IP"
-          }
-        }
-      }
-    },
     "Ваш реальный IP-адрес будет отправлен внешнему сервису api.ipify.org в обход VPN. Он нужен только чтобы проверить, что выход туннеля с ним не совпадает. Адрес хранится в памяти на этом Mac до 1 часа и сбрасывается при смене сети." : {
       "localizations" : {
         "en" : {
@@ -12813,38 +12365,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "连接与保护"
-          }
-        }
-      }
-    },
-    "Проверки и отчёты" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Checks and reports"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "检查与报告"
-          }
-        }
-      }
-    },
-    "Источник лога" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Log source"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "日志来源"
           }
         }
       }
@@ -13453,22 +12973,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "全部"
-          }
-        }
-      }
-    },
-    "Системные логи" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "System logs"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "系统日志"
           }
         }
       }
@@ -17085,6 +16589,1974 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "WebKit 系统服务"
+          }
+        }
+      }
+    },
+    "Изоляция программ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App isolation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "程序隔离"
+          }
+        }
+      }
+    },
+    "Выход в интернет" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet exit"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "互联网出口"
+          }
+        }
+      }
+    },
+    "Без VPN интернет закрыт" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No internet without the VPN"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有 VPN 就无法上网"
+          }
+        }
+      }
+    },
+    "Адреса сайтов не утекают" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Site lookups don't leak"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网站地址不会泄露"
+          }
+        }
+      }
+    },
+    "Каждая часть работает в своей клетке" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each part runs in its own cage"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每个部分都在独立的隔离区运行"
+          }
+        }
+      }
+    },
+    "Сайты видят сервер, а не вас" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sites see the server, not you"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网站看到的是服务器，而不是你"
+          }
+        }
+      }
+    },
+    "Блокировка интернета без VPN включена" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internet is blocked without the VPN"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有 VPN 时互联网已被阻断"
+          }
+        }
+      }
+    },
+    "Движок VPN работает без прав администратора" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The VPN engine runs without admin rights"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN 引擎在无管理员权限下运行"
+          }
+        }
+      }
+    },
+    "Другие VPN-клиенты не обходят защиту" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other VPN clients can't bypass protection"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他 VPN 客户端无法绕过保护"
+          }
+        }
+      }
+    },
+    "Туннель принимает соединения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The tunnel accepts connections"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隧道正在接受连接"
+          }
+        }
+      }
+    },
+    "Адреса сайтов узнаются через туннель" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Site addresses are looked up through the tunnel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网站地址通过隧道解析"
+          }
+        }
+      }
+    },
+    "Прямые соединения в обход VPN закрыты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Direct connections around the VPN are blocked"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "绕过 VPN 的直接连接已被阻断"
+          }
+        }
+      }
+    },
+    "Обход через IPv6 закрыт" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPv6 bypass is blocked"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPv6 绕过已被阻断"
+          }
+        }
+      }
+    },
+    "DNS-запросы мимо VPN закрыты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS queries around the VPN are blocked"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "绕过 VPN 的 DNS 查询已被阻断"
+          }
+        }
+      }
+    },
+    "Песочница не даёт получить права root" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sandbox can't gain root rights"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沙盒无法获取 root 权限"
+          }
+        }
+      }
+    },
+    "Браузер-песочница настроен верно" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sandboxed browser is set up correctly"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沙盒浏览器配置正确"
+          }
+        }
+      }
+    },
+    "Сайты видят IP сервера, а не ваш" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sites see the server's IP, not yours"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网站看到的是服务器 IP，而不是你的"
+          }
+        }
+      }
+    },
+    "Весь трафик идёт через туннель" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All traffic goes through the tunnel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有流量都经过隧道"
+          }
+        }
+      }
+    },
+    "Сетевой сторож работает" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The network watcher is running"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网络守护进程正在运行"
+          }
+        }
+      }
+    },
+    "Сессия браузера изолирована" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The browser session is isolated"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浏览器会话已隔离"
+          }
+        }
+      }
+    },
+    "Другие VPN и прокси не мешают" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No other VPN or proxy interferes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有其他 VPN 或代理干扰"
+          }
+        }
+      }
+    },
+    "Доступ песочницы к домашней сети ограничен" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sandbox access to the home network is limited"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沙盒对家庭网络的访问受到限制"
+          }
+        }
+      }
+    },
+    "Нужно сравнить с вашим настоящим IP." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs a comparison with your real IP."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要与你的真实 IP 进行比较。"
+          }
+        }
+      }
+    },
+    "В этой сети нет IPv6 — утечка по нему сейчас невозможна." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This network has no IPv6, so it can't leak over IPv6 right now."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此网络没有 IPv6，目前不可能通过它泄露。"
+          }
+        }
+      }
+    },
+    "Работает, но не полностью. Подробности — ниже." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Works, but not fully. Details below."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可以工作，但不完全。详情见下方。"
+          }
+        }
+      }
+    },
+    "Не удалось проверить. Попробуйте ещё раз через минуту." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't check. Try again in a minute."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法检查。请一分钟后再试。"
+          }
+        }
+      }
+    },
+    "Проблема! Откройте подробности или отправьте отчёт в поддержку." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Problem! Open the details or send a report to support."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有问题！请查看详情或向支持发送报告。"
+          }
+        }
+      }
+    },
+    "Если туннель упадёт, трафик не уйдёт напрямую." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If the tunnel drops, traffic won't go out directly."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "即使隧道断开，流量也不会直接发出。"
+          }
+        }
+      }
+    },
+    "Движок запущен отдельным пользователем без лишних прав." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The engine runs as a separate user without extra rights."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引擎以独立用户身份运行，没有多余权限。"
+          }
+        }
+      }
+    },
+    "Порты чужих VPN-клиентов закрыты для песочницы." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other VPN clients' ports are closed to the sandbox."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他 VPN 客户端的端口对沙盒关闭。"
+          }
+        }
+      }
+    },
+    "Локальные порты 18088 и 18089 отвечают." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local ports 18088 and 18089 respond."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地端口 18088 和 18089 有响应。"
+          }
+        }
+      }
+    },
+    "Провайдер не видит, какие сайты вы открываете." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your ISP can't see which sites you open."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的运营商看不到你打开了哪些网站。"
+          }
+        }
+      }
+    },
+    "Прямое подключение в интернет отклонено." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A direct internet connection was refused."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直接的互联网连接被拒绝。"
+          }
+        }
+      }
+    },
+    "Прямое подключение по IPv6 отклонено." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A direct IPv6 connection was refused."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直接的 IPv6 连接被拒绝。"
+          }
+        }
+      }
+    },
+    "Прямой DNS-запрос отклонён." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A direct DNS query was refused."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直接的 DNS 查询被拒绝。"
+          }
+        }
+      }
+    },
+    "Повысить права из песочницы нельзя." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rights can't be raised from the sandbox."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法从沙盒提升权限。"
+          }
+        }
+      }
+    },
+    "Прокси и окружение браузера совпадают с ожидаемыми." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The browser's proxy and environment match what's expected."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浏览器的代理和环境符合预期。"
+          }
+        }
+      }
+    },
+    "Сайты видят адрес сервера." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sites see the server's address."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网站看到的是服务器地址。"
+          }
+        }
+      }
+    },
+    "Выход через utun99 отличается от вашего IP, DNS роутера закрыт." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exit via utun99 differs from your IP; the router's DNS is blocked."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "经 utun99 的出口与你的 IP 不同，路由器 DNS 已被阻断。"
+          }
+        }
+      }
+    },
+    "Восстанавливает защиту после сна и смены сети." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restores protection after sleep and network changes."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在睡眠和网络切换后恢复保护。"
+          }
+        }
+      }
+    },
+    "Ваш пользователь не входит в группу песочницы." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your user isn't in the sandbox group."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的用户不在沙盒组中。"
+          }
+        }
+      }
+    },
+    "Посторонних туннелей и системных прокси нет." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No foreign tunnels or system proxies."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有其他隧道或系统代理。"
+          }
+        }
+      }
+    },
+    "Открыты только выбранные устройства, их DNS закрыт." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only chosen devices are open, and their DNS is blocked."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅开放所选设备，其 DNS 已被阻断。"
+          }
+        }
+      }
+    },
+    "Сравнить с вашим IP?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare with your IP?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与你的 IP 比较？"
+          }
+        }
+      }
+    },
+    "Узнать мой IP и сравнить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get my IP and compare"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "获取我的 IP 并比较"
+          }
+        }
+      }
+    },
+    "Проверяем…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在检查…"
+          }
+        }
+      }
+    },
+    "Проверить защиту" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check protection"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查保护"
+          }
+        }
+      }
+    },
+    "Проверить снова" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check again"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再次检查"
+          }
+        }
+      }
+    },
+    "Проверено в %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checked at %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查于 %@"
+          }
+        }
+      }
+    },
+    "Проверяем защиту…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking protection…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在检查保护…"
+          }
+        }
+      }
+    },
+    "16 проверок занимают до 20 секунд. Интернет при этом работает." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "16 checks take up to 20 seconds. The internet keeps working."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "16 项检查最多需要 20 秒，期间网络照常可用。"
+          }
+        }
+      }
+    },
+    "Проверьте, нет ли утечек" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check for leaks"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查是否有泄露"
+          }
+        }
+      }
+    },
+    "16 проверок: kill-switch, DNS, изоляция программ и выход в интернет." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "16 checks: kill switch, DNS, app isolation and internet exit."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "16 项检查：kill-switch、DNS、程序隔离和互联网出口。"
+          }
+        }
+      }
+    },
+    "Утечек не найдено" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No leaks found"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未发现泄露"
+          }
+        }
+      }
+    },
+    "Интернет без VPN закрыт, DNS и программы изолированы." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No internet without the VPN; DNS and apps are isolated."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有 VPN 就无法上网，DNS 和程序均已隔离。"
+          }
+        }
+      }
+    },
+    "Есть замечания" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some remarks"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有一些提示"
+          }
+        }
+      }
+    },
+    "Защита работает, но часть проверок прошла не полностью." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protection works, but some checks didn't fully pass."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保护正常，但部分检查未完全通过。"
+          }
+        }
+      }
+    },
+    "Проверка не завершена" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check not finished"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查未完成"
+          }
+        }
+      }
+    },
+    "Часть проверок не удалось выполнить — попробуйте ещё раз через минуту." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some checks couldn't run. Try again in a minute."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "部分检查无法执行，请一分钟后再试。"
+          }
+        }
+      }
+    },
+    "Найдена проблема" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Problem found"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发现问题"
+          }
+        }
+      }
+    },
+    "Посмотрите отмеченные проверки ниже или отправьте отчёт в поддержку." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See the marked checks below or send a report to support."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请查看下方标出的检查，或向支持发送报告。"
+          }
+        }
+      }
+    },
+    "Пройдено: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passed: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已通过：%@"
+          }
+        }
+      }
+    },
+    "Проблемы: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Problems: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "问题：%@"
+          }
+        }
+      }
+    },
+    "Замечания: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remarks: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提示：%@"
+          }
+        }
+      }
+    },
+    "Не проверено: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not checked: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未检查：%@"
+          }
+        }
+      }
+    },
+    "Ждут сравнения с вашим IP: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting to compare with your IP: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待与你的 IP 比较：%@"
+          }
+        }
+      }
+    },
+    "Не нужны в этой сети: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not needed on this network: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此网络中不需要：%@"
+          }
+        }
+      }
+    },
+    "Проверки выхода ждут сравнения: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exit checks waiting for a comparison: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待比较的出口检查：%@"
+          }
+        }
+      }
+    },
+    "Чтобы убедиться, что сайты видят IP сервера, нужно один раз узнать ваш настоящий IP." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To confirm that sites see the server's IP, your real IP has to be looked up once."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要确认网站看到的是服务器 IP，需要查询一次你的真实 IP。"
+          }
+        }
+      }
+    },
+    "Сравниваем…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparing…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在比较…"
+          }
+        }
+      }
+    },
+    "Сравнить с моим IP…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare with my IP…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与我的 IP 比较…"
+          }
+        }
+      }
+    },
+    "Скрыть технические подробности" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide technical details"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏技术详情"
+          }
+        }
+      }
+    },
+    "Показать технические подробности" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show technical details"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示技术详情"
+          }
+        }
+      }
+    },
+    "Проверка защиты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protection check"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保护检查"
+          }
+        }
+      }
+    },
+    "Журналы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logs"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日志"
+          }
+        }
+      }
+    },
+    "Проверка защиты и журналы для поддержки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protection check and logs for support"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保护检查和用于支持的日志"
+          }
+        }
+      }
+    },
+    "Отчёт для поддержки…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Support report…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "支持报告…"
+          }
+        }
+      }
+    },
+    "Предпросмотр обезличенного отчёта: проверка, состояние и журналы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview an anonymized report: check, status and logs"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预览匿名报告：检查、状态和日志"
+          }
+        }
+      }
+    },
+    "Формат Markdown — удобно вставить в письмо или чат" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown, easy to paste into an email or chat"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown 格式，便于粘贴到邮件或聊天中"
+          }
+        }
+      }
+    },
+    "Движок · Xray" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Engine · Xray"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引擎 · Xray"
+          }
+        }
+      }
+    },
+    "Движок · AmneziaWG" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Engine · AmneziaWG"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引擎 · AmneziaWG"
+          }
+        }
+      }
+    },
+    "Запуск защиты (PF)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protection startup (PF)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保护启动（PF）"
+          }
+        }
+      }
+    },
+    "Правила PF" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PF rules"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PF 规则"
+          }
+        }
+      }
+    },
+    "Настройки DNS" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS settings"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS 设置"
+          }
+        }
+      }
+    },
+    "Интерфейс utun99" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "utun99 interface"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "utun99 接口"
+          }
+        }
+      }
+    },
+    "sing-box: соединения программ и DNS через туннель" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sing-box: app connections and DNS through the tunnel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sing-box：通过隧道的程序连接和 DNS"
+          }
+        }
+      }
+    },
+    "Xray: связь с сервером" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xray: link to the server"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xray：与服务器的连接"
+          }
+        }
+      }
+    },
+    "AmneziaWG: связь с сервером" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AmneziaWG: link to the server"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AmneziaWG：与服务器的连接"
+          }
+        }
+      }
+    },
+    "Следит за сном Mac, сменой сети и переключением серверов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watches Mac sleep, network changes and server switching"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "监视 Mac 睡眠、网络切换和服务器切换"
+          }
+        }
+      }
+    },
+    "Включение и выключение блокировки PF" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turning the PF block on and off"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开启和关闭 PF 阻断"
+          }
+        }
+      }
+    },
+    "Снимок действующих правил блокировки, адреса серверов скрыты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snapshot of active blocking rules, server addresses hidden"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前阻断规则快照，服务器地址已隐藏"
+          }
+        }
+      }
+    },
+    "Снимок настроек DNS macOS (scutil --dns)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snapshot of macOS DNS settings (scutil --dns)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS DNS 设置快照（scutil --dns）"
+          }
+        }
+      }
+    },
+    "Снимок интерфейса туннеля utun99" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snapshot of the utun99 tunnel interface"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "utun99 隧道接口快照"
+          }
+        }
+      }
+    },
+    "Другие журналы и снимки состояния для поддержки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other logs and status snapshots for support"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他日志和用于支持的状态快照"
+          }
+        }
+      }
+    },
+    "Ошибки: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Errors: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "错误：%@"
+          }
+        }
+      }
+    },
+    "Предупреждения: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warnings: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "警告：%@"
+          }
+        }
+      }
+    },
+    "строк: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lines: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "行数：%@"
+          }
+        }
+      }
+    },
+    "Последняя запись %@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last entry %@ · %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最后一条记录 %@ · %@"
+          }
+        }
+      }
+    },
+    "Нет строк по этому фильтру" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No lines match this filter"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有符合此筛选的行"
+          }
+        }
+      }
+    },
+    "Сбросьте фильтр или выберите «Все»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear the filter or choose “All”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除筛选或选择“全部”。"
+          }
+        }
+      }
+    },
+    "Не удалось прочитать журналы: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't read the logs: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取日志：%@"
+          }
+        }
+      }
+    },
+    "Читаем журналы…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading logs…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在读取日志…"
+          }
+        }
+      }
+    },
+    "Журнал недоступен: обновите системные компоненты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Log unavailable: update the system components"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日志不可用：请更新系统组件"
+          }
+        }
+      }
+    },
+    "Журнал не удалось прочитать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The log couldn't be read"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取该日志"
+          }
+        }
+      }
+    },
+    "Журнала ещё нет — этот компонент не запускался" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No log yet — this component hasn't run"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有日志——该组件尚未运行"
+          }
+        }
+      }
+    },
+    "Журнал пока пуст" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The log is empty so far"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日志目前为空"
+          }
+        }
+      }
+    },
+    "Повторов: %@, с %@ по %@. Нажмите, чтобы увидеть все строки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repeats: %@, from %@ to %@. Click to see every line"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重复：%@ 次，从 %@ 到 %@。点击查看所有行"
+          }
+        }
+      }
+    },
+    "Повторов подряд: %@. Нажмите, чтобы увидеть все строки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repeats in a row: %@. Click to see every line"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连续重复：%@ 次。点击查看所有行"
+          }
+        }
+      }
+    },
+    "Обновлять каждые 5 секунд" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh every 5 seconds"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每 5 秒刷新"
+          }
+        }
+      }
+    },
+    "Обновлять каждые 5 с" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh every 5 s"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每 5 秒刷新"
+          }
+        }
+      }
+    },
+    "Скопировать показанные строки в порядке времени" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy the shown lines in time order"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按时间顺序复制显示的行"
+          }
+        }
+      }
+    },
+    "Скопировано: «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied: “%@”"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已复制：“%@”"
+          }
+        }
+      }
+    },
+    "Движок VPN не принимал соединения — обычно на несколько секунд при перезапуске или смене сервера. Если повторяется постоянно, проверьте сервер." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The VPN engine wasn't accepting connections — usually for a few seconds while restarting or switching servers. If it keeps happening, check the server."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN 引擎未接受连接——通常是重启或切换服务器时的几秒钟。如果一直出现，请检查服务器。"
+          }
+        }
+      }
+    },
+    "Сайт или программа закрыли соединение. Это нормально, не ошибка." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A site or app closed its connection. That's normal, not an error."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网站或程序关闭了连接。这很正常，不是错误。"
+          }
+        }
+      }
+    },
+    "Не удалось узнать адрес сайта. Разовые сбои не страшны; если сайты не открываются — проверьте сервер." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A site's address couldn't be looked up. One-off failures are fine; if sites don't open, check the server."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法解析网站地址。偶尔失败没关系；如果网站打不开，请检查服务器。"
+          }
+        }
+      }
+    },
+    "Удалённая сторона не ответила вовремя — часто из-за слабой сети." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The other side didn't answer in time — often due to a weak network."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "对方未及时响应——通常是网络较弱所致。"
+          }
+        }
+      }
+    },
+    "Сервер не ответил на рукопожатие, движок сменил порт и пробует снова. Бывает при плохой сети." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server didn't answer the handshake; the engine switched ports and is retrying. Happens on a poor network."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器未响应握手，引擎已更换端口并重试。网络较差时会出现。"
+          }
+        }
+      }
+    },
+    "Служебное сообщение macOS, не ошибка." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A macOS service message, not an error."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 服务消息，不是错误。"
+          }
+        }
+      }
+    },
+    "Mac проснулся — защита перепроверена." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac woke up — protection was rechecked."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 已唤醒——已重新检查保护。"
+          }
+        }
+      }
+    },
+    "Сменилась сеть — правила защиты обновлены." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The network changed — protection rules were updated."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网络已切换——保护规则已更新。"
+          }
+        }
+      }
+    },
+    "Движок не смог запуститься. Если это свежая запись — переподключитесь или отправьте отчёт в поддержку." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The engine couldn't start. If this entry is recent, reconnect or send a report to support."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引擎无法启动。如果这是最近的记录，请重新连接或向支持发送报告。"
+          }
+        }
+      }
+    },
+    "Движок запущен." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The engine started."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引擎已启动。"
+          }
+        }
+      }
+    },
+    "Сервер VPN не смог подключиться к этому сайту: сайт недоступен или закрыт со стороны сервера." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The VPN server couldn't reach this site: it's down or blocked on the server's side."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN 服务器无法连接此网站：网站不可用或在服务器端被屏蔽。"
           }
         }
       }
