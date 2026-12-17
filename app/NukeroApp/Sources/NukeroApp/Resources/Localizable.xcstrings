@@ -20160,6 +20160,678 @@
           }
         }
       }
+    },
+    "DNS-серверы будут заменены на серверы из профиля." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS servers will be replaced with the ones from the profile."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS 服务器将被替换为配置文件中的服务器。"
+          }
+        }
+      }
+    },
+    "IP-адреса: добавятся" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IP addresses: added"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IP 地址：新增"
+          }
+        }
+      }
+    },
+    "IP-адреса: изменится путь" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IP addresses: route changes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IP 地址：路由变更"
+          }
+        }
+      }
+    },
+    "IP-адреса: уберутся" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IP addresses: removed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IP 地址：移除"
+          }
+        }
+      }
+    },
+    "QR из файла…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR from file…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从文件读取二维码…"
+          }
+        }
+      }
+    },
+    "QR-код профиля правил" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rule profile QR code"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "规则配置文件二维码"
+          }
+        }
+      }
+    },
+    "UDP через VPN" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UDP through VPN"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UDP 经由 VPN"
+          }
+        }
+      }
+    },
+    "В профиле по ссылке слишком много правил" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The linked profile has too many rules"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "链接中的配置文件规则过多"
+          }
+        }
+      }
+    },
+    "В ссылке нет серверов и ключей — только правила, наборы и DNS." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The link has no servers or keys — only rules, sets and DNS."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "链接中不含服务器和密钥，只有规则、规则集和 DNS。"
+          }
+        }
+      }
+    },
+    "Вставьте ссылку nukero://rules… или выберите картинку с QR-кодом. Перед сохранением видно, чем профиль отличается от ваших правил." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste a nukero://rules… link or choose a QR code image. Before saving you see how the profile differs from your rules."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴 nukero://rules… 链接或选择二维码图片。保存前可以看到该配置文件与您的规则有何不同。"
+          }
+        }
+      }
+    },
+    "Импортировать по ссылке или QR…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import from link or QR…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过链接或二维码导入…"
+          }
+        }
+      }
+    },
+    "Копировать ссылку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy link"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制链接"
+          }
+        }
+      }
+    },
+    "На картинке нет QR-кода профиля правил Nukero." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The image has no Nukero rule profile QR code."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "图片中没有 Nukero 规则配置文件的二维码。"
+          }
+        }
+      }
+    },
+    "Наборы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sets"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "规则集"
+          }
+        }
+      }
+    },
+    "Отличия от ваших правил" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Differences from your rules"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与您的规则的差异"
+          }
+        }
+      }
+    },
+    "Поделиться профилем «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share profile “%@”"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分享配置文件“%@”"
+          }
+        }
+      }
+    },
+    "Поделиться ссылкой или QR" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share as link or QR"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过链接或二维码分享"
+          }
+        }
+      }
+    },
+    "Поделиться текущими правилами…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share current rules…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分享当前规则…"
+          }
+        }
+      }
+    },
+    "Получатель откроет ссылку или QR-код в Nukero, увидит отличия от своих правил и сам решит, сохранять ли профиль." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The recipient opens the link or QR code in Nukero, sees how it differs from their rules and decides whether to save the profile."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接收者在 Nukero 中打开链接或二维码，查看与自己规则的差异，并自行决定是否保存该配置文件。"
+          }
+        }
+      }
+    },
+    "Правила для программ вне «Программ» (%@) не включены: их путь содержит имя пользователя." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rules for apps outside “Applications” (%@) are not included: their path contains the user name."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“应用程序”以外的应用规则（%@）未包含：其路径含有用户名。"
+          }
+        }
+      }
+    },
+    "Правила для программ вне «Программ» (%@) пропущены: такие пути не принимаются из ссылок." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rules for apps outside “Applications” (%@) were skipped: such paths are not accepted from links."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已跳过“应用程序”以外的应用规则（%@）：链接中不接受此类路径。"
+          }
+        }
+      }
+    },
+    "Программы: добавятся" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps: added"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用：新增"
+          }
+        }
+      }
+    },
+    "Программы: изменится путь" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps: route changes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用：路由变更"
+          }
+        }
+      }
+    },
+    "Программы: уберутся" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps: removed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用：移除"
+          }
+        }
+      }
+    },
+    "Профиль заменяет все правила, только когда вы его применяете. Отменить применение можно сразу после него." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The profile replaces all rules only when you apply it. You can undo right after applying."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只有在应用时配置文件才会替换所有规则。应用后可以立即撤销。"
+          }
+        }
+      }
+    },
+    "Профиль по ссылке слишком большой" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The linked profile is too large"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "链接中的配置文件过大"
+          }
+        }
+      }
+    },
+    "Профиль правил по ссылке" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rule profile from a link"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自链接的规则配置文件"
+          }
+        }
+      }
+    },
+    "Профиль слишком большой для QR-кода (%@ байт) — отправьте ссылку." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The profile is too large for a QR code (%@ bytes) — send the link instead."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配置文件过大，无法生成二维码（%@ 字节），请发送链接。"
+          }
+        }
+      }
+    },
+    "Профиль совпадает с вашими текущими правилами." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The profile matches your current rules."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该配置文件与您当前的规则相同。"
+          }
+        }
+      }
+    },
+    "Российские сайты напрямую" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Russian sites direct"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "俄罗斯网站直连"
+          }
+        }
+      }
+    },
+    "Сайты: добавятся" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sites: added"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网站：新增"
+          }
+        }
+      }
+    },
+    "Сайты: изменится путь" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sites: route changes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网站：路由变更"
+          }
+        }
+      }
+    },
+    "Сайты: уберутся" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sites: removed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网站：移除"
+          }
+        }
+      }
+    },
+    "Сервисы ИИ через VPN" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI services through VPN"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI 服务经由 VPN"
+          }
+        }
+      }
+    },
+    "Ссылка на профиль правил" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rule profile link"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "规则配置文件链接"
+          }
+        }
+      }
+    },
+    "Ссылка повреждена: профиль не читается" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The link is damaged: the profile cannot be read"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "链接已损坏：无法读取配置文件"
+          }
+        }
+      }
+    },
+    "Ссылка создана более новой версией Nukero: обновите приложение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The link was made by a newer Nukero version: update the app"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该链接由更新版本的 Nukero 创建：请更新应用"
+          }
+        }
+      }
+    },
+    "Это не ссылка на профиль правил Nukero (nukero://rules…)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is not a Nukero rule profile link (nukero://rules…)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这不是 Nukero 规则配置文件链接（nukero://rules…）"
+          }
+        }
+      }
+    },
+    "блокировать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "block"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阻止"
+          }
+        }
+      }
+    },
+    "вкл." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "on"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开"
+          }
+        }
+      }
+    },
+    "выкл." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "off"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关"
+          }
+        }
+      }
+    },
+    "через VPN" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "through VPN"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "经由 VPN"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

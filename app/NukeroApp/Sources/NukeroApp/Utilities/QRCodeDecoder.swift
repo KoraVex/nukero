@@ -47,7 +47,7 @@ public enum QRCodeDecoder {
     }
 
     /// Detects all QR codes in `cgImage` and returns unique payloads matching Nukero formats.
-    public static func decode(cgImage: CGImage) throws -> [String] {
+    public static func decode(cgImage: CGImage, accept: (String) -> Bool = isSupportedPayload) throws -> [String] {
         let request = VNDetectBarcodesRequest()
         request.symbologies = [.qr]
 
@@ -59,7 +59,7 @@ public enum QRCodeDecoder {
         var seen: Set<String> = []
         for obs in observations {
             guard let payload = obs.payloadStringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  isSupportedPayload(payload),
+                  accept(payload),
                   !seen.contains(payload) else {
                 continue
             }
@@ -69,7 +69,7 @@ public enum QRCodeDecoder {
         return unique
     }
 
-    public static func decode(imageData: Data) throws -> [String] {
+    public static func decode(imageData: Data, accept: (String) -> Bool = isSupportedPayload) throws -> [String] {
         guard let nsImage = NSImage(data: imageData) else {
             throw DecodeError.unreadableImage
         }
@@ -77,10 +77,10 @@ public enum QRCodeDecoder {
         guard let cgImage = nsImage.cgImage(forProposedRect: &rect, context: nil, hints: nil) else {
             throw DecodeError.unreadableImage
         }
-        return try decode(cgImage: cgImage)
+        return try decode(cgImage: cgImage, accept: accept)
     }
 
-    public static func decode(fileURL: URL) throws -> [String] {
+    public static func decode(fileURL: URL, accept: (String) -> Bool = isSupportedPayload) throws -> [String] {
         let scoped = fileURL.startAccessingSecurityScopedResource()
         defer { if scoped { fileURL.stopAccessingSecurityScopedResource() } }
         let values = try fileURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
@@ -94,26 +94,26 @@ public enum QRCodeDecoder {
         guard data.count <= maxImageBytes else {
             throw DecodeError.fileTooLarge
         }
-        let payloads = try decode(imageData: data)
+        let payloads = try decode(imageData: data, accept: accept)
         guard !payloads.isEmpty else {
             throw DecodeError.noSupportedQRCodeFound
         }
         return payloads
     }
 
-    public static func decodeFromPasteboard(_ pasteboard: NSPasteboard = .general) throws -> [String] {
+    public static func decodeFromPasteboard(_ pasteboard: NSPasteboard = .general, accept: (String) -> Bool = isSupportedPayload) throws -> [String] {
         if let tiff = pasteboard.data(forType: .tiff) {
-            let payloads = try decode(imageData: tiff)
+            let payloads = try decode(imageData: tiff, accept: accept)
             if !payloads.isEmpty { return payloads }
             throw DecodeError.noSupportedQRCodeFound
         }
         if let png = pasteboard.data(forType: .png) {
-            let payloads = try decode(imageData: png)
+            let payloads = try decode(imageData: png, accept: accept)
             if !payloads.isEmpty { return payloads }
             throw DecodeError.noSupportedQRCodeFound
         }
         if let img = NSImage(pasteboard: pasteboard), let tiff = img.tiffRepresentation {
-            let payloads = try decode(imageData: tiff)
+            let payloads = try decode(imageData: tiff, accept: accept)
             if !payloads.isEmpty { return payloads }
             throw DecodeError.noSupportedQRCodeFound
         }
