@@ -48,3 +48,13 @@ public extension View {
         }
     }
 }
+
+/// Click-to-toggle for a popover trigger. The popover closes on the mouse-down outside it, so the
+/// same click then reaches the trigger; within `reopenGuard` of a close it must not reopen.
+enum SakugaPopoverToggle {
+    static let reopenGuard: TimeInterval = 0.35
+
+    static func mayOpen(open: Bool, closedAt: Date, now: Date = Date()) -> Bool {
+        open || now.timeIntervalSince(closedAt) >= reopenGuard
+    }
+}
