@@ -50,6 +50,16 @@ public enum SubscriptionCommands {
             } else {
                 obj["userInfo"] = .null
             }
+            // Address proposals: only the host leaves servers.json (the path carries the token).
+            if let pending = sub[AddressKeys.pendingURL]?.stringValue, let h = URL(string: pending)?.host {
+                obj["pendingUrlHost"] = .string(h)
+            }
+            if let pending = sub[AddressKeys.pendingFallbackURL]?.stringValue, let h = URL(string: pending)?.host {
+                obj["pendingFallbackHost"] = .string(h)
+            }
+            if let fallback = sub[AddressKeys.fallbackURL]?.stringValue, let h = URL(string: fallback)?.host {
+                obj["fallbackHost"] = .string(h)
+            }
             return .object(obj)
         }
     }
@@ -194,6 +204,7 @@ public enum SubscriptionCommands {
         if let support = parsedSub.supportUrl {
             subRecord["supportUrl"] = .string(support)
         }
+        recordAddressProposals(parsedSub, into: &subRecord, currentURL: validatedURL.absoluteString)
 
         do {
             return try StateLock.withLock(paths: paths) {
@@ -249,16 +260,39 @@ public enum SubscriptionCommands {
             return .error("\(error)")
         }
 
+        // Owner's answer to a provider address proposal. `decline` and the fallback answers change
+        // only servers.json; `urlChange: accept` fetches from the proposed address below and adopts
+        // it only if that fetch and parse succeed.
+        let urlChange = req["urlChange"]?.stringValue
+        let fallbackDecision = req["fallback"]?.stringValue
+        for value in [urlChange, fallbackDecision] {
+            if let value, value != "accept" && value != "decline" {
+                return .error("'urlChange' and 'fallback' must be 'accept' or 'decline'")
+            }
+        }
+        if urlChange == "decline" || fallbackDecision != nil {
+            guard urlChange != "accept" else {
+                return .error("Answer 'urlChange' and 'fallback' in separate requests")
+            }
+            return resolveAddressDecision(subId: subId, urlChange: urlChange, fallback: fallbackDecision, paths: paths)
+        }
+        let acceptingNewURL = urlChange == "accept"
+
         let resolvedProber = prober ?? BypassProbeClient(paths: paths, runner: runner)
 
         // Read subscription URL without holding StateLock across the network request
         let initialStore = ServerStore.load(paths: paths, persistIfMigrated: false, prober: resolvedProber)
         let initialSubs = (initialStore["subscriptions"]?.arrayValue ?? []).compactMap { $0.objectValue }
         guard let existingSub = initialSubs.first(where: { $0["id"]?.stringValue == subId }),
-              let rawURL = existingSub["url"]?.stringValue,
-              !rawURL.isEmpty else {
+              let storedURL = existingSub["url"]?.stringValue,
+              !storedURL.isEmpty else {
             return .error("Subscription '\(subId)' not found")
         }
+        let proposedURL = existingSub[AddressKeys.pendingURL]?.stringValue
+        if acceptingNewURL && (proposedURL ?? "").isEmpty {
+            return .error("Subscription '\(subId)' has no proposed address to switch to")
+        }
+        let rawURL = acceptingNewURL ? (proposedURL ?? storedURL) : storedURL
 
         let validatedURL: URL
         do {
@@ -274,7 +308,8 @@ public enum SubscriptionCommands {
             ? SubscriptionHWID.headers(for: validatedURL, paths: paths)
             : []
 
-        let fetched: SubscriptionFetchResult
+        var fetched: SubscriptionFetchResult
+        var usedFallback = false
         switch resolvedProber.fetchSubscriptionViaUnprivilegedWorker(
             url: validatedURL.absoluteString,
             userAgent: effectiveUserAgent,
@@ -284,7 +319,28 @@ public enum SubscriptionCommands {
         case .success(let res):
             fetched = res
         case .failure(let err):
-            return .error("\(err.localizedDescription)")
+            // The main address did not answer: try the fallback the owner approved earlier
+            // (never one only proposed). The stored address stays as it is.
+            guard !acceptingNewURL,
+                  let fallbackRaw = existingSub[AddressKeys.fallbackURL]?.stringValue,
+                  let fallbackURL = try? SubscriptionSSRF.validateURL(fallbackRaw) else {
+                return .error("\(err.localizedDescription)")
+            }
+            let fallbackHeaders: [(String, String)] = effectiveSendHwid
+                ? SubscriptionHWID.headers(for: fallbackURL, paths: paths)
+                : []
+            switch resolvedProber.fetchSubscriptionViaUnprivilegedWorker(
+                url: fallbackURL.absoluteString,
+                userAgent: effectiveUserAgent,
+                extraHeaders: fallbackHeaders,
+                timeout: SubscriptionFetcher.defaultTimeoutSec
+            ) {
+            case .success(let res):
+                fetched = res
+                usedFallback = true
+            case .failure:
+                return .error("\(err.localizedDescription)")
+            }
         }
 
         let parsedSub: ParsedSubscription
@@ -464,6 +520,18 @@ public enum SubscriptionCommands {
                 } else {
                     subObj.removeValue(forKey: "supportUrl")
                 }
+                if acceptingNewURL {
+                    // The owner confirmed this exact address and it just answered with a valid list.
+                    guard subObj[AddressKeys.pendingURL]?.stringValue == rawURL else {
+                        return .error("The proposed address changed concurrently; nothing was switched")
+                    }
+                    subObj["url"] = .string(validatedURL.absoluteString)
+                    subObj["urlHost"] = .string(host)
+                    subObj.removeValue(forKey: AddressKeys.pendingURL)
+                    subObj.removeValue(forKey: AddressKeys.declinedURL)
+                }
+                let currentURL = subObj["url"]?.stringValue ?? validatedURL.absoluteString
+                recordAddressProposals(parsedSub, into: &subObj, currentURL: currentURL)
                 subs[subIdx] = .object(subObj)
 
                 store["subscriptions"] = .array(subs)
@@ -503,6 +571,8 @@ public enum SubscriptionCommands {
                     "skippedCount": .int(Int64(skippedCount)),
                     "reactivated": .bool(reactivated),
                     "needsReconnect": .bool(needsReconnect),
+                    "usedFallback": .bool(usedFallback),
+                    "switchedAddress": .bool(acceptingNewURL),
                 ]))
             }
         } catch {
@@ -600,6 +670,83 @@ public enum SubscriptionCommands {
     /// Stored choice; a missing, empty or unknown value (hand-edited file) falls back to the default.
     static func storedUserAgent(_ sub: [String: JSONValue]) -> SubscriptionUserAgent {
         (try? SubscriptionUserAgent.parse(sub["userAgent"]?.stringValue)) ?? .default
+    }
+
+    // MARK: - Address proposals (`new-url`, `new-domain`, `fallback-url`)
+
+    /// Keys in a `servers.json` subscription record. Full URLs (they carry the access token) stay
+    /// there; `sub-list` shows only their hosts.
+    public enum AddressKeys {
+        public static let pendingURL = "pendingUrl"
+        public static let declinedURL = "declinedUrl"
+        public static let fallbackURL = "fallbackUrl"
+        public static let pendingFallbackURL = "pendingFallbackUrl"
+        public static let declinedFallbackURL = "declinedFallbackUrl"
+    }
+
+    /// Records what the provider proposed in this response. A proposal equal to the current, the
+    /// approved or a declined address is not shown again; a proposal that disappears from the
+    /// response is withdrawn. Nothing here changes the address actually used.
+    static func recordAddressProposals(_ parsed: ParsedSubscription, into sub: inout [String: JSONValue], currentURL: String) {
+        let proposed = parsed.newURL ?? parsed.newDomain.flatMap { SubscriptionParser.url(currentURL, withDomain: $0) }
+        if let proposed, proposed != currentURL, proposed != sub[AddressKeys.declinedURL]?.stringValue {
+            sub[AddressKeys.pendingURL] = .string(proposed)
+        } else {
+            sub.removeValue(forKey: AddressKeys.pendingURL)
+        }
+
+        if let fallback = parsed.fallbackURL,
+           fallback != currentURL,
+           fallback != sub[AddressKeys.fallbackURL]?.stringValue,
+           fallback != sub[AddressKeys.declinedFallbackURL]?.stringValue {
+            sub[AddressKeys.pendingFallbackURL] = .string(fallback)
+        } else {
+            sub.removeValue(forKey: AddressKeys.pendingFallbackURL)
+        }
+    }
+
+    /// `urlChange: decline` and `fallback: accept|decline`: only servers.json changes, under StateLock.
+    static func resolveAddressDecision(
+        subId: String,
+        urlChange: String?,
+        fallback: String?,
+        paths: NukeroPaths
+    ) -> ServerCommands.CommandOutput {
+        do {
+            return try StateLock.withLock(paths: paths) {
+                var store = ServerStore.load(paths: paths)
+                var subs = store["subscriptions"]?.arrayValue ?? []
+                guard let idx = subs.firstIndex(where: { $0.objectValue?["id"]?.stringValue == subId }),
+                      var sub = subs[idx].objectValue else {
+                    return .error("Subscription '\(subId)' not found")
+                }
+                if urlChange == "decline" {
+                    guard let pending = sub[AddressKeys.pendingURL] else {
+                        return .error("Subscription '\(subId)' has no proposed address")
+                    }
+                    sub[AddressKeys.declinedURL] = pending
+                    sub.removeValue(forKey: AddressKeys.pendingURL)
+                }
+                if let fallback {
+                    guard let pending = sub[AddressKeys.pendingFallbackURL] else {
+                        return .error("Subscription '\(subId)' has no proposed fallback address")
+                    }
+                    if fallback == "accept" {
+                        sub[AddressKeys.fallbackURL] = pending
+                        sub.removeValue(forKey: AddressKeys.declinedFallbackURL)
+                    } else {
+                        sub[AddressKeys.declinedFallbackURL] = pending
+                    }
+                    sub.removeValue(forKey: AddressKeys.pendingFallbackURL)
+                }
+                subs[idx] = .object(sub)
+                store["subscriptions"] = .array(subs)
+                try ServerStore.save(store, paths: paths)
+                return .ok(.object(["status": .string("ok"), "subscriptionId": .string(subId)]))
+            }
+        } catch {
+            return .error("\(error)")
+        }
     }
 
     private static func encodeUserInfo(_ ui: SubscriptionUserInfo) -> JSONValue {
