@@ -24,13 +24,17 @@ public enum AppTrafficMatcher {
         minBytes: Int64,
         limit: Int
     ) -> [(name: String, bytes: Int64)] {
-        let covered = Set(rules.flatMap(candidateNames(for:)))
-        return byApp
-            .filter { $0.value >= minBytes && !covered.contains(normalized($0.key)) }
-            .map { (name: displayName($0.key), bytes: $0.value) }
-            .sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.name < $1.name }
-            .prefix(limit)
-            .map { $0 }
+        // Typed steps keep the chain cheap to type-check (it took ~2.3 s as one expression).
+        typealias Suggestion = (name: String, bytes: Int64)
+        let covered: Set<String> = Set(rules.flatMap(candidateNames(for:)))
+        let unruled: [Suggestion] = byApp.compactMap { (key: String, value: Int64) -> Suggestion? in
+            guard value >= minBytes, !covered.contains(normalized(key)) else { return nil }
+            return (name: displayName(key), bytes: value)
+        }
+        let ranked: [Suggestion] = unruled.sorted { (l: Suggestion, r: Suggestion) -> Bool in
+            l.bytes != r.bytes ? l.bytes > r.bytes : l.name < r.name
+        }
+        return Array(ranked.prefix(limit))
     }
 
     /// "Safari / WebKit" → "Safari": the part a person would search for in the app picker.

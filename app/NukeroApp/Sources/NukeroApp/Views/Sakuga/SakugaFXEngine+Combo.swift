@@ -27,13 +27,19 @@ extension SakugaFXEngine {
     /// Starburst; `doubleLayer` is the finisher: a lavender outer star with a hot-pink inner one.
     func inkBurst(x: Double, y: Double, r: Double = 138, spikes: Int = 16, life: Double = 0.38, doubleLayer: Bool = false) {
         let rs = r * scaleFactor
-        let outer = (0..<(spikes * 2)).map { i in
-            (a: Double(i) / Double(spikes * 2) * M.tau + (i % 2 == 1 ? 0 : M.rnd(-0.04, 0.04)),
-             m: i % 2 == 1 ? M.rnd(0.42, 0.54) : M.rnd(0.84, 1.18))
+        // Explicitly typed steps: the inline tuple literals took the CI compiler (macOS 15)
+        // past its type-check time limit.
+        let count = spikes * 2
+        func angle(_ i: Int) -> Double { Double(i) / Double(count) * M.tau }
+        let outer: [(a: Double, m: Double)] = (0..<count).map { (i: Int) -> (a: Double, m: Double) in
+            let isValley = i % 2 == 1
+            let jitter: Double = isValley ? 0 : M.rnd(-0.04, 0.04)
+            let m: Double = isValley ? M.rnd(0.42, 0.54) : M.rnd(0.84, 1.18)
+            return (a: angle(i) + jitter, m: m)
         }
-        let inner = (0..<(spikes * 2)).map { i in
-            (a: Double(i) / Double(spikes * 2) * M.tau + 0.14,
-             m: i % 2 == 1 ? M.rnd(0.30, 0.40) : M.rnd(0.62, 0.84))
+        let inner: [(a: Double, m: Double)] = (0..<count).map { (i: Int) -> (a: Double, m: Double) in
+            let m: Double = i % 2 == 1 ? M.rnd(0.30, 0.40) : M.rnd(0.62, 0.84)
+            return (a: angle(i) + 0.14, m: m)
         }
         add(life: life) { g, pal, k, t in
             let sc = M.easeBack(M.clamp(t / 0.07)) * (1 - M.easeIn(M.clamp((k - 0.52) / 0.48)))
