@@ -80,9 +80,9 @@ struct SettingsView: View {
             }
             .id(page)
         }
-        .sheet(isPresented: $showingBackupSheet) { BackupSheet(vm: vm) }
-        .sheet(isPresented: $showingLicenses) { LicensesSheet() }
-        .sheet(isPresented: $showingUninstall) { UninstallSheet(vm: vm) }
+        .sakugaSheet(isPresented: $showingBackupSheet) { BackupSheet(vm: vm) }
+        .sakugaSheet(isPresented: $showingLicenses) { LicensesSheet() }
+        .sakugaSheet(isPresented: $showingUninstall) { UninstallSheet(vm: vm) }
         .alert(L("Очистить историю трафика?"), isPresented: $showingClearTrafficHistory) {
             Button(L("Отмена"), role: .cancel) {}
             Button(L("Очистить"), role: .destructive) {
@@ -108,47 +108,46 @@ struct SettingsView: View {
                       isOn: Binding(get: { vm.launchAtLogin }, set: { vm.setLaunchAtLogin($0) }))
             divider
             row(L("Язык интерфейса"), L("Меняется после перезапуска; защита не прерывается")) {
-                Picker(L("Язык интерфейса"), selection: Binding(
-                    get: { languageChoice },
-                    set: { language in
-                        guard language != languageChoice else { return }
-                        languageChoice = language
-                        L10n.setPreference(language)
-                        showingLanguageRestart = true
-                    }
-                )) {
-                    ForEach(AppLanguage.allCases) { Text($0.menuTitle).tag($0) }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .fixedSize()
+                SakugaDropdown(
+                    options: AppLanguage.allCases.map { .init(id: $0, title: $0.menuTitle) },
+                    selection: Binding(
+                        get: { languageChoice },
+                        set: { language in
+                            guard language != languageChoice else { return }
+                            languageChoice = language
+                            L10n.setPreference(language)
+                            showingLanguageRestart = true
+                        }
+                    ),
+                    label: L("Язык интерфейса"),
+                    width: 200
+                )
             }
             divider
             HotkeySettingRow()
             divider
             row(L("Адрес для проверки серверов"), L("Куда идёт запрос при пинге серверов и «Проверить соединение»; принимается только ответ 204")) {
-                Picker(L("Адрес для проверки серверов"), selection: Binding(
-                    get: { PingProbeTarget(rawValue: pingTargetRaw) ?? PingSettings.default.target },
-                    set: { pingTargetRaw = $0.rawValue }
-                )) {
-                    ForEach(PingProbeTarget.allCases) { Text($0.title).tag($0) }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .fixedSize()
+                SakugaDropdown(
+                    options: PingProbeTarget.allCases.map { .init(id: $0, title: $0.title) },
+                    selection: Binding(
+                        get: { PingProbeTarget(rawValue: pingTargetRaw) ?? PingSettings.default.target },
+                        set: { pingTargetRaw = $0.rawValue }
+                    ),
+                    label: L("Адрес для проверки серверов"),
+                    width: 240
+                )
             }
             divider
             row(L("Ожидание ответа"), L("Сколько ждать сервер при пинге; на медленной мобильной сети стоит увеличить")) {
-                Stepper(
-                    L("%@ с", "\(PingSettings.timeoutRange.contains(pingTimeoutSec) ? pingTimeoutSec : PingSettings.defaultTimeoutSec)"),
+                SakugaStepper(
                     value: Binding(
                         get: { PingSettings.timeoutRange.contains(pingTimeoutSec) ? pingTimeoutSec : PingSettings.defaultTimeoutSec },
                         set: { pingTimeoutSec = $0 }
                     ),
-                    in: PingSettings.timeoutRange
+                    in: PingSettings.timeoutRange,
+                    label: L("Ожидание ответа"),
+                    format: { L("%@ с", "\($0)") }
                 )
-                .monospacedDigit()
-                .fixedSize()
             }
         }
     }

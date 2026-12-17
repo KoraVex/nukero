@@ -95,19 +95,19 @@ public struct MainContainerView: View {
             .onReceive(NotificationCenter.default.publisher(for: .nukeroDeepLinkReceived)) { _ in
                 consumePendingDeepLink()
             }
-            .sheet(item: $pendingDeepLink) { payload in
+            .sakugaSheet(item: $pendingDeepLink) { payload in
                 deepLinkConfirmationSheet(payload)
             }
-            .sheet(item: $pendingRulesLink) { item in
+            .sakugaSheet(item: $pendingRulesLink) { item in
                 RuleProfileImportSheet(vm: vm, initialInput: item.link)
             }
-            .sheet(isPresented: $showingUpdateSheet) {
+            .sakugaSheet(isPresented: $showingUpdateSheet) {
                 AppUpdateSheetView(vm: vm)
             }
-            .sheet(isPresented: $showingOnboarding) {
+            .sakugaSheet(isPresented: $showingOnboarding) {
                 OnboardingView(vm: vm)
             }
-            .sheet(isPresented: $showingCommandPalette) {
+            .sakugaSheet(isPresented: $showingCommandPalette) {
                 CommandPaletteSheet(vm: vm) { section in
                     selectSection(section)
                 } openDiagnostics: { tab in
@@ -115,7 +115,7 @@ public struct MainContainerView: View {
                     selectedSection = .diagnostics
                 }
             }
-            .sheet(isPresented: $vm.showingFeedbackSheet) {
+            .sakugaSheet(isPresented: $vm.showingFeedbackSheet) {
                 FeedbackSheet(vm: vm) { vm.showingFeedbackSheet = false }
             }
         }
@@ -517,7 +517,7 @@ public struct MainContainerView: View {
     }
 }
 
-/// Identifiable wrapper so a rules link can drive `.sheet(item:)`.
+/// Identifiable wrapper so a rules link can drive `.sakugaSheet(item:)`.
 struct RulesLinkItem: Identifiable, Equatable {
     let link: String
     var id: String { link }

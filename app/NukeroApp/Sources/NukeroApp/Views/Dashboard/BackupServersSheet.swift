@@ -10,9 +10,7 @@ struct BackupServersSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        SakugaStageContainer {
-            BackupServersContent(vm: vm) { dismiss() }
-        }
+        BackupServersContent(vm: vm) { dismiss() }
         .frame(width: 520)
         .frame(minHeight: 460, idealHeight: 580)
     }

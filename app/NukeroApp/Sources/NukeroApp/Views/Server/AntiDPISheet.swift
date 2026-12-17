@@ -216,9 +216,7 @@ struct AntiDPISheet: View {
         GridRow {
             Text(title)
                 .font(VGTokens.Typography.caption)
-            TextField(hint, text: text)
-                .textFieldStyle(.roundedBorder)
-                .font(VGTokens.Typography.monoCaption)
+            SakugaField(hint, text: text)
                 .frame(width: 160)
         }
     }

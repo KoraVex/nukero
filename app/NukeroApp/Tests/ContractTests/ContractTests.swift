@@ -147,6 +147,38 @@ final class ContractTests: XCTestCase {
         XCTAssertTrue(mailboxHits.isEmpty, "personal mailbox in sources: \(mailboxHits)")
     }
 
+    /// App UI uses Sakuga controls, and every sheet/popover gets its own Sakuga stage
+    /// (`sakugaSheet` / `sakugaPopover`): a raw `.sheet(` inherits the parent's effects engine
+    /// without its coordinate space, so effects land in the wrong place.
+    func testAppUIUsesSakugaControlsAndPresentations() throws {
+        let appRoot = packageRoot.appendingPathComponent("Sources/NukeroApp")
+        let forbidden: [(pattern: String, why: String)] = [
+            (#"\.sheet\("#, "use .sakugaSheet("),
+            (#"\.popover\("#, "use .sakugaPopover("),
+            (#"(?<![A-Za-z])Picker\("#, "use SakugaDropdown / SakugaSegmented"),
+            (#"(?<![A-Za-z])Stepper\("#, "use SakugaStepper"),
+            (#"\.roundedBorder"#, "use SakugaField"),
+        ]
+        let regexes = try forbidden.map { (try NSRegularExpression(pattern: $0.pattern), $0.why) }
+        var hits: [String] = []
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(at: appRoot, includingPropertiesForKeys: nil) else {
+            return XCTFail("no app sources at \(appRoot.path)")
+        }
+        for case let fileURL as URL in enumerator where fileURL.pathExtension == "swift" {
+            if fileURL.path.contains("/Views/Sakuga/") { continue }
+            let text = try String(contentsOf: fileURL, encoding: .utf8)
+            for (index, rawLine) in text.components(separatedBy: "\n").enumerated() {
+                let line = rawLine.components(separatedBy: "//").first ?? rawLine
+                for (regex, why) in regexes
+                where regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil {
+                    hits.append("\(fileURL.lastPathComponent):\(index + 1) — \(why)")
+                }
+            }
+        }
+        XCTAssertTrue(hits.isEmpty, "native controls or unwrapped presentations in app UI:\n" + hits.joined(separator: "\n"))
+    }
+
     func testNetWatchDoesNotSpawnCLIProcess() throws {
         let netwatchMain = packageRoot.appendingPathComponent("Sources/NukeroNetWatch/main.swift")
         let source = try String(contentsOf: netwatchMain, encoding: .utf8)

@@ -138,12 +138,10 @@ public struct LanAllowSectionCard: View {
             }
 
             HStack(spacing: 8) {
-                TextField(L("Адрес, напр. 192.168.1.50"), text: $newIP)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 180)
+                SakugaField(L("Адрес, напр. 192.168.1.50"), text: $newIP)
+                    .frame(width: 190)
                     .onSubmit { if canAddHost { submitHost() } }
-                TextField(L("Название, напр. ТВ-приставка"), text: $newLabel)
-                    .textFieldStyle(.roundedBorder)
+                SakugaField(L("Название, напр. ТВ-приставка"), text: $newLabel, monospaced: false)
                     .onSubmit { if canAddHost { submitHost() } }
                 SakugaButton(L("Добавить"), systemImage: "plus", variant: .secondary, impact: .light, compact: true) {
                     submitHost()

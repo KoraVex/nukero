@@ -405,18 +405,18 @@ public struct WebsitesManagementView: View {
     private var advancedBody: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                dnsPicker(L("DNS через туннель (DoH)"), role: .remote) {
-                    Text("Cloudflare (1.1.1.1)").tag(RemoteDNSPreset.cloudflare.rawValue)
-                    Text("Quad9 (9.9.9.9)").tag(RemoteDNSPreset.quad9.rawValue)
-                    Text("Google (8.8.8.8)").tag(RemoteDNSPreset.google.rawValue)
-                    Text("AdGuard (94.140.14.14)").tag(RemoteDNSPreset.adguard.rawValue)
-                    Text(L("Свой DoH")).tag(RemoteDNSPreset.custom.rawValue)
-                }
-                dnsPicker(L("DNS для сайтов «напрямую» (DoH)"), role: .direct) {
-                    Text("Yandex (77.88.8.8)").tag(DirectDNSPreset.yandex.rawValue)
-                    Text("Cloudflare (1.1.1.1)").tag(DirectDNSPreset.cloudflare.rawValue)
-                    Text(L("Свой DoH")).tag(DirectDNSPreset.custom.rawValue)
-                }
+                dnsPicker(L("DNS через туннель (DoH)"), role: .remote, options: [
+                    .init(id: RemoteDNSPreset.cloudflare.rawValue, title: "Cloudflare (1.1.1.1)"),
+                    .init(id: RemoteDNSPreset.quad9.rawValue, title: "Quad9 (9.9.9.9)"),
+                    .init(id: RemoteDNSPreset.google.rawValue, title: "Google (8.8.8.8)"),
+                    .init(id: RemoteDNSPreset.adguard.rawValue, title: "AdGuard (94.140.14.14)"),
+                    .init(id: RemoteDNSPreset.custom.rawValue, title: L("Свой DoH")),
+                ])
+                dnsPicker(L("DNS для сайтов «напрямую» (DoH)"), role: .direct, options: [
+                    .init(id: DirectDNSPreset.yandex.rawValue, title: "Yandex (77.88.8.8)"),
+                    .init(id: DirectDNSPreset.cloudflare.rawValue, title: "Cloudflare (1.1.1.1)"),
+                    .init(id: DirectDNSPreset.custom.rawValue, title: L("Свой DoH")),
+                ])
             }
 
             if shownPreset(.remote) == RemoteDNSPreset.custom.rawValue {
@@ -432,13 +432,7 @@ public struct WebsitesManagementView: View {
                 .padding(.top, 4)
 
             HStack(spacing: 8) {
-                TextField(L("IPv4 или сеть, напр. 203.0.113.0/24"), text: $newIPText)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13, design: .monospaced))
-                    .padding(.horizontal, 10)
-                    .frame(height: 30)
-                    .background(RoundedRectangle(cornerRadius: 9).fill(SakugaTheme.background))
-                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(SakugaTheme.divider, lineWidth: 1.5))
+                SakugaField(L("IPv4 или сеть, напр. 203.0.113.0/24"), text: $newIPText)
                     .onSubmit(addIPRule)
                 RuleModeSwitch(selection: newIPAction, subject: L("нового IP-правила")) { newIPAction = $0 }
                 Button(action: addIPRule) {
@@ -494,19 +488,20 @@ public struct WebsitesManagementView: View {
         role == .remote ? RemoteDNSPreset.custom.rawValue : DirectDNSPreset.custom.rawValue
     }
 
-    private func dnsPicker<Options: View>(_ label: String, role: DNSRole, @ViewBuilder options: () -> Options) -> some View {
+    private func dnsPicker(_ label: String, role: DNSRole, options: [SakugaDropdown<String>.Option]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
                 .font(.system(size: 12))
                 .foregroundStyle(SakugaTheme.dim)
-            Picker(label, selection: Binding(
-                get: { shownPreset(role) },
-                set: { pickDNS($0, role: role) }
-            )) {
-                options()
-            }
-            .labelsHidden()
-            .frame(maxWidth: .infinity)
+            SakugaDropdown(
+                options: options,
+                selection: Binding(
+                    get: { shownPreset(role) },
+                    set: { pickDNS($0, role: role) }
+                ),
+                label: label
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -528,7 +523,7 @@ public struct WebsitesManagementView: View {
 
     private func customDoHFields(_ label: String, role: DNSRole) -> some View {
         func field(_ placeholder: String, width: CGFloat, _ key: WritableKeyPath<DNSUpstreamConfig, String?>) -> some View {
-            TextField(placeholder, text: Binding(
+            SakugaField(placeholder, text: Binding(
                 get: { (draft(role) ?? upstream(role))[keyPath: key] ?? "" },
                 set: { value in
                     var config = draft(role) ?? upstream(role)
@@ -536,12 +531,7 @@ public struct WebsitesManagementView: View {
                     setDraft(role, config)
                 }
             ))
-            .textFieldStyle(.plain)
-            .font(.system(size: 13, design: .monospaced))
-            .padding(.horizontal, 10)
-            .frame(width: width, height: 30)
-            .background(RoundedRectangle(cornerRadius: 9).fill(SakugaTheme.background))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(SakugaTheme.divider, lineWidth: 1.5))
+            .frame(width: width)
         }
         let pending = draft(role)
         let ready = pending.map { config in

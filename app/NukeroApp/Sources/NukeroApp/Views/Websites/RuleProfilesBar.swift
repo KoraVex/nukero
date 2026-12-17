@@ -62,13 +62,13 @@ struct RuleProfilesBar: View {
             .onChange(of: isOpen) { _, open in
                 open ? unroll() : rollUp()
             }
-            .sheet(isPresented: Binding(get: { happImportInput != nil }, set: { if !$0 { happImportInput = nil } }), onDismiss: reload) {
+            .sakugaSheet(isPresented: Binding(get: { happImportInput != nil }, set: { if !$0 { happImportInput = nil } }), onDismiss: reload) {
                 HappRoutingImportSheet(vm: vm, initialInput: happImportInput ?? "")
             }
-            .sheet(item: $shareItem) { item in
+            .sakugaSheet(item: $shareItem) { item in
                 RuleProfileShareSheet(name: item.name, rules: item.rules)
             }
-            .sheet(isPresented: $showingLinkImport, onDismiss: reload) {
+            .sakugaSheet(isPresented: $showingLinkImport, onDismiss: reload) {
                 RuleProfileImportSheet(vm: vm)
             }
             .alert(L("Сохранить профиль правил"), isPresented: $showingSavePrompt) {

@@ -176,8 +176,7 @@ public struct FeedbackSheet: View {
 
     private var replyField: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField(L("Почта для ответа (необязательно)"), text: $replyTo)
-                .textFieldStyle(.roundedBorder)
+            SakugaField(L("Почта для ответа (необязательно)"), text: $replyTo, isInvalid: replyToIsInvalid, monospaced: false)
                 .textContentType(.emailAddress)
             Text(replyToIsInvalid
                  ? L("Похоже, адрес введён с ошибкой.")
