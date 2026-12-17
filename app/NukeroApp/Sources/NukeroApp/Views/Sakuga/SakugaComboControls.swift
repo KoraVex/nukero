@@ -36,6 +36,13 @@ private func sakugaKick(_ set: @escaping (Double) -> Void, from: Double, stiffne
     }
 }
 
+/// A state beat on the wall clock. `SakugaFXEngine.later` advances only while its canvas renders
+/// (a hidden or occluded window renders nothing), so it may schedule effects but never state.
+@MainActor
+private func sakugaBeat(ms: Double, _ action: @escaping @MainActor () -> Void) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000) { action() }
+}
+
 // MARK: - Star rating
 
 private struct SakugaStarShape: Shape {
@@ -154,8 +161,9 @@ struct SakugaStarRating: View {
         fx.zSlash(x: c.x, y: c.y, w: rect.width, h: rect.height, life: 0.20)
         fx.sfx(.shakin, x: c.x + 2, y: c.y - 68, size: 122, rot: -0.09, life: 0.20)
 
-        // Beat 4: stamp; five stars get the cross-nova.
-        fx.later(ms: 210) {
+        // Beat 4: stamp; five stars get the cross-nova. A wall-clock beat, not the effects clock:
+        // that one runs only while the window draws, and the state must change regardless.
+        sakugaBeat(ms: 210) {
             guard n == seq else { return }
             shown = val
             sakugaKick({ sy = $0 }, from: 0.86, stiffness: 500, damping: 15, calm: calm)
@@ -432,7 +440,7 @@ struct SakugaHoldButton: View {
         fx.shards(x: c.x, y: c.y, n: 6, speed: 240, size: 6, life: 0.28, dir: 0, arc: SakugaMath.tau, grav: 160)
         fx.sfx(.zubaan, x: c.x + 2, y: c.y - 84, size: 158, rot: -0.07, life: 0.28)
 
-        fx.later(ms: 320) {
+        sakugaBeat(ms: 320) {
             guard n == seq else { return }
             // The work may already have failed and ended: then go straight back to the label.
             phase = busy ? .done : .idle
