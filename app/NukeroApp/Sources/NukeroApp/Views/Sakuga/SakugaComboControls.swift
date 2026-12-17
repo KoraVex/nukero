@@ -204,6 +204,11 @@ struct SakugaHoldButton: View {
     let hint: String
     var minWidth: CGFloat = 196
     var height: CGFloat = 54
+    /// Same size, font, corner and shadow as a compact `SakugaButton`, so it sits level with one.
+    /// Width is reserved for its widest state, so the label does not jump while charging.
+    var compact: Bool = false
+    /// Shown on the button after a click instead of a hold (compact: the hint stays in the tooltip).
+    var shortHint: String? = nil
     /// The confirmed work is still running: keep showing `doneLabel`; when it ends, return to the label.
     var isBusy: Bool = false
     let onConfirm: () -> Void
@@ -231,7 +236,10 @@ struct SakugaHoldButton: View {
 
     private static let backPad: CGFloat = 150
     private var calm: Bool { quietMode || reduceMotion }
-    private var radius: CGFloat { SakugaTheme.Metrics.controlRadius + 4 }
+    private var radius: CGFloat { compact ? SakugaTheme.Metrics.controlRadius : SakugaTheme.Metrics.controlRadius + 4 }
+    private var shadowOffset: CGSize { compact ? SakugaTheme.Metrics.compactShadowOffset : SakugaTheme.Metrics.shadowOffset }
+    private var labelFont: Font { compact ? VGTokens.Typography.buttonLabelCompact : .system(size: 15, weight: .heavy) }
+    private var tapHint: String { shortHint ?? hint }
 
     var body: some View {
         let holding = phase == .charging
@@ -240,9 +248,7 @@ struct SakugaHoldButton: View {
         let y = sy * heldSquash
 
         // The label sizes the button; the charge fill and the cracks only decorate it.
-        labelContent
-        .frame(minWidth: minWidth)
-        .frame(height: height)
+        sizedLabel
         .background {
             if critical {
                 cracks
@@ -262,7 +268,7 @@ struct SakugaHoldButton: View {
         .background(
             RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .fill(SakugaTheme.softShadow)
-                .offset(SakugaTheme.Metrics.shadowOffset)
+                .offset(shadowOffset)
         )
         .background(SakugaBackLayer(holder: back, pad: Self.backPad))
         .scaleEffect(x: (1 + (1 - y) * 0.24) * pop, y: y * pop)
@@ -297,28 +303,52 @@ struct SakugaHoldButton: View {
         .onDisappear { loop?.cancel() }
     }
 
+    @ViewBuilder private var sizedLabel: some View {
+        if compact {
+            // Hidden copies of every state reserve the widest one.
+            ZStack {
+                Group {
+                    Text(label)
+                    Text(tapHint)
+                    Text("100%").monospacedDigit()
+                    HStack(spacing: 5) { Image(systemName: "checkmark"); Text(doneLabel) }
+                }
+                .font(labelFont)
+                .lineLimit(1)
+                .hidden()
+                labelContent
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+        } else {
+            labelContent
+                .padding(.horizontal, 20)
+                .frame(minWidth: minWidth)
+                .frame(height: height)
+        }
+    }
+
     @ViewBuilder private var labelContent: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: compact ? 5 : 8) {
             switch phase {
             case .inverted:
                 Image(systemName: "arrowtriangle.down.fill")
-                    .font(.system(size: 14, weight: .heavy))
+                    .font(compact ? VGTokens.Typography.buttonIconCompact : .system(size: 14, weight: .heavy))
                     .foregroundStyle(SakugaTheme.softShadow)
             case .done:
                 Image(systemName: "checkmark")
-                    .font(.system(size: 15, weight: .black))
+                    .font(compact ? VGTokens.Typography.buttonIconCompact : .system(size: 15, weight: .black))
                     .foregroundStyle(SakugaTheme.accent)
                 Text(doneLabel)
             case .charging:
                 Text("\(Int((charge * 100).rounded()))%").monospacedDigit()
             case .idle:
-                Text(showHint ? hint : label)
+                Text(showHint ? tapHint : label)
             }
         }
-        .font(.system(size: 15, weight: .heavy))
+        .font(labelFont)
         .foregroundStyle(SakugaTheme.ink)
         .lineLimit(1)
-        .padding(.horizontal, 20)
     }
 
     /// hold-button.js cracks, scaled from a 200×54 box.
@@ -327,7 +357,7 @@ struct SakugaHoldButton: View {
             [(0, 24), (26, 20), (38, 29), (56, 19)], [(26, 20), (42, 0)], [(38, 29), (30, 54)],
             [(200, 30), (170, 25), (154, 33), (138, 22)], [(170, 25), (156, 0)], [(154, 33), (166, 54)],
         ]
-        let w = max(Double(rect.width), Double(minWidth)), h = Double(height)
+        let w = Double(rect.width), h = Double(rect.height)
         var p = Path()
         for seg in segments {
             for (i, q) in seg.enumerated() {
