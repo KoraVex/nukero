@@ -12,6 +12,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // Dock tile is optional (Settings → Вид); the MenuBarExtra keeps the app reachable either way
         NSApp.setActivationPolicy(DockIconPreference.activationPolicy(showDockIcon: DockIconPreference.isShown()))
         MainActor.assumeIsolated { AppAppearance.stored().apply() }
+        // A reopen through LaunchServices (`open`, Finder, Spotlight) or SwiftUI showing the window
+        // can promote the app back to `.regular`; re-assert the saved choice whenever that may have happened.
+        for name in [NSApplication.didBecomeActiveNotification, NSWindow.didBecomeKeyNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(reassertDockIconPreference), name: name, object: nil)
+        }
+    }
+
+    @objc private func reassertDockIconPreference(_ notification: Notification) {
+        MainActor.assumeIsolated { DockIconPreference.apply(showDockIcon: DockIconPreference.isShown()) }
     }
 
     public func application(_ application: NSApplication, open urls: [URL]) {
