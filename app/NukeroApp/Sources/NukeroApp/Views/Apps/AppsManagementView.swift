@@ -88,7 +88,7 @@ public struct AppsManagementView: View {
             }
         }
         .overlay(alignment: .bottom) { undoToast }
-        .sheet(item: $pickerRequest) { request in
+        .sakugaSheet(item: $pickerRequest) { request in
             AppPickerSheet(vm: vm, initialQuery: request.query)
         }
     }

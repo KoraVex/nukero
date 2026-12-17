@@ -80,7 +80,7 @@ public struct ServerConfigView: View {
                 .padding(VGTokens.Spacing.pagePadding)
             }
         }
-        .sheet(isPresented: $showingAddSheet, onDismiss: { addSheetInitialInput = "" }) {
+        .sakugaSheet(isPresented: $showingAddSheet, onDismiss: { addSheetInitialInput = "" }) {
             AddServerSheet(vm: vm, initialInput: addSheetInitialInput)
         }
         .confirmationDialog(
@@ -100,22 +100,22 @@ public struct ServerConfigView: View {
         } message: {
             Text(L("Трафик до HTTP-прокси не шифруется и не поддерживает UDP. Используйте его как exit-узел за VLESS/Trojan (2-hop)."))
         }
-        .sheet(item: $serverToReplace) { server in
+        .sakugaSheet(item: $serverToReplace) { server in
             ReplaceServerConfigSheet(vm: vm, server: server)
         }
-        .sheet(item: $serverToRename) { server in
+        .sakugaSheet(item: $serverToRename) { server in
             RenameServerSheet(vm: vm, server: server)
         }
-        .sheet(item: $exportedServer) { exported in
+        .sakugaSheet(item: $exportedServer) { exported in
             ServerExportSheet(exported: exported)
         }
-        .sheet(isPresented: $showingBackupSheet) {
+        .sakugaSheet(isPresented: $showingBackupSheet) {
             BackupSheet(vm: vm)
         }
-        .sheet(isPresented: $showingBackupServers) {
+        .sakugaSheet(isPresented: $showingBackupServers) {
             BackupServersSheet(vm: vm)
         }
-        .sheet(item: $serverForAntiDPI) { server in
+        .sakugaSheet(item: $serverForAntiDPI) { server in
             AntiDPISheet(vm: vm, server: server)
         }
         .confirmationDialog(
@@ -165,7 +165,7 @@ public struct ServerConfigView: View {
                 showingAddMenu.toggle()
             }
             .help(L("Добавить новый профиль сервера или подписку"))
-            .popover(isPresented: $showingAddMenu, arrowEdge: .bottom) {
+            .sakugaPopover(isPresented: $showingAddMenu, arrowEdge: .bottom) {
                 addMenu
             }
         }
@@ -751,18 +751,22 @@ public struct ServerConfigView: View {
     private func subscriptionMenu(_ sub: SubscriptionInfo) -> some View {
         Menu {
             Text(sub.urlHost)
-            Picker(L("User-Agent подписки"), selection: Binding(
-                get: { storedUserAgent(of: sub) },
-                set: { choice in
-                    // Changing it reloads the list at once; a failure keeps the old list and choice.
-                    Task { _ = await vm.refreshSubscription(id: sub.id, userAgent: choice) }
-                }
-            )) {
+            Menu(L("User-Agent подписки")) {
+                let current = storedUserAgent(of: sub)
                 ForEach(SubscriptionUserAgent.allCases, id: \.self) { option in
-                    Text(option.title).tag(option)
+                    Button {
+                        // Changing it reloads the list at once; a failure keeps the old list and choice.
+                        guard option != current else { return }
+                        Task { _ = await vm.refreshSubscription(id: sub.id, userAgent: option) }
+                    } label: {
+                        if option == current {
+                            Label(option.title, systemImage: "checkmark")
+                        } else {
+                            Text(option.title)
+                        }
+                    }
                 }
             }
-            .pickerStyle(.menu)
             .disabled(vm.refreshingSubscriptionId != nil)
             if sub.sendHwid {
                 Text(L("Отправляется HWID устройства"))
@@ -1154,6 +1158,7 @@ private struct AddServerSheet: View {
 
             Group {
                 if mode == .profile {
+                    ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         ServerConfigInputField(text: $profileInput, onFileLoaded: suggestName(fromFile:))
                         ServerImportPreview(text: profileInput, onImportHappRouting: { happRoutingInput = $0 })
@@ -1161,18 +1166,26 @@ private struct AddServerSheet: View {
                         if ServerImportFormat.detect(profileInput) == .subscription {
                             SakugaCheckbox(isChecked: $sendHwid, label: L("Передавать HWID устройства (для панелей с лимитом устройств)"))
                                 .font(VGTokens.Typography.caption)
-                            Picker(L("User-Agent подписки"), selection: $userAgent) {
-                                ForEach(SubscriptionUserAgent.allCases, id: \.self) { option in
-                                    Text(option.title).tag(option)
-                                }
+                            HStack(spacing: 10) {
+                                Text(L("User-Agent подписки"))
+                                    .font(VGTokens.Typography.captionEmphasis)
+                                    .foregroundStyle(SakugaTheme.ink)
+                                SakugaDropdown(
+                                    options: SubscriptionUserAgent.allCases.map { .init(id: $0, title: $0.title) },
+                                    selection: $userAgent,
+                                    label: L("User-Agent подписки"),
+                                    width: 220
+                                )
                             }
-                            .font(VGTokens.Typography.caption)
                             if let hint = userAgent.hint {
                                 Text(hint)
                                     .font(VGTokens.Typography.caption)
                                     .foregroundStyle(VGTokens.Colors.textSecondary)
                             }
                         }
+                    }
+                    .padding(.trailing, 6)
+                    .padding(.bottom, 6)
                     }
                 } else if mode == .manual {
                     VStack(alignment: .leading, spacing: 14) {
@@ -1184,6 +1197,7 @@ private struct AddServerSheet: View {
                 }
             }
             .padding(VGTokens.Spacing.sheetPadding)
+            .frame(maxHeight: .infinity, alignment: .top)
 
             Divider().overlay(SakugaTheme.divider)
 
@@ -1239,9 +1253,11 @@ private struct AddServerSheet: View {
             }
             .padding(VGTokens.Spacing.sheetPadding)
         }
-        .frame(width: 560)
+        // A fixed height: a sheet keeps the size it opened with, so a taller mode (the manual form)
+        // would otherwise be centred and clipped, hiding the header and the buttons.
+        .frame(width: 580, height: 620)
         .background(SakugaTheme.background)
-        .sheet(isPresented: Binding(get: { happRoutingInput != nil }, set: { if !$0 { happRoutingInput = nil } })) {
+        .sakugaSheet(isPresented: Binding(get: { happRoutingInput != nil }, set: { if !$0 { happRoutingInput = nil } })) {
             HappRoutingImportSheet(vm: vm, initialInput: happRoutingInput ?? "") {
                 profileInput = ""
             }
@@ -1400,8 +1416,7 @@ struct ServerNameField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            TextField(placeholder, text: $name)
-                .textFieldStyle(.roundedBorder)
+            SakugaField(placeholder, text: $name, isInvalid: isInvalid, monospaced: false)
                 .accessibilityLabel(L("Название сервера"))
             if isInvalid {
                 Text(NukeroService.invalidNameMessage)

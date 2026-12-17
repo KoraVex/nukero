@@ -57,8 +57,9 @@ public struct BackupSheet: View {
                     .font(VGTokens.Typography.caption)
                     .foregroundStyle(VGTokens.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                SecureField(L("Пароль (не короче 8 символов)"), text: $password)
-                SecureField(L("Повторите пароль"), text: $confirmation)
+                SakugaField(L("Пароль (не короче 8 символов)"), text: $password, secure: true, monospaced: false)
+                SakugaField(L("Повторите пароль"), text: $confirmation, secure: true,
+                            isInvalid: !confirmation.isEmpty && password != confirmation, monospaced: false)
                 if !confirmation.isEmpty && password != confirmation {
                     Text(L("Пароли не совпадают"))
                         .font(VGTokens.Typography.caption)
@@ -80,7 +81,7 @@ public struct BackupSheet: View {
                     }
                     .disabled(isWorking)
                 }
-                SecureField(L("Пароль резервной копии"), text: $password)
+                SakugaField(L("Пароль резервной копии"), text: $password, secure: true, monospaced: false)
             }
 
             if let errorMessage {

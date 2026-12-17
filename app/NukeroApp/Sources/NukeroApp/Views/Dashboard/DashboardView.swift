@@ -138,7 +138,7 @@ public struct DashboardView: View {
                 .padding(VGTokens.Spacing.pagePadding)
             }
         }
-        .sheet(isPresented: $showingBackups) {
+        .sakugaSheet(isPresented: $showingBackups) {
             BackupServersSheet(vm: vm)
         }
     }
@@ -305,7 +305,7 @@ public struct DashboardView: View {
         .buttonStyle(.plain)
         .onHover { isHoveringServer = $0 }
         .accessibilityLabel(L("Сервер: %@. Сменить", vm.activeServer?.name ?? "—"))
-        .popover(isPresented: $showingServerPicker, arrowEdge: .bottom) {
+        .sakugaPopover(isPresented: $showingServerPicker, arrowEdge: .bottom) {
             serverPickerList
         }
     }

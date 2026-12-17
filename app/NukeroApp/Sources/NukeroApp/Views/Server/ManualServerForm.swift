@@ -23,23 +23,37 @@ struct ManualServerForm: View {
                 )
                 .fixedSize()
 
-                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 8) {
+                fields
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.trailing, 6)
+            .padding(.bottom, 6)
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    /// The fields switch instantly with the protocol, encryption or transport: `SakugaTabs` and
+    /// `SakugaSegmented` change their selection inside an animation, and animated row insertions
+    /// in a `Grid` (plus the text/secure field swap) left ghost rows over the new ones.
+    private var fields: some View {
+        VStack(alignment: .leading, spacing: 12) {
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 10) {
                     row(L("Адрес"), text: $draft.host, hint: "vpn.example.com", field: .host)
-                    row(L("Порт"), text: $draft.port, hint: draft.kind.defaultPort, field: .port, width: 90)
+                    row(L("Порт"), text: $draft.port, hint: draft.kind.defaultPort, field: .port, width: 100)
                     row(secretTitle, text: $draft.secret, hint: secretHint, field: .secret, secure: draft.kind != .vless)
                     kindRows
                 }
+                .id(draft.kind)
 
                 if draft.kind != .shadowsocks {
                     DisclosureGroup(isExpanded: $showAdvanced) {
-                        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 8) {
+                        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 10) {
                             advancedRows
                         }
-                        .padding(.top, 6)
                     } label: {
                         Text(L("Дополнительно"))
-                            .font(VGTokens.Typography.caption)
                     }
+                    .disclosureGroupStyle(SakugaDisclosureStyle())
                 }
 
                 ForEach(globalMessages, id: \.self) { message in
@@ -53,10 +67,10 @@ struct ManualServerForm: View {
                     .font(VGTokens.Typography.caption)
                     .foregroundStyle(VGTokens.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(height: 360)
+        .transaction(value: draft.kind) { $0.animation = nil }
+        .transaction(value: draft.security) { $0.animation = nil }
+        .transaction(value: draft.transport) { $0.animation = nil }
     }
 
     // MARK: - Rows per protocol
@@ -67,25 +81,15 @@ struct ManualServerForm: View {
         case .vless, .trojan:
             GridRow {
                 label(L("Шифрование"))
-                Picker("", selection: $draft.security) {
-                    Text("REALITY").tag(ManualServerDraft.Security.reality)
-                    Text("TLS").tag(ManualServerDraft.Security.tls)
-                    if draft.kind == .vless {
-                        Text(L("Нет")).tag(ManualServerDraft.Security.none)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(width: 240)
+                SakugaSegmented(
+                    items: securityItems,
+                    selection: $draft.security,
+                    label: L("Шифрование"),
+                    light: true
+                )
+                .fixedSize()
             }
-            GridRow {
-                label(L("Транспорт"))
-                Picker("", selection: $draft.transport) {
-                    ForEach(ManualServerDraft.transports, id: \.self) { Text($0).tag($0) }
-                }
-                .labelsHidden()
-                .frame(width: 160)
-            }
+            dropdownRow(L("Транспорт"), options: ManualServerDraft.transports, selection: $draft.transport, width: 170)
             if draft.security != .none {
                 row("SNI", text: $draft.sni, hint: draft.security == .reality ? "www.example.com" : L("как адрес"), field: .sni)
             }
@@ -96,24 +100,17 @@ struct ManualServerForm: View {
             if draft.kind == .vless {
                 GridRow {
                     label("Flow")
-                    Picker("", selection: $draft.flow) {
-                        Text(L("Нет")).tag("")
-                        Text("xtls-rprx-vision").tag("xtls-rprx-vision")
-                    }
-                    .labelsHidden()
-                    .frame(width: 200)
+                    SakugaDropdown(
+                        options: [.init(id: "", title: L("Нет")), .init(id: "xtls-rprx-vision", title: "xtls-rprx-vision")],
+                        selection: $draft.flow,
+                        label: "Flow",
+                        width: 210
+                    )
                 }
             }
             transportRows
         case .shadowsocks:
-            GridRow {
-                label(L("Шифр"))
-                Picker("", selection: $draft.shadowsocksMethod) {
-                    ForEach(ManualServerDraft.shadowsocksMethods, id: \.self) { Text($0).tag($0) }
-                }
-                .labelsHidden()
-                .frame(width: 260)
-            }
+            dropdownRow(L("Шифр"), options: ManualServerDraft.shadowsocksMethods, selection: $draft.shadowsocksMethod, width: 280)
         case .hysteria2:
             row("SNI", text: $draft.sni, hint: L("как адрес"), field: .sni)
             row(L("Пароль Salamander"), text: $draft.obfsPassword, hint: L("если сервер включил obfs"), field: .obfsPassword, secure: true)
@@ -128,14 +125,7 @@ struct ManualServerForm: View {
             row(L("Путь"), text: $draft.path, hint: "/", field: .path)
             row(L("Заголовок Host"), text: $draft.hostHeader, hint: L("необязательно"), field: nil)
             if draft.transport == "xhttp" {
-                GridRow {
-                    label(L("Режим XHTTP"))
-                    Picker("", selection: $draft.xhttpMode) {
-                        ForEach(ManualServerDraft.xhttpModes, id: \.self) { Text($0).tag($0) }
-                    }
-                    .labelsHidden()
-                    .frame(width: 160)
-                }
+                dropdownRow(L("Режим XHTTP"), options: ManualServerDraft.xhttpModes, selection: $draft.xhttpMode, width: 170)
             }
         case "grpc":
             row("serviceName", text: $draft.serviceName, hint: L("необязательно"), field: .serviceName)
@@ -149,14 +139,7 @@ struct ManualServerForm: View {
         switch draft.kind {
         case .vless, .trojan:
             if draft.security != .none {
-                GridRow {
-                    label(L("Отпечаток TLS"))
-                    Picker("", selection: $draft.fingerprint) {
-                        ForEach(ManualServerDraft.fingerprints, id: \.self) { Text($0).tag($0) }
-                    }
-                    .labelsHidden()
-                    .frame(width: 160)
-                }
+                dropdownRow(L("Отпечаток TLS"), options: ManualServerDraft.fingerprints, selection: $draft.fingerprint, width: 170)
             }
             if draft.security == .reality {
                 row("SpiderX", text: $draft.spiderX, hint: "/", field: nil)
@@ -231,10 +214,32 @@ struct ManualServerForm: View {
         }
     }
 
+    private var securityItems: [SakugaSegmented<ManualServerDraft.Security>.Item] {
+        var items: [SakugaSegmented<ManualServerDraft.Security>.Item] = [
+            .init(id: .reality, title: "REALITY"),
+            .init(id: .tls, title: "TLS"),
+        ]
+        if draft.kind == .vless { items.append(.init(id: .none, title: L("Нет"))) }
+        return items
+    }
+
     private func label(_ title: String) -> some View {
         Text(title)
-            .font(VGTokens.Typography.caption)
+            .font(VGTokens.Typography.captionEmphasis)
+            .foregroundStyle(SakugaTheme.ink)
             .gridColumnAlignment(.trailing)
+    }
+
+    private func dropdownRow(_ title: String, options: [String], selection: Binding<String>, width: CGFloat) -> some View {
+        GridRow {
+            label(title)
+            SakugaDropdown(
+                options: options.map { .init(id: $0, title: $0) },
+                selection: selection,
+                label: title,
+                width: width
+            )
+        }
     }
 
     private func row(
@@ -248,19 +253,11 @@ struct ManualServerForm: View {
         GridRow {
             label(title)
             VStack(alignment: .leading, spacing: 2) {
-                Group {
-                    if secure {
-                        SecureField(hint, text: text)
-                    } else {
-                        TextField(hint, text: text)
-                    }
-                }
-                .textFieldStyle(.roundedBorder)
-                .font(VGTokens.Typography.monoCaption)
-                .autocorrectionDisabled()
-                .frame(maxWidth: width ?? .infinity)
-                .accessibilityLabel(title)
-                if let field, let message = message(for: field) {
+                let problem = field.flatMap { message(for: $0) }
+                SakugaField(hint, text: text, secure: secure, isInvalid: problem != nil)
+                    .frame(maxWidth: width ?? .infinity)
+                    .accessibilityLabel(title)
+                if let message = problem {
                     Text(message)
                         .font(VGTokens.Typography.caption)
                         .foregroundStyle(VGTokens.Colors.statusDanger)

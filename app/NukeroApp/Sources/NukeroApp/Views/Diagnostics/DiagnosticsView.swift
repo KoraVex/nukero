@@ -78,7 +78,7 @@ public struct DiagnosticsView: View {
                 Task { await vm.loadDiagnosticsLogs(silent: true) }
             }
         }
-        .sheet(isPresented: $showSupportExportSheet) {
+        .sakugaSheet(isPresented: $showSupportExportSheet) {
             supportExportPreviewSheet
         }
     }

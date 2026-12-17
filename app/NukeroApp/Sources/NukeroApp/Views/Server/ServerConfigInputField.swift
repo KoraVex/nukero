@@ -169,7 +169,7 @@ struct ServerConfigInputField: View {
                 fileError = L("Не удалось открыть файл: %@", "\(error.localizedDescription)")
             }
         }
-        .sheet(isPresented: $showingQRPickerSheet) {
+        .sakugaSheet(isPresented: $showingQRPickerSheet) {
             qrPickerSheet
         }
     }

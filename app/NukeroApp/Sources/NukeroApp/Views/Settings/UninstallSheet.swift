@@ -85,7 +85,7 @@ struct UninstallSheet: View {
         .padding(VGTokens.Spacing.sheetPadding)
         .frame(width: 480)
         .interactiveDismissDisabled(uninstaller.isRunning)
-        .sheet(isPresented: $showingBackupSheet) { BackupSheet(vm: vm) }
+        .sakugaSheet(isPresented: $showingBackupSheet) { BackupSheet(vm: vm) }
     }
 
     private func list(title: String, items: [String], systemImage: String, tint: Color) -> some View {
