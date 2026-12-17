@@ -1857,22 +1857,6 @@
         }
       }
     },
-    "Добавить и подключить" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add and connect"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加并连接"
-          }
-        }
-      }
-    },
     "Добавить и продолжить" : {
       "localizations" : {
         "en" : {
@@ -2141,22 +2125,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "有可用的本地更新"
-          }
-        }
-      }
-    },
-    "Доступно обновление" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Update available"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "有可用更新"
           }
         }
       }
@@ -5681,6 +5649,22 @@
         }
       }
     },
+    "Подключаю…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecting…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在连接…"
+          }
+        }
+      }
+    },
     "Подключение…" : {
       "localizations" : {
         "en" : {
@@ -7665,6 +7649,22 @@
         }
       }
     },
+    "Удерживайте, чтобы подключить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold to connect"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按住以连接"
+          }
+        }
+      }
+    },
     "Укажите одиночный RFC1918 IPv4 (10.x, 172.16-31.x, 192.168.x)" : {
       "localizations" : {
         "en" : {
@@ -7677,6 +7677,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请输入单个 RFC1918 IPv4 地址（10.x、172.16-31.x、192.168.x）"
+          }
+        }
+      }
+    },
+    "Укажите, если хотите получить ответ." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add it if you'd like a reply."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如需回复，请填写。"
           }
         }
       }
@@ -11393,22 +11409,6 @@
         }
       }
     },
-    "Если Nukero или его службы упадут, разработчик получит тип ошибки и стек вызовов, а раз в сутки — список ошибок приложения. Без адресов, ключей и сайтов." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "If Nukero or its services crash, the developer gets the error type and call stack, plus a daily list of app errors. No addresses, keys or sites."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "如果 Nukero 或其服务崩溃，开发者将收到错误类型和调用栈，并每天收到一次应用错误列表。不含地址、密钥和网站。"
-          }
-        }
-      }
-    },
     "Как вам Nukero?" : {
       "localizations" : {
         "en" : {
@@ -11517,22 +11517,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "检测到崩溃：%@"
-          }
-        }
-      }
-    },
-    "Отзыв читает разработчик. Ключи, адреса серверов и посещённые сайты не отправляются." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The developer reads your feedback. Keys, server addresses and visited sites are never sent."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "开发者会阅读您的反馈。密钥、服务器地址和访问过的网站不会被发送。"
           }
         }
       }
@@ -11917,22 +11901,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "技术摘要："
-          }
-        }
-      }
-    },
-    "Укажите, если хотите получить ответ. Почта видна только разработчику." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add it if you want a reply. Only the developer sees it."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "如需回复请填写。只有开发者能看到。"
           }
         }
       }

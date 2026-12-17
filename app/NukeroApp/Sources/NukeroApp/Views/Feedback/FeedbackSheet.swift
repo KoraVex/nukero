@@ -8,7 +8,6 @@ public struct FeedbackSheet: View {
     private let feedback = FeedbackService.shared
 
     @State private var rating: Int = 0
-    @State private var hoverRating: Int = 0
     @State private var comment: String = ""
     @State private var replyTo: String = ""
     @State private var attachDiagnostics: Bool = false
@@ -25,7 +24,7 @@ public struct FeedbackSheet: View {
     }
 
     private var ratingCaption: String {
-        switch hoverRating > 0 ? hoverRating : rating {
+        switch rating {
         case 1: return L("Очень плохо")
         case 2: return L("Плохо")
         case 3: return L("Нормально")
@@ -94,49 +93,21 @@ public struct FeedbackSheet: View {
                 .font(VGTokens.Typography.iconMedium)
                 .foregroundStyle(VGTokens.Colors.accentPrimary)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L("Оценить Nukero"))
-                    .font(VGTokens.Typography.sheetTitle)
-                Text(L("Отзыв читает разработчик. Ключи, адреса серверов и посещённые сайты не отправляются."))
-                    .font(VGTokens.Typography.caption)
-                    .foregroundStyle(VGTokens.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(L("Оценить Nukero"))
+                .font(VGTokens.Typography.sheetTitle)
             Spacer()
         }
     }
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("sakugaQuietMode") private var quietMode = false
-
     private var stars: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                ForEach(1...5, id: \.self) { value in
-                    let filled = value <= (hoverRating > 0 ? hoverRating : rating)
-                    Button {
-                        rating = value
-                    } label: {
-                        Image(systemName: filled ? "star.fill" : "star")
-                            .font(.system(size: 28, weight: .semibold))
-                            .foregroundStyle(filled ? SakugaTheme.accentText : SakugaTheme.dim)
-                            .scaleEffect(!reduceMotion && !quietMode && hoverRating == value ? 1.14 : 1)
-                            .animation(reduceMotion || quietMode ? nil : .spring(duration: 0.2), value: hoverRating)
-                            .frame(width: 36, height: 36)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .onHover { inside in hoverRating = inside ? value : (hoverRating == value ? 0 : hoverRating) }
-                    .accessibilityLabel(L("%@ из 5", "\(value)"))
-                    .accessibilityAddTraits(value == rating ? .isSelected : [])
-                }
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(L("Оценка"))
+        VStack(spacing: 8) {
+            SakugaStarRating(value: $rating)
             Text(ratingCaption)
                 .font(VGTokens.Typography.captionEmphasis)
                 .foregroundStyle(VGTokens.Colors.textSecondary)
         }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
     }
 
     private var commentField: some View {
@@ -180,7 +151,7 @@ public struct FeedbackSheet: View {
                 .textContentType(.emailAddress)
             Text(replyToIsInvalid
                  ? L("Похоже, адрес введён с ошибкой.")
-                 : L("Укажите, если хотите получить ответ. Почта видна только разработчику."))
+                 : L("Укажите, если хотите получить ответ."))
                 .font(VGTokens.Typography.caption)
                 .foregroundStyle(replyToIsInvalid ? VGTokens.Colors.statusDanger : VGTokens.Colors.textSecondary)
         }
@@ -219,15 +190,9 @@ public struct FeedbackSheet: View {
 
     private var autoReportsSection: some View {
         VGCard(padding: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L("Отправлять отчёты о сбоях автоматически"))
-                        .font(VGTokens.Typography.bodyEmphasis)
-                    Text(L("Если Nukero или его службы упадут, разработчик получит тип ошибки и стек вызовов, а раз в сутки — список ошибок приложения. Без адресов, ключей и сайтов."))
-                        .font(VGTokens.Typography.caption)
-                        .foregroundStyle(VGTokens.Colors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            HStack(alignment: .center, spacing: 12) {
+                Text(L("Отправлять отчёты о сбоях автоматически"))
+                    .font(VGTokens.Typography.bodyEmphasis)
                 Spacer(minLength: 8)
                 SakugaCompactToggle(isOn: $autoReports, label: L("Отправлять отчёты о сбоях автоматически"))
             }

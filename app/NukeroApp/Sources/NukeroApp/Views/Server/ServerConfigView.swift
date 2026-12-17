@@ -1208,21 +1208,18 @@ private struct AddServerSheet: View {
                         }
                         .disabled(!canImport || isImporting)
                     } else {
-                        SakugaButton(L("Добавить"), variant: .secondary, impact: .medium, compact: true) {
-                            importAction(activateImmediately: false)
-                        }
-                        .disabled(!canImport || isImporting)
-
-                        SakugaButton(
-                            L("Добавить и подключить"),
-                            variant: .primary,
-                            impact: .high,
-                            compact: true,
-                            isLoading: isImporting
+                        // One hold-to-confirm button: a full charge adds the server and connects to it.
+                        SakugaHoldButton(
+                            label: L("Подключить"),
+                            doneLabel: L("Подключаю…"),
+                            hint: L("Удерживайте, чтобы подключить"),
+                            minWidth: 190,
+                            height: 40,
+                            isBusy: isImporting
                         ) {
                             importAction(activateImmediately: true)
                         }
-                        .disabled(!canImport || isImporting)
+                        .disabled(!canImport)
                     }
                 } else {
                     SakugaButton(
@@ -1295,7 +1292,7 @@ private struct AddServerSheet: View {
     }
 
     private func importAction(activateImmediately: Bool) {
-        guard canImport else { return }
+        guard canImport, !isImporting else { return }
         isImporting = true
         let text = importText
         let name = trimmedName.isEmpty ? nil : trimmedName

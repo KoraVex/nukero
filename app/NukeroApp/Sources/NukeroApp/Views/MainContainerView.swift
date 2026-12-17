@@ -210,15 +210,6 @@ public struct MainContainerView: View {
                     ForEach(NavigationSection.primary) { section in
                         sidebarItem(section)
                     }
-
-                    Rectangle()
-                        .fill(SakugaTheme.divider)
-                        .frame(height: 1)
-                        .padding(.vertical, VGPrimitives.Space.s4)
-                        .padding(.horizontal, VGPrimitives.Space.s4)
-                        .accessibilityHidden(true)
-
-                    sidebarItem(.settings)
                 }
                 .padding(.horizontal, VGPrimitives.Space.s12)
                 .padding(.vertical, VGPrimitives.Space.s10)
@@ -226,35 +217,17 @@ public struct MainContainerView: View {
 
             Spacer(minLength: 0)
 
-            // Sidebar footer: protection status + session clock, updates and feedback.
+            // Sidebar footer: protection status + session clock, settings and feedback.
             VStack(alignment: .leading, spacing: VGPrimitives.Space.s10) {
                 sidebarStatusLine
                 .padding(VGPrimitives.Space.s10)
                 .background(RoundedRectangle(cornerRadius: SakugaTheme.Metrics.controlRadius, style: .continuous).fill(SakugaTheme.card))
                 .overlay(RoundedRectangle(cornerRadius: SakugaTheme.Metrics.controlRadius, style: .continuous).strokeBorder(SakugaTheme.divider, lineWidth: 1))
 
+                // Updates live in «Настройки → О программе»; the settings item carries the update badge.
                 let hasUpdate = releaseUpdater.isUpdateAvailable || releaseUpdater.backendSyncNeeded || vm.repoBackendUpdateNeeded || (vm.updateCheckResult?.updateAvailable == true)
                 HStack(spacing: VGPrimitives.Space.s8) {
-                    Button {
-                        showingUpdateSheet = true
-                    } label: {
-                        HStack(spacing: VGPrimitives.Space.s6) {
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                                .font(VGTokens.Typography.caption)
-                                .accessibilityHidden(true)
-                            Text(hasUpdate ? L("Обновить") : L("Обновления"))
-                                .font(VGTokens.Typography.captionEmphasis)
-                            Circle()
-                                .fill(hasUpdate ? SakugaTheme.accent : VGTokens.Colors.statusProtected)
-                                .frame(width: 7, height: 7)
-                                .accessibilityHidden(true)
-                        }
-                        .foregroundStyle(SakugaTheme.ink)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, VGPrimitives.Space.s6)
-                    }
-                    .buttonStyle(VGSurfaceButtonStyle(isHighlighted: hasUpdate, highlightTint: VGTokens.Colors.accentPrimary))
-                    .accessibilityLabel(hasUpdate ? L("Доступно обновление") : L("Обновления"))
+                    sidebarItem(.settings, badge: hasUpdate ? L("Обновить") : nil)
 
                     Button {
                         vm.showingFeedbackSheet = true
@@ -281,12 +254,12 @@ public struct MainContainerView: View {
         return L("%@ дн.", "\(days)")
     }
 
-    private func sidebarItem(_ section: NavigationSection) -> some View {
+    private func sidebarItem(_ section: NavigationSection, badge: String? = nil) -> some View {
         SakugaSidebarItem(
             section: section,
             isSelected: selectedSection == section,
             isCalm: isCalm,
-            badge: section == .server ? serversBadge : nil
+            badge: badge ?? (section == .server ? serversBadge : nil)
         ) { rect in
             guard selectedSection != section else { return }
             let all = NavigationSection.allCases
