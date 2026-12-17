@@ -745,4 +745,91 @@ final class LifecycleCoreTests: XCTestCase {
         let out = LifecycleController.pauseWatcherNoop()
         XCTAssertEqual(out.exitCode, 0)
     }
+
+    // MARK: - Kill-switch self-heal
+
+    /// A scripted kernel: `pf-boot on` arms PF unless `bootFails`; `armedAfterBoot` lets it lie.
+    private func makeKillSwitchRunner(paths: NukeroPaths, armed: Bool, bootFails: Bool = false,
+                                      armedAfterBoot: Bool = true) -> RecordingCommandRunner {
+        let runner = RecordingCommandRunner()
+        var isArmed = armed
+        runner.handler = { path, args, _ in
+            let base = (path as NSString).lastPathComponent
+            if path == paths.pfBootScriptPath {
+                if bootFails { return CommandOutput(status: 1, stdout: "", stderr: "pfctl: DIOCSTART failed") }
+                isArmed = armedAfterBoot
+                return CommandOutput(status: 0, stdout: "")
+            }
+            if base == "pfctl" && args == ["-s", "info"] {
+                return CommandOutput(status: 0, stdout: isArmed ? "Status: Enabled\n" : "Status: Disabled\n")
+            }
+            if base == "pfctl" && args == ["-sr"] {
+                return CommandOutput(status: 0, stdout: "anchor \"nukero\" all\nanchor \"com.apple/*\" all\n")
+            }
+            if base == "pfctl" && args == ["-a", "nukero", "-s", "rules"] {
+                return CommandOutput(status: 0, stdout: "block return out quick all\n")
+            }
+            if base == "ifconfig" {
+                return CommandOutput(status: 0, stdout: "en0: flags=8863<UP>\n\tinet 192.168.1.20 netmask 0xffffff00\n")
+            }
+            return CommandOutput(status: 0, stdout: "")
+        }
+        return runner
+    }
+
+    private func bootCalls(_ runner: RecordingCommandRunner, _ paths: NukeroPaths) -> [[String]] {
+        runner.calls.filter { $0.path == paths.pfBootScriptPath }.map(\.args)
+    }
+
+    func testEnsureKillSwitchRearmsDisabledPFAndKillsStaleStates() throws {
+        let paths = NukeroPaths.under(root: try makeTempDir().path)
+        try DesiredState.write(.on, paths: paths)
+        let runner = makeKillSwitchRunner(paths: paths, armed: false)
+
+        XCTAssertEqual(LifecycleController.ensureKillSwitchArmed(paths: paths, runner: runner), .rearmed([.pfDisabled]))
+        XCTAssertEqual(bootCalls(runner, paths), [["on", "--no-dns-sync"]])
+        let bootIndex = try XCTUnwrap(runner.calls.firstIndex { $0.path == paths.pfBootScriptPath })
+        let killIndex = try XCTUnwrap(runner.calls.firstIndex { $0.args == ["-k", "192.168.1.20"] })
+        XCTAssertLessThan(bootIndex, killIndex, "stale direct states are killed only after PF is armed again")
+    }
+
+    func testEnsureKillSwitchLeavesArmedPFAlone() throws {
+        let paths = NukeroPaths.under(root: try makeTempDir().path)
+        try DesiredState.write(.on, paths: paths)
+        let runner = makeKillSwitchRunner(paths: paths, armed: true)
+        XCTAssertEqual(LifecycleController.ensureKillSwitchArmed(paths: paths, runner: runner), .armed)
+        XCTAssertTrue(bootCalls(runner, paths).isEmpty)
+    }
+
+    func testEnsureKillSwitchNeverArmsWhenProtectionIsNotWanted() throws {
+        // off, a missing desired_state (never a wish), an active and an expired captive pause
+        for setup in ["off", "missing", "pause_until", "pause_token"] {
+            let paths = NukeroPaths.under(root: try makeTempDir().path)
+            switch setup {
+            case "off": try DesiredState.write(.off, paths: paths)
+            case "missing": break
+            case "pause_until":
+                try DesiredState.write(.on, paths: paths)
+                try AtomicFile.writeText("1\n", to: paths.pauseUntilFile, mode: 0o644)
+            default:
+                try DesiredState.write(.on, paths: paths)
+                try AtomicFile.writeText("abc\n", to: paths.pauseTokenFile, mode: 0o600)
+            }
+            let runner = makeKillSwitchRunner(paths: paths, armed: false)
+            XCTAssertEqual(LifecycleController.ensureKillSwitchArmed(paths: paths, runner: runner), .notWanted, setup)
+            XCTAssertTrue(runner.calls.isEmpty, "\(setup): not even pfctl is read")
+        }
+    }
+
+    func testEnsureKillSwitchReportsFailedAndUnverifiedRearm() throws {
+        let paths = NukeroPaths.under(root: try makeTempDir().path)
+        try DesiredState.write(.on, paths: paths)
+        let failing = makeKillSwitchRunner(paths: paths, armed: false, bootFails: true)
+        XCTAssertEqual(LifecycleController.ensureKillSwitchArmed(paths: paths, runner: failing), .failed("pfctl: DIOCSTART failed"))
+        XCTAssertFalse(failing.calls.contains { $0.args.first == "-k" }, "no state flush without an armed kill-switch")
+
+        let lying = makeKillSwitchRunner(paths: paths, armed: false, armedAfterBoot: false)
+        XCTAssertEqual(LifecycleController.ensureKillSwitchArmed(paths: paths, runner: lying),
+                       .failed("still missing after re-arm: pf-disabled"))
+    }
 }

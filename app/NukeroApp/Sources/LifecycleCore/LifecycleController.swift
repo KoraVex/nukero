@@ -601,6 +601,81 @@ public enum LifecycleController {
         }
     }
 
+    // MARK: - Kill-switch self-heal (nukero-netwatch)
+
+    /// Outcome of `ensureKillSwitchArmed`.
+    public enum KillSwitchRearmResult: Equatable, Sendable {
+        /// The kill-switch was already in force; nothing was touched.
+        case armed
+        /// It was disarmed (what was missing is listed) and is in force again.
+        case rearmed([KillSwitchHealth.Missing])
+        /// Protection is not wanted right now (`desired_state` is not `on`, or a captive pause owns PF).
+        case notWanted
+        /// `pfctl` could not be read; nothing was changed.
+        case unknown(String)
+        /// Re-arming was tried and the kill-switch is still not in force.
+        case failed(String)
+    }
+
+    /// Re-arms the PF kill-switch when protection is wanted but something outside Nukero disarmed it
+    /// (`pfctl -d`, a flushed anchor, `/etc/pf.conf` reloaded without the anchor line).
+    ///
+    /// Runs under `StateLock` and decides again inside it, so a concurrent `nukero off` or captive pause
+    /// is never undone: `desired_state` must read exactly `on` (a missing file is not a wish) and no
+    /// pause file may exist (`resume-if-expired` owns an expired pause). Lock order stays
+    /// state lock -> PF lock. After a re-arm the stale direct states on physical interfaces are killed,
+    /// as in `turnOnLocked`, so connections opened while PF was down do not keep flowing.
+    public static func ensureKillSwitchArmed(
+        paths: NukeroPaths = .system,
+        runner: CommandRunner = BoundedProcess()
+    ) -> KillSwitchRearmResult {
+        do {
+            return try StateLock.withLock(timeout: 15.0, paths: paths) {
+                let fm = FileManager.default
+                let desired = (try? String(contentsOfFile: paths.desiredStatePath, encoding: .utf8))?
+                    .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                guard desired == "on",
+                      !fm.fileExists(atPath: paths.pauseTokenFile),
+                      !fm.fileExists(atPath: paths.pauseUntilFile) else {
+                    return .notWanted
+                }
+
+                let missing: [KillSwitchHealth.Missing]
+                switch PFControl.killSwitchHealth(runner: runner) {
+                case .armed:
+                    return .armed
+                case .unknown(let detail):
+                    return .unknown(detail)
+                case .disarmed(let what):
+                    missing = what
+                }
+
+                LogRotation.rotateDaemonLogIfNeeded(path: paths.logPfPath)
+                let resPF = runner.run(paths.pfBootScriptPath, ["on", "--no-dns-sync"], timeout: 15.0)
+                guard resPF.succeeded else {
+                    if resPF.timedOut {
+                        return .failed("nukero-pf-boot.sh timed out after 15s")
+                    }
+                    let errTrim = resPF.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let outTrim = resPF.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return .failed(!errTrim.isEmpty ? errTrim : (!outTrim.isEmpty ? outTrim : "nukero-pf-boot.sh exit \(resPF.status)"))
+                }
+                PFControl.killNonTunnelPFStates(runner: runner)
+
+                switch PFControl.killSwitchHealth(runner: runner) {
+                case .armed:
+                    return .rearmed(missing)
+                case .disarmed(let still):
+                    return .failed("still missing after re-arm: \(still.map(\.rawValue).joined(separator: ", "))")
+                case .unknown(let detail):
+                    return .failed("cannot verify re-arm: \(detail)")
+                }
+            }
+        } catch {
+            return .unknown(SecretRedactor.redact("\(error)"))
+        }
+    }
+
     // MARK: - `nukero resume-if-expired`
 
     public static func resumeIfExpired(

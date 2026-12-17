@@ -10,7 +10,7 @@ import StateCore
 import SysNetCore
 import NukeroSchema
 
-private final class NetWatchDaemon: FailoverHost, PauseWatcherHost {
+private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGuardHost {
     static let shared = NetWatchDaemon()
 
     private let runDirPath = "/var/run/nukero"
@@ -41,6 +41,8 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost {
     private lazy var pauseWatcher = NetWatchPauseWatcher(host: self)
     private var pauseTimer: DispatchSourceTimer?
     private var subscriptionMonitor = SubscriptionRefreshMonitor()
+    private lazy var killSwitchGuard = KillSwitchGuard(host: self)
+    private var killSwitchTimer: DispatchSourceTimer?
     private var subscriptionTimer: DispatchSourceTimer?
     /// Subscription downloads (up to 15 s each, plus per-server DNS through the bypass worker) run here, never
     /// on `syncQueue`, so failover ticks and wake recovery are not delayed by a slow provider.
@@ -66,10 +68,12 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost {
         syncQueue.async { [weak self] in
             guard let self else { return }
             self.scheduleFailoverTick(after: self.firstFailoverTickDelay)
+            // Same boot delay: launchd's com.nukero.pf arms PF first; the guard only catches later disarms.
+            self.scheduleKillSwitchCheck(after: self.firstFailoverTickDelay)
             self.ensurePauseTimerIfActiveOnQueue()
             self.startSubscriptionRefreshTimerOnQueue()
         }
-        log("nukero-netwatch started (SCDynamicStore + IORegisterForSystemPower + direct core + failover + pause watcher)")
+        log("nukero-netwatch started (SCDynamicStore + IORegisterForSystemPower + direct core + failover + pause watcher + kill-switch guard)")
         CFRunLoopRun()
     }
 
@@ -223,6 +227,41 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost {
     }
 
     // MARK: - Captive Pause Watcher (ADR 0002)
+    /// Must be called on syncQueue. One repeating check of the PF kill-switch (`KillSwitchGuard`).
+    private func scheduleKillSwitchCheck(after delay: TimeInterval) {
+        if killSwitchTimer == nil {
+            let timer = DispatchSource.makeTimerSource(queue: syncQueue)
+            timer.setEventHandler { [weak self] in
+                guard let self else { return }
+                self.scheduleKillSwitchCheck(after: self.killSwitchGuard.tick())
+            }
+            killSwitchTimer = timer
+            timer.schedule(deadline: .now() + delay, leeway: .seconds(1))
+            timer.resume()
+            return
+        }
+        killSwitchTimer?.schedule(deadline: .now() + delay, leeway: .seconds(1))
+    }
+
+    // MARK: - KillSwitchGuardHost
+    func readKillSwitch() -> KillSwitchProbe {
+        switch PFControl.killSwitchHealth(runner: processRunner) {
+        case .armed: return .armed
+        case .disarmed(let missing): return .disarmed(missing.map(\.rawValue).joined(separator: ", "))
+        case .unknown(let detail): return .unknown(detail)
+        }
+    }
+
+    func rearmKillSwitch() -> KillSwitchRearm {
+        switch LifecycleController.ensureKillSwitchArmed(runner: processRunner) {
+        case .armed: return .armed
+        case .rearmed(let missing): return .rearmed(missing.map(\.rawValue).joined(separator: ", "))
+        case .notWanted: return .notWanted
+        case .unknown(let detail): return .unknown(sanitized(detail))
+        case .failed(let detail): return .failed(sanitized(detail))
+        }
+    }
+
     private func setupRunDirPauseWatcher() {
         try? FileManager.default.createDirectory(atPath: runDirPath, withIntermediateDirectories: true)
         let fd = open(runDirPath, O_EVTONLY)
