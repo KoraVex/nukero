@@ -620,7 +620,7 @@ public struct WebsitesManagementView: View {
                 next.ipRules[index].enabled = true
                 commit(next, sections: [.sites], confirm: nil, text: "\(rule.cidr) → \(action.displayName)")
             }
-            Menu {
+            SakugaMenuButton {
                 Button(L("Удалить правило"), systemImage: "trash", role: .destructive) {
                     var next = vm.rules
                     next.ipRules.removeAll { $0.id == rule.id }
@@ -632,8 +632,6 @@ public struct WebsitesManagementView: View {
                     .foregroundStyle(SakugaTheme.dim)
                     .frame(width: 28, height: 28)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel(L("Действия с %@", rule.cidr))
         }
@@ -834,7 +832,7 @@ private struct SiteRuleRow: View {
                     }
                 }
 
-            Menu {
+            SakugaMenuButton {
                 if !isZone, let url = URL(string: "https://\(rule.domain)") {
                     Button(L("Открыть сайт"), systemImage: "safari") { NSWorkspace.shared.open(url) }
                 }
@@ -853,8 +851,6 @@ private struct SiteRuleRow: View {
                     .foregroundStyle(SakugaTheme.dim)
                     .frame(width: 28, height: 28)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel(L("Действия с %@", rule.domain))
         }

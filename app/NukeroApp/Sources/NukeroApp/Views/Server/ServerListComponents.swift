@@ -119,15 +119,13 @@ struct ServerRow<MenuContent: View>: View {
                 .frame(width: Self.statusWidth, height: 1)
                 .overlay(alignment: .trailing) { status }
 
-            Menu { menu() } label: {
+            SakugaMenuButton { menu() } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 13, weight: .heavy))
                     .foregroundStyle(SakugaTheme.dim)
                     .frame(width: 30, height: 30)
                     .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(SakugaTheme.divider, lineWidth: 1.5))
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel(L("Действия с сервером %@", server.name))
         }

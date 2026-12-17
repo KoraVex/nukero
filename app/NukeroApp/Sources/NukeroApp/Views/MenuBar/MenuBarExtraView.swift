@@ -198,8 +198,8 @@ public struct MenuBarExtraView: View {
                     .help(hasUpdate ? L("Настройки (доступно обновление)") : L("Настройки"))
                     .accessibilityLabel(hasUpdate ? L("Настройки, доступно обновление") : L("Настройки"))
 
-                    Menu {
-                        Button(L("Пауза Wi-Fi (5 мин)")) {
+                    SakugaMenuButton {
+                        Button(L("Пауза Wi-Fi (5 мин)"), systemImage: "wifi.exclamationmark") {
                             guard CaptivePauseConsent.confirm(seconds: 300) else { return }
                             Task { await vm.pauseForWifi(seconds: 300) }
                         }
@@ -221,7 +221,7 @@ public struct MenuBarExtraView: View {
 
                         Divider().overlay(SakugaTheme.divider)
 
-                        Button(L("Выйти из Nukero"), role: .destructive) {
+                        Button(L("Выйти из Nukero"), systemImage: "power", role: .destructive) {
                             NSApp.terminate(nil)
                         }
                     } label: {
@@ -232,8 +232,6 @@ public struct MenuBarExtraView: View {
                                 height: VGComponentTokens.Button.minIconHitTarget
                             )
                     }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
                     .fixedSize()
                     .help(L("Дополнительные действия"))
                     .accessibilityLabel(L("Дополнительные действия"))

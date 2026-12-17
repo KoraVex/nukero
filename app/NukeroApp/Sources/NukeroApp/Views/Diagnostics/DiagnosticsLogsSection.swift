@@ -130,22 +130,25 @@ struct DiagnosticsLogsSection: View {
             )
             .fixedSize()
 
-            Menu {
+            SakugaMenuButton {
                 ForEach(extraSources) { extra in
                     Button {
                         source = extra
                     } label: {
-                        if extra == source {
-                            Label(extra.title, systemImage: "checkmark")
-                        } else {
-                            Text(extra.title)
-                        }
+                        Label { Text(extra.title) } icon: { SakugaMenuCheck(extra == source) }
                     }
                 }
             } label: {
-                Text(L("Ещё"))
+                HStack(spacing: 5) {
+                    Text(L("Ещё"))
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .black)).accessibilityHidden(true)
+                }
+                .font(VGTokens.Typography.captionEmphasis)
+                .foregroundStyle(SakugaTheme.ink)
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+                .overlay(Capsule().strokeBorder(SakugaTheme.ink, lineWidth: SakugaTheme.Metrics.borderWidth))
             }
-            .menuStyle(.borderlessButton)
             .fixedSize()
             .help(L("Другие журналы и снимки состояния для поддержки"))
 

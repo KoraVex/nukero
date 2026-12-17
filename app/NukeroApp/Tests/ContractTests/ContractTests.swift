@@ -158,6 +158,7 @@ final class ContractTests: XCTestCase {
             (#"(?<![A-Za-z])Picker\("#, "use SakugaDropdown / SakugaSegmented"),
             (#"(?<![A-Za-z])Stepper\("#, "use SakugaStepper"),
             (#"\.roundedBorder"#, "use SakugaField"),
+            (#"(?<![A-Za-z.])Menu\s*[({]"#, "use SakugaMenuButton (a right-click .contextMenu stays native)"),
         ]
         let regexes = try forbidden.map { (try NSRegularExpression(pattern: $0.pattern), $0.why) }
         var hits: [String] = []
