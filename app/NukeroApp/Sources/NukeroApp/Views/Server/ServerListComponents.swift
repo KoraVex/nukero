@@ -66,7 +66,7 @@ struct ServerRow<MenuContent: View>: View {
         )
         .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         .onHover { hovering = $0 }
-        .contextMenu { menu() }
+        .sakugaContextMenu { menu() }
     }
 
     private var borderColor: Color {

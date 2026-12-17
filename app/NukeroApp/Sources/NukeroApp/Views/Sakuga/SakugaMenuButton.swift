@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// A «⋯»-style menu in Paper & Ink: the trigger opens a `sakugaPopover`, and ordinary menu content
 /// (`Button`, `Label`, `Toggle`, `Divider`, `Section`) is restyled into Sakuga menu rows — hover light,
@@ -36,17 +37,112 @@ public struct SakugaMenuButton<Label: View, Content: View>: View {
         .buttonStyle(.plain)
         .sakugaStageFrame($rect)
         .sakugaPopover(isPresented: $open, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 0) {
-                content
-            }
-            .buttonStyle(SakugaMenuRowStyle(dismiss: { open = false }))
-            .toggleStyle(SakugaMenuToggleStyle())
-            .labelStyle(SakugaMenuLabelStyle())
-            .font(.system(size: 13.5, weight: .semibold))
-            .padding(.vertical, 6)
-            .frame(minWidth: minWidth, alignment: .leading)
-            .fixedSize()
+            SakugaMenuPanel(minWidth: minWidth, dismiss: { open = false }) { content }
         }
+    }
+}
+
+/// The body of a Sakuga menu: menu content restyled into Sakuga rows.
+struct SakugaMenuPanel<Content: View>: View {
+    let minWidth: CGFloat
+    let dismiss: () -> Void
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            content
+        }
+        .buttonStyle(SakugaMenuRowStyle(dismiss: dismiss))
+        .toggleStyle(SakugaMenuToggleStyle())
+        .labelStyle(SakugaMenuLabelStyle())
+        .font(.system(size: 13.5, weight: .semibold))
+        .padding(.vertical, 6)
+        .frame(minWidth: minWidth, alignment: .leading)
+        .fixedSize()
+    }
+}
+
+// MARK: - Right-click menu
+
+public extension View {
+    /// A right-click (or Control-click) menu in Sakuga style, opened at the pointer: the same rows as
+    /// `SakugaMenuButton`. Replaces SwiftUI `.contextMenu`, whose native `NSMenu` ignores the Sakuga
+    /// styles (a check hidden by opacity shows on every row there).
+    func sakugaContextMenu<MenuContent: View>(minWidth: CGFloat = 230, @ViewBuilder menu: @escaping () -> MenuContent) -> some View {
+        modifier(SakugaContextMenuModifier(minWidth: minWidth, menu: menu))
+    }
+}
+
+private struct SakugaContextMenuModifier<MenuContent: View>: ViewModifier {
+    let minWidth: CGFloat
+    let menu: () -> MenuContent
+
+    @State private var open = false
+    @State private var anchor = UnitPoint.center
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                GeometryReader { geo in
+                    SakugaRightClickCatcher { point in
+                        let w = max(geo.size.width, 1), h = max(geo.size.height, 1)
+                        anchor = UnitPoint(x: min(max(point.x / w, 0), 1), y: min(max(point.y / h, 0), 1))
+                        open = true
+                    }
+                }
+            }
+            .sakugaPopover(isPresented: $open, attachmentAnchor: .point(anchor), arrowEdge: .bottom) {
+                SakugaMenuPanel(minWidth: minWidth, dismiss: { open = false }) { menu() }
+            }
+    }
+}
+
+/// Transparent AppKit view that takes only right clicks and Control-clicks; every other event
+/// (left clicks, scrolling, hover) passes through to the SwiftUI content below it.
+private struct SakugaRightClickCatcher: NSViewRepresentable {
+    let onRightClick: (CGPoint) -> Void
+
+    func makeNSView(context: Context) -> CatcherView {
+        let view = CatcherView()
+        view.onRightClick = onRightClick
+        return view
+    }
+
+    func updateNSView(_ view: CatcherView, context: Context) {
+        view.onRightClick = onRightClick
+    }
+
+    final class CatcherView: NSView {
+        var onRightClick: ((CGPoint) -> Void)?
+
+        override var isFlipped: Bool { true }
+
+        static func isMenuClick(_ event: NSEvent?) -> Bool {
+            guard let event else { return false }
+            switch event.type {
+            case .rightMouseDown: return true
+            case .leftMouseDown: return event.modifierFlags.contains(.control)
+            default: return false
+            }
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            Self.isMenuClick(NSApp.currentEvent) ? super.hitTest(point) : nil
+        }
+
+        override func rightMouseDown(with event: NSEvent) {
+            onRightClick?(convert(event.locationInWindow, from: nil))
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            if event.modifierFlags.contains(.control) {
+                onRightClick?(convert(event.locationInWindow, from: nil))
+            } else {
+                super.mouseDown(with: event)
+            }
+        }
+
+        override func menu(for event: NSEvent) -> NSMenu? { nil }
     }
 }
 
