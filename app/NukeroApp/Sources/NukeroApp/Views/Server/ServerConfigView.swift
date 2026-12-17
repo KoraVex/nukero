@@ -1017,6 +1017,7 @@ private struct AddServerSheet: View {
 
     enum ImportMode: String, CaseIterable, Identifiable {
         case profile = "Профиль"
+        case manual = "Вручную"
         case json = "JSON Xray"
 
         var id: String { rawValue }
@@ -1028,6 +1029,7 @@ private struct AddServerSheet: View {
     @State private var mode: ImportMode = .profile
     @State private var profileInput: String
     @State private var profileName: String = ""
+    @State private var manualDraft = ManualServerDraft()
     @State private var sendHwid: Bool = false
     @State private var userAgent: SubscriptionUserAgent = .default
     @State private var isImporting: Bool = false
@@ -1046,7 +1048,16 @@ private struct AddServerSheet: View {
     }
 
     private var canImport: Bool {
-        ServerImportFormat.isSubmittable(profileInput) && isNameValid
+        guard isNameValid else { return false }
+        switch mode {
+        case .manual: return manualDraft.link() != nil
+        default: return ServerImportFormat.isSubmittable(profileInput)
+        }
+    }
+
+    /// What «Добавить» sends to `server import`: the pasted text, or the link built from the form.
+    private var importText: String {
+        mode == .manual ? (manualDraft.link() ?? "") : profileInput
     }
 
     var body: some View {
@@ -1095,6 +1106,11 @@ private struct AddServerSheet: View {
                             }
                         }
                     }
+                } else if mode == .manual {
+                    VStack(alignment: .leading, spacing: 14) {
+                        ManualServerForm(draft: $manualDraft)
+                        ServerNameField(name: $profileName, placeholder: L("Название (необязательно)"))
+                    }
                 } else {
                     jsonContent
                 }
@@ -1111,8 +1127,8 @@ private struct AddServerSheet: View {
 
                 Spacer()
 
-                if mode == .profile {
-                    if ServerImportFormat.detect(profileInput) == .subscription {
+                if mode != .json {
+                    if mode == .profile && ServerImportFormat.detect(profileInput) == .subscription {
                         SakugaButton(
                             L("Добавить подписку"),
                             variant: .primary,
@@ -1211,9 +1227,9 @@ private struct AddServerSheet: View {
     private func importAction(activateImmediately: Bool) {
         guard canImport else { return }
         isImporting = true
-        let text = profileInput
+        let text = importText
         let name = trimmedName.isEmpty ? nil : trimmedName
-        let isSub = ServerImportFormat.detect(text) == .subscription
+        let isSub = mode == .profile && ServerImportFormat.detect(text) == .subscription
         let hwidFlag = sendHwid
         let uaChoice = userAgent
         Task {
@@ -1227,6 +1243,7 @@ private struct AddServerSheet: View {
             if success {
                 profileInput = ""
                 profileName = ""
+                manualDraft = ManualServerDraft()
                 dismiss()
             }
         }
