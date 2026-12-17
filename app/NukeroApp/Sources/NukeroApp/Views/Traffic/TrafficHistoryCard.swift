@@ -40,6 +40,7 @@ struct TrafficHistoryCard: View {
                         compact: true
                     )
                     .fixedSize()
+                    .onChange(of: periodRaw) { _, _ in hoveredDay = nil }
                 }
 
                 if summary.total == 0 {
@@ -98,6 +99,7 @@ struct TrafficHistoryCard: View {
         let peak = max(1, series.map(\.total).max() ?? 1)
         let height: CGFloat = 72
         return VStack(alignment: .leading, spacing: 4) {
+            GeometryReader { geo in
             HStack(alignment: .bottom, spacing: period == .week ? 8 : 3) {
                 ForEach(series) { point in
                     let tunnelH = height * CGFloat(Double(point.tunnel) / Double(peak))
@@ -114,13 +116,24 @@ struct TrafficHistoryCard: View {
                             .frame(height: point.total == 0 ? 1 : max(point.tunnel > 0 ? 1 : 0, tunnelH))
                     }
                     .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
-                    .contentShape(Rectangle())
-                    .onHover { hoveredDay = $0 ? point.date : (hoveredDay == point.date ? nil : hoveredDay) }
-                    .help(dayHelp(point))
                     .accessibilityElement()
                     .accessibilityLabel(dayHelp(point))
                 }
             }
+            .contentShape(Rectangle())
+            // One hover tracker for the whole strip: per-bar `onHover` can miss the exit and leave a day stuck.
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let location):
+                    let slot = geo.size.width / CGFloat(max(1, series.count))
+                    let index = min(series.count - 1, max(0, Int(location.x / max(1, slot))))
+                    hoveredDay = series.isEmpty ? nil : series[index].date
+                case .ended:
+                    hoveredDay = nil
+                }
+            }
+            }
+            .frame(height: height)
             HStack {
                 Text(series.first.map { Self.dayFormatter.string(from: $0.date) } ?? "")
                 Spacer()
