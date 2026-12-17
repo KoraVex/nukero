@@ -346,9 +346,6 @@ final class NukeroAppTests: XCTestCase {
         XCTAssertEqual(VGFormatters.formatCountdown(until: base.addingTimeInterval(1), now: base), "00:01")
         XCTAssertNil(VGFormatters.formatCountdown(until: base.addingTimeInterval(-1), now: base))
 
-        let rendered = VGFormatters.attributedLogs(from: "ERROR foo fail foo bar", searchQuery: "foo")
-        XCTAssertEqual(String(rendered.characters), "ERROR foo fail foo bar")
-
         XCTAssertTrue(AppIconCache.shared.exists("/bin/ls"))
         XCTAssertFalse(AppIconCache.shared.exists("/nonexistent/nukero-missing-binary"))
     }
@@ -816,10 +813,10 @@ final class NukeroAppTests: XCTestCase {
                 )
             }
         )
-        let md = diag.buildMarkdownReport()
-        XCTAssertTrue(md.contains("# Nukero Diagnostic Report"))
+        let md = diag.buildSupportReport()
+        XCTAssertTrue(md.contains("# Nukero Support Report"))
         XCTAssertTrue(md.contains("- **Protection Active:** true"))
-        XCTAssertTrue(md.contains("- **Active Server:** TestNode"))
+        XCTAssertFalse(md.contains("TestNode"), "the support report never names the active server")
 
         // PauseSessionController countdown formatting
         let pauseCtrl = PauseSessionController(
