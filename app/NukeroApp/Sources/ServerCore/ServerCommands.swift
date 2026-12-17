@@ -620,7 +620,8 @@ public enum ServerCommands {
         paths: NukeroPaths = .system,
         runner: CommandRunner = BoundedProcess(),
         prober: BypassProbing? = nil,
-        now: TimeInterval = Date().timeIntervalSince1970
+        now: TimeInterval = Date().timeIntervalSince1970,
+        settings: PingSettings? = nil
     ) -> [JSONValue] {
         let resolvedProber = prober ?? BypassProbeClient(paths: paths, runner: runner)
         let storeView: [String: JSONValue] = ["servers": .array(servers.map(JSONValue.object))]
@@ -665,7 +666,7 @@ public enum ServerCommands {
         }
 
         if !toProbe.isEmpty {
-            let results = resolvedProber.pingServersViaGID890(servers: toProbe, timeout: 2.0)
+            let results = resolvedProber.pingServersViaGID890(servers: toProbe, timeout: 2.0, settings: settings)
             for item in results {
                 if let obj = item.toJSONValue().objectValue {
                     byId[item.id] = obj

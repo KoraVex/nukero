@@ -15,7 +15,7 @@ private final class RecordingProber: BypassProbing, @unchecked Sendable {
     var reachableBySuffix: [String: Bool] = [:]
     var pingedBatches: [[[String: JSONValue]]] = []
     init(body: String) { self.body = body }
-    func pingServersViaGID890(servers: [[String: JSONValue]], timeout: TimeInterval) -> [ProbeServerResult] {
+    func pingServersViaGID890(servers: [[String: JSONValue]], timeout: TimeInterval, settings: PingSettings?) -> [ProbeServerResult] {
         pingedBatches.append(servers)
         return servers.compactMap { srv in
             let id = srv["id"]?.stringValue ?? ""

@@ -353,6 +353,10 @@ public struct MenuBarExtraView: View {
                         .truncationMode(.tail)
                 }
 
+                if vm.isProtectionActive && !vm.isPauseActive {
+                    ConnectionCheckRow()
+                }
+
                 if !(vm.isProtectionActive && !(vm.status.exitIp ?? "").isEmpty),
                    let offNote = offSelectionBannerText, !vm.isKillSwitchArmed {
                     Text(offNote)
@@ -754,6 +758,57 @@ private struct MenuBarWindowAnchor: NSViewRepresentable {
                 window.setFrame(desired, display: true)
                 isAdjustingFrame = false
             }
+        }
+    }
+}
+
+/// «Проверить соединение» in the popover: a `generate_204` round trip through the live tunnel
+/// (`ConnectionCheck`). The result stays until the popover closes or the check runs again.
+private struct ConnectionCheckRow: View {
+    @State private var isChecking = false
+    @State private var outcome: ConnectionCheck.Outcome?
+
+    var body: some View {
+        HStack(spacing: VGPrimitives.Space.s4) {
+            Button {
+                Task { await check() }
+            } label: {
+                Label(L("Проверить соединение"), systemImage: "gauge.with.needle")
+                    .font(VGTokens.Typography.caption)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(VGTokens.Colors.accentPrimary)
+            .disabled(isChecking)
+            .help(L("Запрос через туннель к %@; задержка — второй запрос в том же соединении", PingPreferences.stored().target.title))
+
+            Spacer(minLength: VGPrimitives.Space.s4)
+
+            if isChecking {
+                SakugaCompactSpinner()
+                    .accessibilityLabel(L("Проверяем…"))
+            } else if let outcome {
+                Text(Self.describe(outcome))
+                    .font(VGTokens.Typography.monoCaptionEmphasis)
+                    .monospacedDigit()
+                    .foregroundStyle(outcome.isSuccess ? VGTokens.Colors.statusProtected : VGTokens.Colors.statusWarning)
+                    .lineLimit(1)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func check() async {
+        isChecking = true
+        outcome = await ConnectionCheck.run()
+        isChecking = false
+    }
+
+    static func describe(_ outcome: ConnectionCheck.Outcome) -> String {
+        switch outcome {
+        case .ok(let ms): return L("%@ мс", "\(ms)")
+        case .timeout: return L("Нет ответа")
+        case .proxyUnreachable: return L("Туннель не отвечает")
+        case .unexpectedStatus(let code): return L("Ответ %@ вместо 204", "\(code)")
         }
     }
 }

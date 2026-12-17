@@ -13,7 +13,7 @@ final class ActiveAWGProbeTests: XCTestCase {
         func resolveHostIPv4(_ host: String) -> [String] { ["203.0.113.10"] }
         func physicalDefaultInterface() -> String? { "en0" }
         func resolveIPv4DirectViaGID890(hostname: String, dnsServers: [String], timeout: TimeInterval) -> [String] { [] }
-        func pingServersViaGID890(servers: [[String: JSONValue]], timeout: TimeInterval) -> [ProbeServerResult] { onPing(servers) }
+        func pingServersViaGID890(servers: [[String: JSONValue]], timeout: TimeInterval, settings: PingSettings?) -> [ProbeServerResult] { onPing(servers) }
     }
     private final class Runner: CommandRunner, @unchecked Sendable {
         let running: Bool

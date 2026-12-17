@@ -533,6 +533,16 @@ public enum ProbeWorker {
         return results.compactMap { $0 }
     }
 
+    /// URL-test target and timeout of a `probeServers` request. Defence in depth: the worker itself
+    /// accepts only the closed `PingProbeTarget` list (anything else falls back to the default
+    /// target) and a timeout within 1...15 s, whatever the root client sends.
+    public static func urlTestParameters(from obj: [String: JSONValue]) -> (url: String, timeout: TimeInterval) {
+        let requested = obj["urlTestTimeout"]?.doubleValue ?? defaultURLTestTimeoutSec
+        let timeout = min(Double(PingSettings.timeoutRange.upperBound), max(1.0, requested.isFinite ? requested : defaultURLTestTimeoutSec))
+        let url = obj["probeURL"]?.stringValue.flatMap { PingProbeTarget.matching(url: $0)?.url } ?? XrayURLProber.defaultProbeURL
+        return (url, timeout)
+    }
+
     /// Execute one JSON worker request (`dnsLookup` or `probeServers`) and return a JSON response.
     public static func execute(requestJSON: String, runner: CommandRunner = BoundedProcess()) -> JSONValue {
         guard let parsed = try? JSONValue.parse(string: requestJSON),
@@ -570,8 +580,7 @@ public enum ProbeWorker {
             let awgBin = obj["awgBin"]?.stringValue ?? defaultAWGBin
             let awgTimeout = obj["awgTimeout"]?.doubleValue ?? defaultAWGTimeoutSec
             let xrayBin = obj["xrayBin"]?.stringValue ?? defaultXrayBin
-            let urlTestTimeout = obj["urlTestTimeout"]?.doubleValue ?? defaultURLTestTimeoutSec
-            let probeURL = obj["probeURL"]?.stringValue ?? XrayURLProber.defaultProbeURL
+            let (probeURL, urlTestTimeout) = urlTestParameters(from: obj)
             let dnsServers = obj["dnsServers"]?.arrayValue?.compactMap { $0.stringValue }
 
             let results = probeServers(

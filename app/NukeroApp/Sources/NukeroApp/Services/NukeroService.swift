@@ -795,8 +795,15 @@ public final class NukeroService {
         }
     }
 
-    public func pingServers() async throws -> [ServerPingResult] {
-        let result = await executor.execute(arguments: ["server", "ping", "--json"], timeout: 35.0)
+    /// `settings` (owner's probe target and timeout) go on stdin; the wait grows with the
+    /// timeout and the number of servers (`PingSettings.cliTimeout`).
+    public func pingServers(settings: PingSettings = PingPreferences.stored(), serverCount: Int) async throws -> [ServerPingResult] {
+        let payload = try JSONEncoder().encode(settings)
+        let result = await executor.execute(
+            arguments: ["server", "ping", "--json", "--stdin"],
+            stdinData: payload,
+            timeout: settings.cliTimeout(serverCount: serverCount)
+        )
         guard result.isSuccess, let data = result.stdout.data(using: .utf8), !data.isEmpty else {
             let errorDetails = result.stderr.isEmpty ? result.stdout : result.stderr
             throw NukeroError.commandFailed(Self.sanitizeCLIError(errorDetails, fallback: L("Не удалось выполнить пинг серверов")))

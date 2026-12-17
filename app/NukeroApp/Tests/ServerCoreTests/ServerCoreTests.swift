@@ -25,7 +25,7 @@ private struct StaticProber: BypassProbing, Sendable {
         resolveHostIPv4(hostname)
     }
 
-    func pingServersViaGID890(servers: [[String: JSONValue]], timeout: TimeInterval) -> [ProbeServerResult] {
+    func pingServersViaGID890(servers: [[String: JSONValue]], timeout: TimeInterval, settings: PingSettings?) -> [ProbeServerResult] {
         if let onPing { return onPing(servers) }
         return pingResults
     }

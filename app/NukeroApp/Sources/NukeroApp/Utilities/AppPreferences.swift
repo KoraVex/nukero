@@ -85,3 +85,18 @@ public enum DockIconPreference {
         }
     }
 }
+
+/// Owner's ping settings («Настройки → Основное → Проверка серверов»): probe target from the closed
+/// `PingProbeTarget` list and a 5–15 s timeout. Sent to `server ping --json --stdin` and used by
+/// «Проверить текущее соединение». Missing or invalid values fall back to `PingSettings.default`.
+public enum PingPreferences {
+    public static let targetKey = "pingProbeTarget"
+    public static let timeoutKey = "pingTimeoutSec"
+
+    public static func stored(_ defaults: UserDefaults = .standard) -> PingSettings {
+        let target = defaults.string(forKey: targetKey).flatMap(PingProbeTarget.init(rawValue:)) ?? PingSettings.default.target
+        let raw = defaults.object(forKey: timeoutKey) as? Int ?? PingSettings.defaultTimeoutSec
+        let timeout = PingSettings.timeoutRange.contains(raw) ? raw : PingSettings.defaultTimeoutSec
+        return PingSettings(target: target, timeoutSec: timeout)
+    }
+}

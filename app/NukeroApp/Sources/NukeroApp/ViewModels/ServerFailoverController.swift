@@ -566,7 +566,7 @@ public final class ServerFailoverController {
         defer { isPingingServers = false }
 
         do {
-            let results = try await service.pingServers()
+            let results = try await service.pingServers(serverCount: servers.count)
             var map: [String: ServerPingResult] = [:]
             for item in results {
                 map[item.id] = item
