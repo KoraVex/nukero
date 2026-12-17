@@ -18,7 +18,7 @@ Include as much of the following as you can:
 - Steps to reproduce or proof-of-concept (e.g. PF ruleset state, `sudo nukero test --json` output, or exact CLI invocation).
 - Impact assessment (IPv4/IPv6/DNS leak, privilege escalation in `nukero-exec` / `sudoers`, bypass of `nukero/egress`, secret exposure in logs/exports, etc.).
 
-Never attach raw server links (`vless://`, `trojan://`, `vmess://`, `ss://`, `vpn://`), `.conf` private keys, or `api_secret`. If diagnostic output is helpful, use the built-in anonymized support report export in **Diagnostics → Export Support Report**.
+Never attach raw server links (`vless://`, `trojan://`, `vmess://`, `ss://`, `vpn://`), `.conf` private keys, or `api_secret`. If diagnostic output is helpful, use the built-in anonymized support report export in **Diagnostics → Support report…** («Диагностика и логи → Отчёт для поддержки…»).
 
 ## Security Model & Release Integrity
 

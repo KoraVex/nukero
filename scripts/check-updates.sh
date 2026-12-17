@@ -1,5 +1,5 @@
 #!/bin/bash
-# Read-only weekly maintenance check (docs/MAINTENANCE.md): compares every pinned upstream component
+# Read-only weekly maintenance check (docs/development/maintenance.md): compares every pinned upstream component
 # with the newest upstream release and reports what needs a bump. Changes nothing, downloads no
 # binaries; only small metadata requests to GitHub, the Go module proxy and go.dev.
 #

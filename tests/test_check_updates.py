@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/check-updates.sh (weekly maintenance check, docs/MAINTENANCE.md) must read the real pins.
+"""scripts/check-updates.sh (weekly maintenance check, docs/development/maintenance.md) must read the real pins.
 If a pin is renamed or moved, the check would silently compare nothing: this fails instead."""
 import os
 import re

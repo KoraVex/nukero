@@ -61,5 +61,5 @@ body:
     id: diagnostics
     attributes:
       label: Anonymized diagnostics (optional)
-      description: Paste output from **Diagnostics → Export Support Report** or `nukero status --json` (ensure no private keys or server addresses remain).
+      description: Paste output from **Diagnostics → Support report…** («Отчёт для поддержки…») or `nukero status --json` (ensure no private keys or server addresses remain).
       render: text

@@ -1,6 +1,6 @@
 # Обслуживание Nukero
 
-Что в Nukero устаревает само по себе и как это обновлять. Выпуск версии — в [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
+Что в Nukero устаревает само по себе и как это обновлять. Выпуск версии — в [release.md](release.md).
 
 ## Еженедельная проверка
 
@@ -19,7 +19,7 @@ scripts/check-updates.sh
 | **amneziawg-go** (AmneziaWG) и Go-зависимости `nukero-awg` (gVisor, `golang.org/x/*`) | `src/awg/go.mod`, `go.sum` | Dependabot открывает PR еженедельно; принимать после зелёного CI. | Смержить PR Dependabot, выполнить `go test -race`. |
 | **Go** (сборка `nukero-awg`, `geoip`, sing-box; в приложение не входит) | `GO_VERSION`, `GO_SHA256` в `scripts/fetch-build-tools.sh`; `toolchain` в `src/awg/go.mod` и `src/geoip/go.mod` | Патч-версии Go с исправлениями безопасности — при следующем релизе. | SHA-256 с `go.dev/dl`. |
 | **geosite-ru, реклама** (`geosite-ru.srs`, `geosite-category-ads-all.srs`) | `GEOSITE_COMMIT` + SHA-256 файлов в `scripts/fetch-third-party.sh` | Источник пересобирается почти каждый день, поэтому проверка всегда показывает «update». Обновлять раз в месяц или перед релизом. | Новый коммит ветки `rule-set` у `SagerNet/sing-geosite` и SHA-256 обоих файлов. |
-| **geoip-ru** (собственная сборка из RIPE NCC, [ADR 0007](adr/0007-bundled-rulesets.md)) | `RIR_SNAPSHOT_DATE`, `RIR_URL`, `RIR_SHA256`, `GEOIP_RU_SRS_SHA256` в `scripts/build-geoip-ru.sh` | Раз в месяц: проверка помечает снимок старше 35 дней. Адреса перераспределяются постоянно. | Взять датированный снимок `delegated-ripencc-extended-YYYYMMDD.bz2`, посчитать его SHA-256, собрать, записать SHA-256 результата. Сборка воспроизводима, поэтому второй запуск обязан дать тот же хэш. |
+| **geoip-ru** (собственная сборка из RIPE NCC, [ADR 0007](../adr/0007-bundled-rulesets.md)) | `RIR_SNAPSHOT_DATE`, `RIR_URL`, `RIR_SHA256`, `GEOIP_RU_SRS_SHA256` в `scripts/build-geoip-ru.sh` | Раз в месяц: проверка помечает снимок старше 35 дней. Адреса перераспределяются постоянно. | Взять датированный снимок `delegated-ripencc-extended-YYYYMMDD.bz2`, посчитать его SHA-256, собрать, записать SHA-256 результата. Сборка воспроизводима, поэтому второй запуск обязан дать тот же хэш. |
 | **GitHub Actions** | SHA-пины в `.github/workflows/*.yml` | Dependabot, еженедельно. | Смержить PR после зелёного CI. |
 | **Раннер `macos-15` и Swift** | `runs-on` в workflows | Когда GitHub объявит снятие образа с поддержки. | Поднять образ, прогнать CI. |
 
@@ -34,5 +34,5 @@ scripts/check-updates.sh
 ## Раз в квартал
 
 - Резервный ключ подписи релизов (`backupPublicKeysBase64`) по-прежнему доступен офлайн; процедура ротации — `scripts/generate-release-signing-key.sh`.
-- Приёмник отзывов ([services/feedback/README.md](../services/feedback/README.md)) отвечает; при изменении кода — новая версия того же развёртывания.
+- Приёмник отзывов ([services/feedback/README.md](../../services/feedback/README.md)) отвечает; при изменении кода — новая версия того же развёртывания.
 - Живая проверка на своём Mac: `sudo nukero reference acquire --yes --json`, затем `sudo nukero test --json` — без FAIL.
