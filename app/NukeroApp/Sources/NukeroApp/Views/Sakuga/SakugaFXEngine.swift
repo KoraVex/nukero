@@ -45,7 +45,7 @@ public final class SakugaFXEngine {
         self.isPopover = isPopover
     }
 
-    private var scaleFactor: Double { isPopover ? 0.62 : 1.0 }
+    var scaleFactor: Double { isPopover ? 0.62 : 1.0 }
 
     /// Clamps an effect origin inside the stage with safe margin so popover edges don't slice bursts.
     func safePoint(_ pt: CGPoint, margin: CGFloat = 24) -> CGPoint {
@@ -80,7 +80,7 @@ public final class SakugaFXEngine {
         }
     }
 
-    private func add(life: Double, _ draw: @escaping (inout GraphicsContext, SakugaTheme.CanvasPalette, Double, Double) -> Void) {
+    func add(life: Double, _ draw: @escaping (inout GraphicsContext, SakugaTheme.CanvasPalette, Double, Double) -> Void) {
         guard !isCalm else { return }
         particles.append(Particle(life: max(0.01, life), draw: draw))
         if !hasActiveEffects {
@@ -146,7 +146,7 @@ public final class SakugaFXEngine {
 
     // MARK: - Core Two-Tone Drawing Primitives
 
-    private func drawBlob(
+    func drawBlob(
         in g: inout GraphicsContext,
         pal: SakugaTheme.CanvasPalette,
         circles: [(x: Double, y: Double, r: Double)],
@@ -185,7 +185,7 @@ public final class SakugaFXEngine {
         }
     }
 
-    private func drawShape(
+    func drawShape(
         in g: inout GraphicsContext,
         pal: SakugaTheme.CanvasPalette,
         path: Path,

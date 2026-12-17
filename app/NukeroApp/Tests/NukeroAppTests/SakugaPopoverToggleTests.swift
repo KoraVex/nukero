@@ -10,3 +10,21 @@ final class SakugaPopoverToggleTests: XCTestCase {
         XCTAssertTrue(SakugaPopoverToggle.mayOpen(open: false, closedAt: .distantPast))
     }
 }
+
+final class SakugaVFXNoticeTests: XCTestCase {
+    func testPortedSakugaVFXCodeShipsItsMITNotice() {
+        let notice = BundledLicense.appNotices.first { $0.id == "sakuga-vfx.LICENSE" }
+        XCTAssertNotNil(notice)
+        XCTAssertNil(notice?.url)
+        XCTAssertTrue(notice?.inlineText?.contains("MIT License") == true)
+        XCTAssertTrue(notice?.inlineText?.contains("Permission is hereby granted") == true)
+    }
+
+    func testComboWordsParse() {
+        for word in [SakugaWord.shakin, .kiraan, .gigigi, .zubaan] {
+            let shape = SakugaWordShape.shape(for: word)
+            XCTAssertFalse(shape.path.isEmpty, "\(word)")
+            XCTAssertGreaterThan(shape.path.boundingRect.width, 100, "\(word)")
+        }
+    }
+}

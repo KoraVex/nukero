@@ -45,7 +45,7 @@ public struct SakugaStageContainer<Content: View>: View {
 
 /// Isolated observer for `engine.hasActiveEffects` so TimelineView pausing/resuming
 /// only invalidates the Canvas layer itself.
-private struct SakugaCanvasLayer: View {
+struct SakugaCanvasLayer: View {
     let engine: SakugaFXEngine
     @Environment(\.colorScheme) private var colorScheme
 

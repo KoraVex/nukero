@@ -4,7 +4,14 @@ import SwiftUI
 struct BundledLicense: Identifiable, Hashable {
     let id: String
     let title: String
-    let url: URL
+    let url: URL?
+    /// Notice compiled into the app itself (code ported into Nukero), shown instead of a file.
+    var inlineText: String? = nil
+
+    /// Notices of code ported into the app (not separate binaries): listed after the bundled files.
+    static let appNotices: [BundledLicense] = [
+        BundledLicense(id: "sakuga-vfx.LICENSE", title: "sakuga-vfx · MIT", url: nil, inlineText: SakugaVFXNotice.text),
+    ]
 
     static var directory: URL? {
         Bundle.main.resourceURL?.appendingPathComponent("backend/third_party/LICENSES", isDirectory: true)
@@ -112,13 +119,19 @@ struct LicensesSheet: View {
         .frame(width: 720)
         .background(SakugaTheme.background)
         .onAppear {
-            licenses = BundledLicense.load()
+            licenses = BundledLicense.load() + BundledLicense.appNotices
             if let first = licenses.first { select(first) }
         }
     }
 
     private func select(_ license: BundledLicense) {
         selected = license
-        text = (try? String(contentsOf: license.url, encoding: .utf8)) ?? L("Не удалось прочитать файл.")
+        if let inline = license.inlineText {
+            text = inline
+        } else if let url = license.url, let contents = try? String(contentsOf: url, encoding: .utf8) {
+            text = contents
+        } else {
+            text = L("Не удалось прочитать файл.")
+        }
     }
 }
