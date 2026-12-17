@@ -8,7 +8,7 @@
 |---|---|---|
 | `NukeroApp` | `/Applications/Nukero.app` | SwiftUI-приложение и строка меню. Зависит **только** от `NukeroSchema`; с привилегированным бэкендом говорит через `PrivilegedBackendTransport` (сейчас `SudoCLIExecutor`, [ADR 0004](../adr/0004-privileged-backend-transport.md)). |
 | `NukeroCLI` | `/usr/local/bin/nukero` | Root-CLI: все изменения состояния системы (`on`, `off`, `server …`, `rules apply` и т. д.). |
-| `NukeroNetWatch` | `/usr/local/libexec/nukero-netwatch` | Фоновая служба: сон и смена сети (`SCDynamicStore`, `IOKit`), восстановление демонов, captive-пауза, автопереключение. Вызывает `LifecycleCore` и `ServerCore` напрямую ([ADR 0003](../adr/0003-direct-core-calls-in-netwatch.md)). |
+| `NukeroNetWatch` | `/usr/local/libexec/nukero-netwatch` | Фоновая служба: сон и смена сети (`SCDynamicStore`, `IOKit`), восстановление демонов, самовосстановление PF kill-switch, captive-пауза, автопереключение. Вызывает `LifecycleCore` и `ServerCore` напрямую ([ADR 0003](../adr/0003-direct-core-calls-in-netwatch.md)). |
 | `NukeroProbe` | `/usr/local/libexec/nukero-probe` | Обходной воркер `GID 890` + `nobody` для проб мимо `utun99` и загрузки подписок. |
 
 ## Библиотеки бэкенда
@@ -22,7 +22,7 @@
 | `CoreRuntime` | Безопасный рантайм: `StateLock`, `AtomicFile`, `BoundedProcess`, `BoundedStdin`, `LogRotation`, `DesiredState`, `Launchctl`. |
 | `SysNetCore` | Системная сеть: `SystemDNS`, `PFControl`, `PFEgress` (`nukero/egress`). |
 | `BypassProbeCore` | Клиент обходного воркера (`BypassProbeClient` → `nukero-gid890-exec` → `nukero-probe`), DNS по RFC 1035, IDNA, TCP RTT, mDNS. |
-| `NetWatchCore` | Чистые решения фоновой службы без I/O: расписание, восстановление, автопереключение (`FailoverMonitor`, `NetWatchFailover`), captive-пауза (`NetWatchPauseWatcher`), обновление подписок. Тестируется на виртуальных часах. |
+| `NetWatchCore` | Чистые решения фоновой службы без I/O: расписание, восстановление, автопереключение (`FailoverMonitor`, `NetWatchFailover`), captive-пауза (`NetWatchPauseWatcher`), самовосстановление kill-switch (`KillSwitchGuard`), обновление подписок. Тестируется на виртуальных часах. |
 | `StateCore` | Чтение состояния: пауза, статус демонов, выбор движка, адрес входного релея, сетевые конфликты. |
 | `RoutingCore` | Правила и конфиг sing-box: `DomainRules` (включая `nukero explain`), `IPRules`, `RulesetStore`, `SingBoxBuilder`. |
 | `LanCore` | Доступ песочницы к локальным устройствам: `LanAllowStore`, `LanDiscovery`. |
