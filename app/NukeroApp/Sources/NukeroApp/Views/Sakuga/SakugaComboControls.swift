@@ -239,20 +239,23 @@ struct SakugaHoldButton: View {
         let vibY = holding && !calm ? cos(jit * 1.3) * (0.8 + charge * 1.8) : 0
         let y = sy * heldSquash
 
-        ZStack {
+        // The label sizes the button; the charge fill and the cracks only decorate it.
+        labelContent
+        .frame(minWidth: minWidth)
+        .frame(height: height)
+        .background {
+            if critical {
+                cracks
+                    .stroke(SakugaTheme.accent, style: StrokeStyle(lineWidth: 3.4, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .background(alignment: .leading) {
             GeometryReader { geo in
                 Rectangle()
                     .fill(SakugaTheme.softShadow)
                     .frame(width: geo.size.width * (phase == .inverted ? 0 : charge))
             }
-            if critical {
-                cracks
-                    .stroke(SakugaTheme.accent, style: StrokeStyle(lineWidth: 3.4, lineCap: .round, lineJoin: .round))
-            }
-            labelContent
         }
-        .frame(minWidth: minWidth)
-        .frame(height: height)
         .background(phase == .inverted ? SakugaTheme.ink : SakugaTheme.card)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(SakugaTheme.ink, lineWidth: SakugaTheme.Metrics.borderWidth))
