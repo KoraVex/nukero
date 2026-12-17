@@ -171,11 +171,11 @@ final class LocalizationTests: XCTestCase {
 
         L10n.overrideForTesting("zh-Hans")
         XCTAssertEqual(L("Отмена"), "取消")
-        XCTAssertEqual(L("Версия %@", "1.5"), "版本 1.5")
+        XCTAssertEqual(L("Сочетание: %@", "⌃⌥⌘V"), "快捷键：⌃⌥⌘V")
 
         L10n.overrideForTesting("ru")
         XCTAssertEqual(L("Отмена"), "Отмена")
-        XCTAssertEqual(L("Версия %@", "1.5"), "Версия 1.5")
+        XCTAssertEqual(L("Сочетание: %@", "⌃⌥⌘V"), "Сочетание: ⌃⌥⌘V")
     }
 
     /// The catalog ships as-is and is read by L10n, whatever the toolchain does with String Catalogs.

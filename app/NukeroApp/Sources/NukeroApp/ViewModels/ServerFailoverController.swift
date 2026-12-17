@@ -239,7 +239,9 @@ public final class ServerFailoverController {
         defaults.set(switchEvent.at, forKey: Self.announcedSwitchKey)
         let message = Self.switchMessage(switchEvent, servers: servers)
         onToast(message, false)
-        service.sendUserNotification(title: L("Nukero — автопереключение"), message: message)
+        if NotificationPreferences.isEnabled(NotificationPreferences.failoverSwitchesKey, defaults: defaults) {
+            service.sendUserNotification(title: L("Nukero — автопереключение"), message: message)
+        }
     }
 
     nonisolated static func switchMessage(_ switchEvent: FailoverStatus.Switch, servers: [ServerProfile]) -> String {

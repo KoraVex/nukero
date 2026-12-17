@@ -94,6 +94,7 @@ public final class NukeroViewModel {
     private func notifyTunnelTransitionIfNeeded(from old: ProtectionState, to new: ProtectionState) {
         guard let event = TunnelTransitionNotice.event(from: old, to: new) else { return }
         guard !isAnyUIVisible else { return }
+        guard NotificationPreferences.isEnabled(NotificationPreferences.tunnelTransitionsKey) else { return }
         let now = Date()
         guard now.timeIntervalSince(lastTunnelNotificationAt) >= TunnelTransitionNotice.minimumInterval else { return }
         lastTunnelNotificationAt = now
@@ -263,7 +264,8 @@ public final class NukeroViewModel {
                 async let serversTask: () = self.loadServers()
                 async let lanTask: () = self.loadLanAllowStatus()
                 async let healthTask: () = self.refreshTunnelHealth()
-                async let updateTask: () = GitHubReleaseUpdater.shared.checkIfDailyDue()
+                async let updateTask: () = UpdatePreferences.autoCheckEnabled()
+                    ? GitHubReleaseUpdater.shared.checkIfDailyDue() : ()
                 _ = await (rulesTask, serversTask, lanTask, healthTask, updateTask)
                 if self.isProtectionActive {
                     self.scheduleBackgroundExitIPResolution()
