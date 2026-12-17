@@ -394,7 +394,7 @@ public struct MainContainerView: View {
                     case .diagnostics:
                         DiagnosticsView(vm: vm, initialTab: diagnosticsTab)
                     case .settings:
-                        SettingsView(vm: vm) { showingUpdateSheet = true }
+                        SettingsView(vm: vm, openUpdates: { showingUpdateSheet = true }, openOnboarding: { showingOnboarding = true })
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

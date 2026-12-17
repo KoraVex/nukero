@@ -11,6 +11,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         signal(SIGPIPE, SIG_IGN)
         // Allow app to continue running in background as MenuBarExtra even if window is closed
         NSApp.setActivationPolicy(.regular)
+        MainActor.assumeIsolated { AppAppearance.stored().apply() }
     }
 
     public func application(_ application: NSApplication, open urls: [URL]) {

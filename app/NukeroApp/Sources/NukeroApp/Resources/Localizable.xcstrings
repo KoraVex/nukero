@@ -9361,22 +9361,6 @@
         }
       }
     },
-    "Включать и выключать защиту сочетанием клавиш" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn protection on and off with a keyboard shortcut"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用快捷键开启或关闭保护"
-          }
-        }
-      }
-    },
     "Включена фрагментация TLS ClientHello" : {
       "localizations" : {
         "en" : {
@@ -9405,22 +9389,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已启用 UDP 噪声数据包"
-          }
-        }
-      }
-    },
-    "Глобальный хоткей" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Global shortcut"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "全局快捷键"
           }
         }
       }
@@ -9517,22 +9485,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "延迟（毫秒）"
-          }
-        }
-      }
-    },
-    "Записать" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Record"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "录制"
           }
         }
       }
@@ -9789,22 +9741,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有更改"
-          }
-        }
-      }
-    },
-    "Нужен хотя бы один из модификаторов ⌘, ⌥ или ⌃. Esc отменяет запись." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "At least one of ⌘, ⌥ or ⌃ is required. Esc cancels recording."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "至少需要 ⌘、⌥ 或 ⌃ 之一。按 Esc 取消录制。"
           }
         }
       }
@@ -10077,22 +10013,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "将保存应用、域名、IP 规则、预设和 DNS。"
-          }
-        }
-      }
-    },
-    "Сочетание:" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shortcut:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "快捷键："
           }
         }
       }
@@ -12513,54 +12433,6 @@
         }
       }
     },
-    "Версия %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Version %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "版本 %@"
-          }
-        }
-      }
-    },
-    "Включить или выключить защиту" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn protection on or off"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "开启或关闭保护"
-          }
-        }
-      }
-    },
-    "Внешний вид" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Appearance"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "外观"
-          }
-        }
-      }
-    },
     "Выключить защиту" : {
       "localizations" : {
         "en" : {
@@ -12705,22 +12577,6 @@
         }
       }
     },
-    "Настроить" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Configure"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "设置"
-          }
-        }
-      }
-    },
     "Обновить статус" : {
       "localizations" : {
         "en" : {
@@ -12733,38 +12589,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "刷新状态"
-          }
-        }
-      }
-    },
-    "Обновления и отзывы" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Updates and feedback"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更新与反馈"
-          }
-        }
-      }
-    },
-    "Общие" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "General"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "通用"
           }
         }
       }
@@ -12865,38 +12689,6 @@
         }
       }
     },
-    "Проверка новых версий и системных компонентов" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check for new versions and system components"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "检查新版本和系统组件"
-          }
-        }
-      }
-    },
-    "Работает в любом приложении, даже когда окно Nukero закрыто" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Works in any app, even when the Nukero window is closed"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在任何应用中都有效，即使 Nukero 窗口已关闭"
-          }
-        }
-      }
-    },
     "Сдержанные анимации" : {
       "localizations" : {
         "en" : {
@@ -12909,38 +12701,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "简化动画"
-          }
-        }
-      }
-    },
-    "Сейчас выключена — включите её в настройке сочетания." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Currently off — turn it on in the shortcut settings."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "当前已关闭——请在快捷键设置中开启。"
-          }
-        }
-      }
-    },
-    "Строка меню и уведомления" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Menu bar and notifications"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "菜单栏与通知"
           }
         }
       }
@@ -14369,22 +14129,6 @@
         }
       }
     },
-    "Зашифрованный файл: сохраните его или восстановите из него" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "An encrypted file: save one or restore from it"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "加密文件：保存备份或从中恢复"
-          }
-        }
-      }
-    },
     "Резервная копия…" : {
       "localizations" : {
         "en" : {
@@ -14397,22 +14141,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "备份…"
-          }
-        }
-      }
-    },
-    "Серверы, подписки и правила" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Servers, subscriptions and rules"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "服务器、订阅和规则"
           }
         }
       }
@@ -18557,6 +18285,662 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "VPN 服务器无法连接此网站：网站不可用或在服务器端被屏蔽。"
+          }
+        }
+      }
+    },
+    "AmneziaWG · библиотеки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AmneziaWG · libraries"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AmneziaWG · 依赖库"
+          }
+        }
+      }
+    },
+    "Nukero — MIT. Встроенные компоненты распространяются по своим лицензиям." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nukero is MIT-licensed. Bundled components are distributed under their own licenses."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nukero 采用 MIT 许可证。内置组件按各自的许可证分发。"
+          }
+        }
+      }
+    },
+    "sing-box · библиотеки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sing-box · libraries"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sing-box · 依赖库"
+          }
+        }
+      }
+    },
+    "Автопереключение сервера" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic server switch"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动切换服务器"
+          }
+        }
+      }
+    },
+    "Вернуть %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复为 %@"
+          }
+        }
+      }
+    },
+    "Вид" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appearance"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外观"
+          }
+        }
+      }
+    },
+    "Включает и выключает защиту из любого приложения, даже когда окно Nukero закрыто" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turns protection on and off from any app, even when the Nukero window is closed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在任何应用中开启或关闭保护，即使 Nukero 窗口已关闭"
+          }
+        }
+      }
+    },
+    "Включите, чтобы пользоваться сочетанием" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn it on to use the shortcut"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开启后即可使用快捷键"
+          }
+        }
+      }
+    },
+    "Встроенные компоненты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bundled components"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内置组件"
+          }
+        }
+      }
+    },
+    "Данные" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "数据"
+          }
+        }
+      }
+    },
+    "Если уведомления не приходят, разрешите их для Nukero в Системных настройках → Уведомления." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If notifications don't arrive, allow them for Nukero in System Settings → Notifications."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果收不到通知，请在“系统设置 → 通知”中允许 Nukero 发送通知。"
+          }
+        }
+      }
+    },
+    "Защищённое подключение с аварийным выключателем для macOS" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A protected connection with a kill switch for macOS"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "带断网保护开关的 macOS 安全连接"
+          }
+        }
+      }
+    },
+    "Знакомство с Nukero" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getting started with Nukero"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nukero 入门"
+          }
+        }
+      }
+    },
+    "Исходный код" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source code"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "源代码"
+          }
+        }
+      }
+    },
+    "Когда Nukero сам переходит на запасной сервер или возвращается" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When Nukero switches to a backup server on its own or switches back"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当 Nukero 自动切换到备用服务器或切换回来时"
+          }
+        }
+      }
+    },
+    "Когда защита теряет связь с сервером и когда связь возвращается" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When protection loses the connection to the server and when it comes back"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当保护与服务器断开连接以及恢复连接时"
+          }
+        }
+      }
+    },
+    "Лицензии компонентов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Component licenses"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "组件许可证"
+          }
+        }
+      }
+    },
+    "Лицензии…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Licenses…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "许可证…"
+          }
+        }
+      }
+    },
+    "Наборы правил" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rule sets"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "规则集"
+          }
+        }
+      }
+    },
+    "Нажмите на клавиши, чтобы записать другое сочетание" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click the keys to record a different shortcut"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点击按键以录制其他快捷键"
+          }
+        }
+      }
+    },
+    "Нажмите, чтобы записать другое сочетание" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click to record a different shortcut"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点击以录制其他快捷键"
+          }
+        }
+      }
+    },
+    "Не удалось прочитать файл." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't read the file."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取该文件。"
+          }
+        }
+      }
+    },
+    "Нужен ⌘, ⌥ или ⌃. Esc — отмена." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs ⌘, ⌥ or ⌃. Esc cancels."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要 ⌘、⌥ 或 ⌃。按 Esc 取消。"
+          }
+        }
+      }
+    },
+    "О программе" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关于"
+          }
+        }
+      }
+    },
+    "Обрыв и восстановление туннеля" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tunnel drops and recovery"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隧道中断与恢复"
+          }
+        }
+      }
+    },
+    "Окончание подписки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subscription ending"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "订阅即将到期"
+          }
+        }
+      }
+    },
+    "Основное" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "General"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通用"
+          }
+        }
+      }
+    },
+    "Открытый проект под лицензией MIT" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open-source project under the MIT license"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "采用 MIT 许可证的开源项目"
+          }
+        }
+      }
+    },
+    "Проверять обновления автоматически" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check for updates automatically"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动检查更新"
+          }
+        }
+      }
+    },
+    "Пройти заново" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start again"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新开始"
+          }
+        }
+      }
+    },
+    "Работают внутри Nukero и распространяются по своим лицензиям" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Run inside Nukero and are distributed under their own licenses"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Nukero 内运行，并按各自的许可证分发"
+          }
+        }
+      }
+    },
+    "Раз в день; устанавливается только то, что вы подтвердите" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once a day; only what you confirm gets installed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每天一次；只会安装你确认的内容"
+          }
+        }
+      }
+    },
+    "Светлая" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Light"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浅色"
+          }
+        }
+      }
+    },
+    "Светлая, тёмная или как настроено в macOS" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Light, dark, or as set in macOS"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浅色、深色或跟随 macOS 设置"
+          }
+        }
+      }
+    },
+    "Серверы, подписки и правила в зашифрованном файле: сохраните его или восстановите из него" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servers, subscriptions and rules in an encrypted file: save it or restore from it"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器、订阅和规则保存在加密文件中：可以保存或从中恢复"
+          }
+        }
+      }
+    },
+    "Снова показать первые шаги: что защищает Nukero и как им пользоваться" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the first steps again: what Nukero protects and how to use it"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再次显示入门步骤：Nukero 保护什么以及如何使用"
+          }
+        }
+      }
+    },
+    "Сочетание: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shortcut: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "快捷键：%@"
+          }
+        }
+      }
+    },
+    "Тексты лицензий не найдены в этой сборке." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "License texts weren't found in this build."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此版本中未找到许可证文本。"
+          }
+        }
+      }
+    },
+    "Тема" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Theme"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主题"
+          }
+        }
+      }
+    },
+    "Тёмная" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dark"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深色"
+          }
+        }
+      }
+    },
+    "Уведомления" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知"
           }
         }
       }
