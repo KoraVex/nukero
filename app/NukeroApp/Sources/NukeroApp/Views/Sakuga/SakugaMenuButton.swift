@@ -14,6 +14,7 @@ public struct SakugaMenuButton<Label: View, Content: View>: View {
     @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
     @State private var open = false
     @State private var rect: CGRect = .zero
+    @State private var closedAt: Date = .distantPast
 
     public init(minWidth: CGFloat = 230, @ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
         self.minWidth = minWidth
@@ -23,11 +24,15 @@ public struct SakugaMenuButton<Label: View, Content: View>: View {
 
     public var body: some View {
         Button {
+            // A click on the trigger first closes the open popover (outside click), then lands here:
+            // reopening it right away would make the trigger unable to close its own menu.
+            guard SakugaPopoverToggle.mayOpen(open: open, closedAt: closedAt) else { return }
             open.toggle()
             if open, !(quietMode || reduceMotion) { fx?.triggerSecondaryClick(rect: rect) }
         } label: {
             label.contentShape(Rectangle())
         }
+        .onChange(of: open) { _, isOpen in if !isOpen { closedAt = Date() } }
         .buttonStyle(.plain)
         .sakugaStageFrame($rect)
         .sakugaPopover(isPresented: $open, arrowEdge: .bottom) {

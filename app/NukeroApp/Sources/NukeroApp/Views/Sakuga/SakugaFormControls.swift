@@ -81,6 +81,7 @@ public struct SakugaDropdown<ID: Hashable>: View {
     @State private var open = false
     @State private var rect: CGRect = .zero
     @State private var hovering = false
+    @State private var closedAt: Date = .distantPast
 
     public init(options: [Option], selection: Binding<ID>, label: String, width: CGFloat? = nil) {
         self.options = options
@@ -95,6 +96,7 @@ public struct SakugaDropdown<ID: Hashable>: View {
 
     public var body: some View {
         Button {
+            guard SakugaPopoverToggle.mayOpen(open: open, closedAt: closedAt) else { return }
             open.toggle()
             if open, !(quietMode || reduceMotion) { fx?.triggerSecondaryClick(rect: rect) }
         } label: {
@@ -123,6 +125,7 @@ public struct SakugaDropdown<ID: Hashable>: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .onChange(of: open) { _, isOpen in if !isOpen { closedAt = Date() } }
         .sakugaStageFrame($rect)
         .animation(.spring(response: 0.2, dampingFraction: 0.6), value: open)
         .accessibilityLabel(label)
