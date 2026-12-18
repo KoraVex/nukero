@@ -10,19 +10,13 @@ The project was renamed from VPNGuard to Nukero before its first public release 
 
 **Please do not report security vulnerabilities through public GitHub issues.**
 
-Instead, report them privately using GitHub Security Advisories:
-- **[Report a vulnerability](https://github.com/KoraVex/nukero/security/advisories/new)**
+Use the feedback form in Nukero to request a private follow-up. Include a reply address, the affected version and a brief description of the impact. Leave diagnostics off. Wait for a reply before sharing reproduction details.
 
-Include as much of the following as you can:
-- Affected version (`Nukero.app` version or commit SHA) and macOS version.
-- Steps to reproduce or proof-of-concept (e.g. PF ruleset state, `sudo nukero test --json` output, or exact CLI invocation).
-- Impact assessment (IPv4/IPv6/DNS leak, privilege escalation in `nukero-exec` / `sudoers`, bypass of `nukero/egress`, secret exposure in logs/exports, etc.).
-
-Never attach raw server links (`vless://`, `trojan://`, `vmess://`, `ss://`, `vpn://`), `.conf` private keys, or `api_secret`. If diagnostic output is helpful, use the built-in anonymized support report export in **Diagnostics → Support report…** («Диагностика и логи → Отчёт для поддержки…»).
+Feedback is processed by Google Apps Script, recorded in a spreadsheet and forwarded by email. Keep exploit details, raw logs, server addresses, subscription links, credentials and keys out of the form. Never post these in a public issue.
 
 ## Security Model & Release Integrity
 
-- **Fail-Closed Kernel Boundary**: outbound traffic outside `utun99` and `nukero/egress` is dropped by XNU `PF` (`/etc/pf.anchors/nukero`).
+- **Fail-Closed Kernel Boundary**: while protection is active, PF restricts outbound traffic. See the [packet filter rules](docs/architecture/packet-filter.md) for exceptions and the [routing policy](docs/architecture/routing-and-dns.md) for direct access.
 - **Triple-GID Isolation**: `GID 888` (sandbox), `GID 889` (upstream engine: Xray or AmneziaWG), `GID 890` (`sing-box` TUN & bypass probes).
 - **Exact-Match `sudoers`**: `/etc/sudoers.d/nukero` allows only fixed commands with zero wildcards and validates with `visudo -cf`.
 - **Signed Releases**: GitHub Release archives (`Nukero-macos-arm64.zip`) are verified by both **SHA-256** and **Ed25519** signatures (`.sig`) inside `scripts/install-app.sh` and `GitHubReleaseUpdater`.

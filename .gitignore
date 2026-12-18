@@ -1,7 +1,16 @@
 # Nukero gitignore
 # Credentials and sensitive configuration
-src/xray/xray.json
-src/servers.json
+xray.json
+awg.json
+sing-box.json
+wireguard.conf
+wg[0-9]*.conf
+*.p8
+*.pfx
+*.mobileconfig
+*.ovpn
+*.keychain-db
+*.kdbx
 servers.json
 api_secret
 .env

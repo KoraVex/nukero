@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         > **Security & Privacy:** Never paste real server links (`vless://`, `vpn://`, `trojan://`, `ss://`), `.conf` private keys, or real server IPs here.
-        > For security vulnerabilities, use [Private Vulnerability Reporting](https://github.com/KoraVex/nukero/security/advisories/new) instead.
+        > For security vulnerabilities, use [the security reporting instructions](https://github.com/KoraVex/nukero/blob/main/SECURITY.md#reporting-a-vulnerability) instead.
 
   - type: input
     id: version

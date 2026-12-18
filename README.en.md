@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/assets/social-preview.png" alt="Nukero — the macOS VPN that never blinks: a kernel kill-switch with no IP or DNS leaks" width="840" />
+  <img src="docs/assets/social-preview.png" alt="Nukero — a macOS VPN with a Packet Filter kill switch" width="840" />
 </p>
 
 <h1 align="center">Nukero</h1>
 
 <p align="center">
   <strong>The VPN for macOS that never blinks.</strong><br />
-  If the tunnel drops, the internet stops. Your real IP, DNS and IPv6 never leak — not on sleep, not on a Wi-Fi switch, not on a crash.
+  When the tunnel drops, the system firewall blocks protected traffic. Routing rules control direct access.
 </p>
 
 <p align="center">
@@ -43,7 +43,7 @@ Prefer a download? Grab `Nukero-macos-arm64.zip` from [Releases](https://github.
 
 ### What you get
 
-- **Zero leaks, not "almost zero".** The kill-switch lives in the macOS kernel (`Packet Filter`), not in the app: even if the VPN drops or a process hangs, nothing bypasses the tunnel. If another program disables PF, Nukero re-arms it within 15 seconds.
+- **Protection during outages.** Packet Filter rules remain active when the app is closed. A background service checks protection every 15 seconds and attempts to restore it if needed.
 - **Every popular protocol in one app.** VLESS Reality, Trojan, VMess, Shadowsocks, Hysteria 2 (Xray engine) and WireGuard / AmneziaWG 3.1 (own engine). Add a server with a link, a `vpn://` key, a `.conf` file, a QR code or a subscription URL.
 - **Self-healing failover.** A background service repairs the tunnel and switches to a backup server — even with the app window closed.
 - **Split tunneling that just works.** Ready-made rule sets for sites and apps: local services direct, AI services only through the tunnel. Calls and games (UDP) go through the tunnel too.

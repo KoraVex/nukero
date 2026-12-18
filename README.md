@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/assets/social-preview.png" alt="Nukero — VPN для macOS, который не моргает: kill-switch в ядре, без утечек IP и DNS" width="840" />
+  <img src="docs/assets/social-preview.png" alt="Nukero — VPN для macOS с защитой на уровне Packet Filter" width="840" />
 </p>
 
 <h1 align="center">Nukero</h1>
 
 <p align="center">
   <strong>VPN для macOS, который не моргает.</strong><br />
-  Упал туннель — интернет закрыт. Настоящий IP, DNS и IPv6 не утекают ни на миг: ни при сне, ни при смене Wi-Fi, ни при сбое.
+  При обрыве туннеля системный фильтр блокирует защищённый трафик. Исключения для прямого доступа задаются в правилах.
 </p>
 
 <p align="center">
@@ -41,7 +41,7 @@ curl -fsSL https://github.com/KoraVex/nukero/releases/latest/download/install-ap
 
 ### Что вы получаете
 
-- **Ноль утечек, а не «почти ноль».** Kill-switch живёт в ядре macOS (`Packet Filter`), а не в приложении: даже если VPN упал или процесс завис, трафик мимо туннеля не уйдёт. Если PF выключит чужая программа, Nukero включит его обратно за 15 секунд.
+- **Защита при обрыве связи.** Правила Packet Filter действуют и при закрытом приложении. Фоновая служба раз в 15 секунд проверяет состояние защиты и при необходимости пытается восстановить её.
 - **Все популярные протоколы в одном окне.** VLESS Reality, Trojan, VMess, Shadowsocks, Hysteria 2 (движок Xray) и WireGuard / AmneziaWG 3.1 (свой движок). Сервер добавляется ссылкой, ключом `vpn://`, файлом `.conf`, QR-кодом или подпиской.
 - **Сервер упал — переключение само.** Фоновая служба чинит туннель и уходит на запасной сервер, даже когда окно приложения закрыто.
 - **Российские сервисы — напрямую, остальное — через VPN.** Готовые наборы правил для сайтов и программ: Госуслуги и банки без VPN, AI-сервисы только через туннель. Звонки и игры (UDP) тоже идут через туннель.
@@ -58,7 +58,7 @@ curl -fsSL https://github.com/KoraVex/nukero/releases/latest/download/install-ap
   <a href="CONTRIBUTING.md">Участие</a>
 </p>
 
-> Для разработчиков — [ARCHITECTURE.md](ARCHITECTURE.md) • [SECURITY.md](SECURITY.md) • [CONTRIBUTING.md](CONTRIBUTING.md). Технически Nukero — герметичный контур **Fail-Closed**: весь трафик, не проходящий через `utun99` или авторизованный узел `<ip>:<port>` в sub-anchor `nukero/egress`, сбрасывается ядром macOS. Текущая версия — в [VERSION](VERSION), изменения — в [CHANGELOG.md](CHANGELOG.md).
+> Для разработчиков — [архитектура](ARCHITECTURE.md), [проверки](CONTRIBUTING.md#verification-checklist) и [сообщения об уязвимостях](SECURITY.md). [Версия исходников](VERSION) и [история изменений](CHANGELOG.md).
 ---
 
 ## 📌 В чём проблема («Моргание VPN»)?
@@ -74,7 +74,7 @@ curl -fsSL https://github.com/KoraVex/nukero/releases/latest/download/install-ap
 
 | Сценарий | Обычный VPN-клиент | Nukero |
 |---|---|---|
-| **Сон / смена Wi-Fi / падение прокси** | На долю секунды трафик уходит напрямую через `en0` («моргание VPN») | Ядро XNU `PF` держит жёсткий **Fail-Closed** барьер; утечка невозможна даже при краше демона; если PF выключит другая программа, `nukero-netwatch` за 15 с включит его снова |
+| **Сон / смена Wi-Fi / падение прокси** | При разрыве туннеля система может вернуться к прямому маршруту | Активные правила PF ограничивают выход в сеть, пока фоновая служба восстанавливает туннель. |
 | **IPv6 Happy Eyeballs & DNS** | Браузеры и `mDNSResponder` обходят IPv4-туннель | Полная блокировка публичного IPv6 и локального DNS `:53/:853` на уровне `PF` + DoH через туннель |
 | **Протоколы и обход блокировок** | Обычно один движок или ручные конфиги | Два изолированных движка в одном клиенте: **Xray-core** (VLESS Reality, Trojan, VMess, SS, Hysteria 2 с port hopping) и **AmneziaWG 3.1 / WireGuard**; защита от DPI (TLS Fragment, UDP Noise) включается для отдельного сервера |
 | **Отказ сервера** | Приходится вручную искать рабочий узел | Фоновая служба `nukero-netwatch` сама чинит туннель и переключается на резервный сервер (даже с закрытым окном) |

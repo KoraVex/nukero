@@ -32,7 +32,9 @@ Run the full check suite before submitting a pull request (matches `.github/work
 pfctl -n -v -f src/pf/nukero.pf.conf && pfctl -n -v -f src/pf/nukero-captive.pf.conf
 
 # 2. Shell script syntax
-bash -n install.sh uninstall.sh update.sh scripts/*.sh src/pf/nukero-pf-boot.sh src/browser/nukero-browser app/NukeroApp/build_app.sh tests/live_test.sh wrappers/claude wrappers/zshrc_snippet.sh
+for file in install.sh uninstall.sh update.sh scripts/*.sh src/pf/nukero-pf-boot.sh src/browser/nukero-browser app/NukeroApp/build_app.sh tests/live_test.sh wrappers/claude wrappers/zshrc_snippet.sh; do
+    bash -n "$file" || exit 1
+done
 
 # 3. C helpers (strict warnings as errors)
 clang -Wall -Wextra -Werror -o /tmp/nukero-exec-check src/nukero_exec.c && rm -f /tmp/nukero-exec-check
@@ -40,6 +42,9 @@ clang -Wall -Wextra -Werror -o /tmp/nukero-gid890-check src/nukero_gid890_exec.c
 
 # 4. AmneziaWG Go module (pinned Go toolchain)
 (cd src/awg && T="$(source ../../scripts/backend-common.sh && nukero_ensure_build_tools_dir "$PWD/../..")" && export PATH="$T/go/bin:$PATH" GOTOOLCHAIN=local GOMODCACHE="$T/gomod" GOCACHE="$T/gocache" && test -z "$(gofmt -l .)" && go vet ./... && go test -race -count=1 ./... && go build -trimpath -o /tmp/nukero-awg-test ./cmd/nukero-awg)
+
+# GeoIP rule generator
+(cd src/geoip && T="$(source ../../scripts/backend-common.sh && nukero_ensure_build_tools_dir "$PWD/../..")" && export PATH="$T/go/bin:$PATH" GOTOOLCHAIN=local GOMODCACHE="$T/gomod" GOCACHE="$T/gocache" && test -z "$(gofmt -l .)" && go vet ./... && go test -race -count=1 ./...)
 
 # 5. Shell, PF, sudoers, and installer contract tests
 NUKERO_AWG_TEST_BIN=/tmp/nukero-awg-test python3 -m unittest discover -s tests -v
@@ -55,6 +60,12 @@ swift build --package-path app/NukeroApp -c release --arch arm64
 - **Backend Core Safety**: `*Core` targets, `nukero-cli`, and `NukeroNetWatch` forbid `Process()`, `try!`, `fatalError()`, and `as!` (enforced by `ContractTests`). Use `BoundedProcess` for all subprocesses.
 - **Localization**: any new UI string via `L(...)` must include `en` and `zh-Hans` entries in `Localizable.xcstrings` (enforced by `LocalizationTests`).
 - **No Real Secrets in Tests**: use RFC 5737 test IPs (`203.0.113.0/24`), dummy UUIDs, and `example.com`.
+
+## Before publishing
+
+Review the staged diff and filenames. Keep server profiles, subscription URLs, signing keys, support archives and personal network traces outside the checkout. Use synthetic data for examples. Check screenshots for account names, server addresses and Wi-Fi names.
+
+For changes to routing or recovery, document which protocols and network transitions you tested. Record limitations without including personal infrastructure details.
 
 ## Security Issues
 

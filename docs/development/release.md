@@ -1,6 +1,6 @@
 # Выпуск версии
 
-Публикация — только по команде владельца. Сам конвейер описан в [build-and-release.md](build-and-release.md), регулярное обновление компонентов — в [maintenance.md](maintenance.md).
+Конвейер выпуска описан в [build-and-release.md](build-and-release.md), регулярное обновление компонентов — в [maintenance.md](maintenance.md).
 
 ## До тега
 
