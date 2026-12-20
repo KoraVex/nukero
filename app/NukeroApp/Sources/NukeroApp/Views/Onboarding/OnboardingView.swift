@@ -85,7 +85,7 @@ struct OnboardingView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L("Добро пожаловать в Nukero"))
                     .font(VGTokens.Typography.sheetTitle)
-                Text(L("Настройка Fail-Closed защиты займёт меньше минуты"))
+                Text(L("Для настройки нужны права администратора и сервер или подписка"))
                     .font(VGTokens.Typography.caption)
                     .foregroundStyle(VGTokens.Colors.textSecondary)
             }
@@ -152,7 +152,7 @@ struct OnboardingView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(vm.isProtectionActive ? L("Защита активна") : L("Всё готово к запуску"))
                             .font(VGTokens.Typography.cardTitle)
-                        Text(L("После включения весь трафик пойдёт через туннель, а утечки IP и DNS будут заблокированы ядром macOS."))
+                        Text(L("Правила определяют, какие соединения идут через VPN. Исключения и пауза допускают прямой доступ к сети."))
                             .font(VGTokens.Typography.caption)
                             .foregroundStyle(VGTokens.Colors.textSecondary)
                     }

@@ -2,9 +2,11 @@ package socks5
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net"
 	"net/netip"
+	"syscall"
 	"testing"
 	"time"
 
@@ -14,14 +16,25 @@ import (
 
 func startServer(t *testing.T, hosts map[string][]string, idle time.Duration) (*Server, string) {
 	t.Helper()
-	ln, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := ln.Addr().(*net.TCPAddr).AddrPort()
-	udp, err := net.ListenUDP("udp4", net.UDPAddrFromAddrPort(addr))
-	if err != nil {
-		t.Fatal(err)
+	// The OS assigns ephemeral TCP ports independently of UDP. Retry only
+	// a collision while reserving the same port for both transports.
+	var ln net.Listener
+	var udp *net.UDPConn
+	for attempt := 0; ; attempt++ {
+		var err error
+		ln, err = net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		addr := ln.Addr().(*net.TCPAddr).AddrPort()
+		udp, err = net.ListenUDP("udp4", net.UDPAddrFromAddrPort(addr))
+		if err == nil {
+			break
+		}
+		ln.Close()
+		if !errors.Is(err, syscall.EADDRINUSE) || attempt >= 7 {
+			t.Fatal(err)
+		}
 	}
 	s := &Server{
 		Dialer:   &upstream.Dialer{Net: &testnet.Loopback{Hosts: hosts}, Timeout: 2 * time.Second},
@@ -30,7 +43,7 @@ func startServer(t *testing.T, hosts map[string][]string, idle time.Duration) (*
 	}
 	s.Serve(ln, udp)
 	t.Cleanup(func() { s.Close() })
-	return s, addr.String()
+	return s, ln.Addr().String()
 }
 
 func roundTrip(t *testing.T, c net.Conn, msg []byte) {
@@ -155,7 +168,10 @@ func TestMethodNegotiation(t *testing.T) {
 }
 
 func TestUDPAssociate(t *testing.T) {
-	echo, stop, _ := testnet.UDPEcho()
+	echo, stop, err := testnet.UDPEcho()
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer stop()
 	s, proxy := startServer(t, map[string][]string{"udp.example.com": {echo.Addr().String()}}, time.Minute)
 

@@ -238,7 +238,7 @@ GID890_TMP="$(mktemp "/usr/local/libexec/.nukero-gid890-exec.XXXXXX")"
 if [[ -n "${GID890_SRC}" ]]; then
     cp -f "${GID890_SRC}" "${GID890_TMP}"
 elif (( ! BUNDLED )) && [[ -f "${SCRIPT_DIR}/src/nukero_gid890_exec.c" ]] && command -v clang &>/dev/null; then
-    clang -Wall -Wextra -Werror -O2 -arch "${ARCH}" -o "${GID890_TMP}" "${SCRIPT_DIR}/src/nukero_gid890_exec.c"
+    clang -Wall -Wextra -Werror -O2 -mmacosx-version-min=14.0 -arch "${ARCH}" -o "${GID890_TMP}" "${SCRIPT_DIR}/src/nukero_gid890_exec.c"
 else
     rm -f "${GID890_TMP}"
     echo -e "${C_RED}[!] Error: no nukero-gid890-exec binary or source in this payload; nothing else was changed.${C_RESET}"
@@ -667,7 +667,7 @@ mkdir -p /usr/local/bin
 if [[ "${BACKEND_ONLY}" -eq 1 && -f "${SCRIPT_DIR}/libexec/nukero-exec" ]] && file -b "${SCRIPT_DIR}/libexec/nukero-exec" | grep -q "Mach-O"; then
     cp -f "${SCRIPT_DIR}/libexec/nukero-exec" /usr/local/bin/nukero-exec
 elif (( ! BUNDLED )) && xcode-select -p &>/dev/null && command -v clang &>/dev/null && [[ -f "${SCRIPT_DIR}/src/nukero_exec.c" ]]; then
-    clang -Wall -Wextra -Werror -O2 -arch "${ARCH}" -o /usr/local/bin/nukero-exec "${SCRIPT_DIR}/src/nukero_exec.c"
+    clang -Wall -Wextra -Werror -O2 -mmacosx-version-min=14.0 -arch "${ARCH}" -o /usr/local/bin/nukero-exec "${SCRIPT_DIR}/src/nukero_exec.c"
 elif [[ -f "${SCRIPT_DIR}/libexec/nukero-exec" ]] && file -b "${SCRIPT_DIR}/libexec/nukero-exec" | grep -q "Mach-O"; then
     cp -f "${SCRIPT_DIR}/libexec/nukero-exec" /usr/local/bin/nukero-exec
 elif [[ -f "${SCRIPT_DIR}/bin/nukero-exec" ]] && file -b "${SCRIPT_DIR}/bin/nukero-exec" | grep -q "Mach-O"; then

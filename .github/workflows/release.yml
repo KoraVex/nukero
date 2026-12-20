@@ -72,8 +72,8 @@ jobs:
           node services/feedback/test.cjs
           pfctl -n -v -f src/pf/nukero.pf.conf
           pfctl -n -v -f src/pf/nukero-captive.pf.conf
-          clang -Wall -Wextra -Werror -O2 -arch arm64 -o /tmp/nukero-exec src/nukero_exec.c
-          clang -Wall -Wextra -Werror -O2 -arch arm64 -o /tmp/nukero-gid890-exec src/nukero_gid890_exec.c
+          clang -Wall -Wextra -Werror -O2 -mmacosx-version-min=14.0 -arch arm64 -o /tmp/nukero-exec src/nukero_exec.c
+          clang -Wall -Wextra -Werror -O2 -mmacosx-version-min=14.0 -arch arm64 -o /tmp/nukero-gid890-exec src/nukero_gid890_exec.c
           rm -f /tmp/nukero-exec /tmp/nukero-gid890-exec
 
       - name: Run shell and contract tests (live-daemon tests self-skip)

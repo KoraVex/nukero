@@ -3096,18 +3096,18 @@
         }
       }
     },
-    "Настройка Fail-Closed защиты займёт меньше минуты" : {
+    "Для настройки нужны права администратора и сервер или подписка" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Setting up Fail-Closed protection takes less than a minute"
+            "value" : "Setup requires administrator access and a server or subscription"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "配置 Fail-Closed 保护只需不到一分钟"
+            "value" : "设置需要管理员权限以及服务器或订阅"
           }
         }
       }
@@ -5945,18 +5945,18 @@
         }
       }
     },
-    "После включения весь трафик пойдёт через туннель, а утечки IP и DNS будут заблокированы ядром macOS." : {
+    "Правила определяют, какие соединения идут через VPN. Исключения и пауза допускают прямой доступ к сети." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Once enabled, all traffic routes through the tunnel and IP/DNS leaks are blocked by the macOS kernel."
+            "value" : "Rules determine which connections use the VPN. Exceptions and pauses can allow direct connections."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "启用后，所有流量都将通过隧道传输，macOS 内核将阻止 IP 和 DNS 泄漏。"
+            "value" : "规则决定哪些连接通过 VPN。例外规则和暂停可能允许直接连接。"
           }
         }
       }

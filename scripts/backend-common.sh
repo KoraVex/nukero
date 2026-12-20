@@ -372,11 +372,11 @@ nukero_stage_backend_payload() {
     fi
     if [[ -f "${repo_root}/src/nukero_exec.c" ]]; then
         local arch="${NUKERO_ARCH:-$(uname -m)}"
-        clang -Wall -Wextra -Werror -O2 -arch "${arch}" -o "${dest_dir}/libexec/nukero-exec" "${repo_root}/src/nukero_exec.c"
+        clang -Wall -Wextra -Werror -O2 -mmacosx-version-min=14.0 -arch "${arch}" -o "${dest_dir}/libexec/nukero-exec" "${repo_root}/src/nukero_exec.c"
     fi
     if [[ -f "${repo_root}/src/nukero_gid890_exec.c" ]]; then
         local arch="${NUKERO_ARCH:-$(uname -m)}"
-        clang -Wall -Wextra -Werror -O2 -arch "${arch}" -o "${dest_dir}/libexec/nukero-gid890-exec" "${repo_root}/src/nukero_gid890_exec.c"
+        clang -Wall -Wextra -Werror -O2 -mmacosx-version-min=14.0 -arch "${arch}" -o "${dest_dir}/libexec/nukero-gid890-exec" "${repo_root}/src/nukero_gid890_exec.c"
         chmod 755 "${dest_dir}/libexec/nukero-gid890-exec"
     fi
     # AmneziaWG engine, built with the pinned toolchain (its sources under src/awg are hashed above).
