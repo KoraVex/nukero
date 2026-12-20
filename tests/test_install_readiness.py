@@ -26,7 +26,11 @@ launchctl() {
         touch started
     fi
     if [[ "$1" == print ]]; then
-        [[ "$failure" != hang ]] || /bin/sleep 3
+        # Stall only the first readiness probe. The independent startup check
+        # has its own four-second budget and is not the subject of this case.
+        if [[ "$failure" == hang && "$2" == system/com.nukero.netwatch ]]; then
+            /bin/sleep 3
+        fi
         [[ "$2" != system/com.nukero.awg ]] || return 113
         [[ "$2" == system/com.nukero.netwatch || "$mode" == on ]] || return 113
         if [[ "$failure" == crash && "$2" == system/com.nukero.singbox ]]; then
