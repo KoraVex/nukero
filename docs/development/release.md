@@ -30,7 +30,7 @@
 | Протокол и режим | Тесты конфигурации | Реальный сервер | macOS и дата | Ограничения |
 |---|---|---|---|---|
 | VLESS Reality | ✓ `testParseVlessRealityAndXHTTP` | Не проверен | 27.0.1 · 21.12.2026 | Нет подтверждения на стенде |
-| AmneziaWG | ✓ `testParseAWGAndPlainWireGuardConf` | Не проверен | 27.0.1 · 21.12.2026 | Нет подтверждения на стенде |
+| AmneziaWG | ✓ `testParseAWGAndPlainWireGuardConf` | Туннель активен, SOCKS5 и HTTP вернули 204 | 27.0.1 · 21.12.2026 | Сон и смена Wi-Fi не проверены |
 | Trojan | ✓ `testParseTrojanShadowsocksAndVMess` | Не проверен | 27.0.1 · 21.12.2026 | Нет подтверждения на стенде |
 | VMess | ✓ `testParseTrojanShadowsocksAndVMess` | Не проверен | 27.0.1 · 21.12.2026 | Нет подтверждения на стенде |
 | Shadowsocks | ✓ `testEveryShadowsocksMethodIsAcceptedByTheParser` | Не проверен | 27.0.1 · 21.12.2026 | Нет подтверждения на стенде |
