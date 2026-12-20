@@ -31,51 +31,32 @@
   </a>
 </p>
 
-### [Download ZIP for Apple Silicon](https://github.com/KoraVex/nukero/releases/latest/download/Nukero-macos-arm64.zip)
+### [Download Nukero for Mac](https://koravex.github.io/nukero/)
 
-macOS 14+ · [Version, signature and checksum](https://github.com/KoraVex/nukero/releases/latest). First setup needs admin access and your own VPN server or subscription.
+Apple Silicon · macOS 14+ · No Terminal or developer tools required. You need administrator access and your own VPN server or subscription.
 
-Download the matching ZIP, .sha256 and .sig files. Compare install-app.sh and its keys with a trusted source checkout. Piping curl into bash executes code before ZIP verification. Use the reviewed script from this branch with `bash install-app.sh --verify-only` in the download directory to check SHA-256 and Ed25519. This requires Swift and Apple Command Line Tools. After success extract Nukero.app into /Applications. The build is ad hoc signed. Stop if Gatekeeper blocks launch.
+1. Choose **Download for Apple Silicon** on the website. The site build verifies the release signature and SHA-256. The browser checks SHA-256 again before saving the ZIP.
+2. Open the ZIP in Downloads if Safari did not unpack it. Drag Nukero into Applications and open it there.
+3. This beta has no Developer ID or Apple notarization. If macOS cannot verify the developer and you trust the verified download, choose System Settings → Privacy & Security → Open Anyway for Nukero. Stop if macOS reports damage or malware, or the option is missing. See [Apple Support](https://support.apple.com/en-us/102445).
+4. Choose **Install (Touch ID)** in Nukero and approve with Touch ID or an administrator password. Add a server or subscription and turn on protection.
 
-The installed app runs without developer tools. Source builds require Git, Swift and the macOS SDK.
+See [manual verification](SECURITY.md#manual-downloads) for independent checks of [GitHub assets](https://github.com/KoraVex/nukero/releases/latest).
 
 ### What you get
 
 - **Protection during outages.** Packet Filter rules remain active when the app is closed. A background service checks protection every 15 seconds and attempts to restore it if needed.
 - **Every popular protocol in one app.** VLESS Reality, Trojan, VMess, Shadowsocks, Hysteria 2 (Xray engine) and WireGuard / AmneziaWG 3.1 (own engine). Add a server with a link, a `vpn://` key, a `.conf` file, a QR code or a subscription URL.
-- **Self-healing failover.** A background service repairs the tunnel and switches to a backup server — even with the app window closed.
-- **Split tunneling that just works.** Ready-made rule sets for sites and apps: local services direct, AI services only through the tunnel. Calls and games (UDP) go through the tunnel too.
+- **Failover.** When enabled, the background service tries to repair the connection and can switch to an available backup even when the window is closed.
+- **Split tunneling.** The initial rules enable direct routing for Russian services and VPN routing for AI services and UDP. Profiles and custom rules can change these decisions.
 - Local rules accommodate AirDrop, Continuity and Xcode. Compatibility depends on your devices and macOS version.
-- **One-click leak audit.** 16 checks explained in plain words, plus an anonymized support report.
+- **One-click leak audit.** 16 network checks. Some results may be unknown. Review the redacted support report before sharing.
 - **Free and open source.** MIT, a native SwiftUI app in English, Russian and Simplified Chinese, signature-verified updates.
 
-### The problem: VPN "blinking"
+### How protection works
 
-1. **Micro-drops.** On reconnect, wake from sleep or a network change (`Wi-Fi ↔ USB modem`) the tunnel goes down for a moment.
-2. **Instant fallback.** macOS moves the default route back to the physical interface (`en0`/`en5`).
-3. **IPv6 and DNS leaks.** `mDNSResponder` asks the router's DNS, and browsers bypass an IPv4-only tunnel over IPv6 (Happy Eyeballs).
-4. **Result.** Your real IP shows up: sessions get flagged, OAuth resets, AI-service accounts get blocked.
+While the main PF rules are active, they restrict outbound traffic if the tunnel drops. Local traffic, direct rules, captive portal pauses and service probes can use the physical network. If PF is disabled externally, protection can lapse until the rules are restored. Public IPv6 is unsupported.
 
-### Why Nukero
-
-| Scenario | Typical VPN client | Nukero |
-|---|---|---|
-| **Sleep / Wi-Fi switch / proxy crash** | Direct routes may return | Active PF rules restrict traffic during tunnel recovery |
-| **IPv6 & DNS** | Browsers and `mDNSResponder` bypass the IPv4 tunnel | Public IPv6 and local DNS `:53/:853` blocked in PF; DoH through the tunnel |
-| **Protocols & censorship** | One engine or hand-written configs | Two isolated engines: **Xray-core** (VLESS Reality, Trojan, VMess, SS, Hysteria 2 with port hopping) and **AmneziaWG 3.1 / WireGuard**; per-server DPI evasion (TLS Fragment, UDP Noise) |
-| **Server failure** | You hunt for a working node by hand | `nukero-netwatch` repairs the tunnel and fails over to a backup, app open or not |
-| **AirDrop & Xcode ↔ iPhone** | Often broken by a strict kill-switch | Only link-local `fe80::/10` and ULA `fd00::/8` are allowed — no DNS, no public IPv6 |
-| **Install & updates** | Homebrew, Python or unsigned archives | Release ZIP verified with **Ed25519** and **SHA-256**, downgrades refused |
-
-### How it works
-
-Three isolated zones, each with its own group ID, enforced by a PF anchor in the kernel:
-
-- **`GID 890` — sing-box TUN** (`utun99`): every app's default route; split tunneling by domain, IP and process; DNS hijacked to DoH.
-- **`GID 889` — upstream engine** (Xray or AmneziaWG, never both): restricted to the pinned server `IP:port`.
-- **`GID 888` — sandbox** for a hardened browser and CLI tools that must never leave the tunnel.
-
-PF exceptions include local networking and selected direct traffic. Details: [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/architecture/](docs/architecture/) (in Russian).
+See [the three process groups and their limits](docs/architecture/threat-model-and-zones.md) and [routing and DNS](docs/architecture/routing-and-dns.md) in Russian.
 
 ### Requirements
 

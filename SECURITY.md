@@ -23,6 +23,12 @@ Feedback is processed by Google Apps Script, recorded in a spreadsheet and forwa
 - **Exact-Match `sudoers`**: `/etc/sudoers.d/nukero` allows only fixed commands with zero wildcards and validates with `visudo -cf`.
 - **Signed Releases**: GitHub Release archives (`Nukero-macos-arm64.zip`) are verified by both **SHA-256** and **Ed25519** signatures (`.sig`) inside `scripts/install-app.sh` and `GitHubReleaseUpdater`.
 
+### Website downloads
+
+Use the [Nukero site](https://koravex.github.io/nukero/) for installation through Finder. The Pages build checks the release ZIP with the trusted installer from main, validates the application bundle and verifies its version before deployment. The browser checks the downloaded bytes against the SHA-256 embedded in that page. This relies on the integrity of the website. For independent verification use the steps below.
+
+The beta uses ad hoc signing without Apple notarization. Only consider [Apple’s Open Anyway option](https://support.apple.com/en-us/102445) if the warning is about an unidentified developer or missing notarization, verification succeeded and you trust the source. Stop for a damaged or malicious app warning. Do not disable Gatekeeper.
+
 ### Manual downloads
 
-Use the ZIP, .sha256 and .sig from one release. Inspect the installer and compare it and its public keys against a trusted checkout before execution. A curl-to-shell pipeline runs downloaded code before verification. In the download directory run `bash install-app.sh --verify-only` with the reviewed script from this branch. It requires Swift and Apple Command Line Tools. The native app does not require developer tools. Source builds require Git, Swift and the macOS SDK. An ad hoc signature cannot establish publisher identity. Stop if verification fails or macOS refuses to open the app.
+Use the ZIP, .sha256 and .sig from one release. Inspect the installer and compare it and its public keys against a trusted checkout before execution. A curl-to-shell pipeline runs downloaded code before verification. In the download directory run `bash install-app.sh --verify-only` with the reviewed script from this branch. It requires Swift and Apple Command Line Tools. The native app does not require developer tools. Source builds require Git, Swift and the macOS SDK. An ad hoc signature cannot establish publisher identity. Stop if verification fails.

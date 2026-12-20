@@ -14,3 +14,9 @@
   - `update.sh --check` выполняет `git fetch` с таймаутом `5с` (`GIT_TERMINAL_PROMPT=0`, bash-watchdog) и сравнивает `backend.sha256`, `frontend.sha256` и наличие нативных бинарников (`/usr/local/bin/nukero`, `nukero-netwatch`, `nukero-probe`, `nukero-gid890-exec`).
   - Сборка `.app` идёт от обычного пользователя в `/tmp`, `strip -x` на release Swift-бинарниках, `frontend.sha256`, `Resources/backend/` (`libexec/nukero-{exec,gid890-exec,netwatch,cli,probe,awg}`, кастомный минимальный `third_party/sing-box` по [ADR 0006](../adr/0006-custom-singbox-build.md) и `third_party/xray`) и `xattr -cr` выполняются **до** `codesign --force --deep --sign -`. Единый `backend.sha256` хеширует исходники всех Swift-таргетов бэкенда, C-утилит, Go-движка (без `*_test.go`) и скриптов закрепления версий.
   - Elevation через Touch ID (`osascript`) вызывается только при изменении бэкенда (`install.sh --backend-only`), при этом `install.sh` и `uninstall.sh` определяют `TARGET_USER` через `SUDO_USER` → `stat -f '%Su' /dev/console` → `id -un`.
+
+## Загрузка через Finder
+
+[Pages](../../.github/workflows/pages.yml) собирает сайт на macOS из main после успешного запуска Release Nukero macOS на main, изменения сайта или ручного запуска. Источник ZIP — опубликованный `releases/latest`. После сборки черновика сайт продолжает выдавать предыдущий релиз. После публикации обновление сайта занимает время.
+
+[Скрипт подготовки](../../.github/prepare-site.sh) проверяет SHA-256 и подпись Ed25519 через доверенный `scripts/install-app.sh --verify-only`, затем проверяет подпись приложения, комплект компонентов, архитектуру и версию. В артефакт Pages попадают только HTML и исходные байты ZIP с версией в имени. Браузер сверяет SHA-256 через Web Crypto перед сохранением. Для этой проверки нужны HTTPS и JavaScript. При ошибке сборки остаётся предыдущий сайт. Порядок отзыва описан в [чек-листе выпуска](release.md).

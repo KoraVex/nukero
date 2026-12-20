@@ -9,7 +9,7 @@ Thanks for your interest in contributing to **Nukero**! Before opening a pull re
 - **Node.js** for the local Sheets and mail receiver tests
 - **System `python3`** (used only for repository contract tests; not bundled in the app)
 
-Homebrew is **not** required. Pinned third-party binaries (`sing-box`, `Xray-core`) and the pinned Go toolchain for `nukero-awg` are fetched and verified by SHA-256 via `scripts/fetch-third-party.sh` and `scripts/fetch-build-tools.sh`.
+Homebrew is **not** required. The build scripts verify SHA-256 for the Xray archive and the Go toolchain. They build sing-box from a pinned Go module with checksum verification. Go is used for sing-box, nukero-awg and the GeoIP builder.
 
 ## Local Setup & Build
 
@@ -17,7 +17,7 @@ Homebrew is **not** required. Pinned third-party binaries (`sing-box`, `Xray-cor
 git clone https://github.com/KoraVex/nukero.git
 cd nukero
 
-# Fetch pinned sing-box and Xray-core binaries (verified by SHA-256)
+# Build sing-box and fetch the verified Xray archive
 scripts/fetch-third-party.sh third_party arm64
 
 # Build Nukero.app and nukero-awg
@@ -35,6 +35,8 @@ pfctl -n -v -f src/pf/nukero.pf.conf && pfctl -n -v -f src/pf/nukero-captive.pf.
 # 2. Shell script syntax
 bash scripts/check-shell-syntax.sh
 node services/feedback/test.cjs
+bash -n .github/prepare-site.sh
+node tests/site-download.cjs
 
 # 3. C helpers (strict warnings as errors)
 clang -Wall -Wextra -Werror -o /tmp/nukero-exec-check src/nukero_exec.c && rm -f /tmp/nukero-exec-check

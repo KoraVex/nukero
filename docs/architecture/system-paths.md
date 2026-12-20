@@ -38,6 +38,8 @@
 | Хеш AmneziaWG | `/usr/local/etc/nukero/awg.sha256` | `root:wheel 644` | Эталон установленного `nukero-awg` для обновления из бандла |
 | Настройка автопереключения | `/var/db/nukero/failover.json` | `root:wheel 644` | `{"enabled": bool, "failback": bool, "generation": int, "order": [id] | null, "excluded": [id]}`; нет файла или ключа — включено, порядок автоматический (`nukero failover on\|off`, `nukero failover failback on\|off`) |
 | Состояние автопереключения | `/var/run/nukero/failover_state.json` | `root:wheel 644` | Фаза, последняя проба и переключение от `nukero-netwatch`; без секретов |
+| Эталонный IPv4 | `/var/run/nukero/reference_ip.json` | `root 600` | Только после согласия, срок действия до часа, сбрасывается при изменении сети или перезагрузке |
+| Ключ для подписок | `/var/db/nukero/device_id` | `root 600` | 32 случайных байта для получения X-HWID отдельно для каждого источника. Сам ключ остаётся на Mac |
 | Блокировка мутаций | `/var/run/nukero/state.lock` | `root 644` | Межпроцессный `flock` состояния CLI |
 | Токен reference-count PF | `/var/run/nukero/pf.token` | `root 600` | Токен `pfctl -E` для корректного `-X` |
 | Таймер паузы Wi-Fi | `/var/run/nukero/pause_until` | `root:wheel 644` | Unix-timestamp окончания паузы |

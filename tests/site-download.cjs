@@ -1,0 +1,59 @@
+// Exercise the deployed page's actual click handler without a browser dependency.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const {createHash, webcrypto} = require("node:crypto");
+const bytes = Buffer.from("test release");
+const digest = createHash("sha256").update(bytes).digest("hex");
+const source = fs.readFileSync("docs/site/index.html", "utf8")
+  .replaceAll("@RELEASE_TAG@", "v1.2.3").replaceAll("@ARCHIVE_SHA256@", digest)
+  .match(/<script>([\s\S]*?)<\/script>/)[1];
+const elements = {};
+let clicks = 0;
+const document = {
+  documentElement: {},
+  querySelectorAll: () => [],
+  getElementById: id => elements[id] ??= {
+    hidden: true, dataset: {},
+    addEventListener(event, callback) { this[event] = callback; },
+    removeAttribute(key) { delete this[key]; },
+    click() { clicks++; }
+  }
+};
+let payload = bytes;
+let ok = true;
+let blob;
+const urls = [];
+vm.runInNewContext(source, {
+  navigator: {language:"ru"}, document, crypto:webcrypto, Blob,
+  URL: {createObjectURL: value => {blob = value; return "blob:test";}, revokeObjectURL() {}},
+  fetch: async (url, options) => {
+    urls.push([url,options.redirect]);
+    return {ok, arrayBuffer: async () => payload};
+  }
+});
+(async () => {
+  const button = elements["download-btn"];
+  const link = elements["save-again"];
+  const status = elements["download-status"];
+  await button.click();
+  assert.deepEqual(urls, [["./Nukero-v1.2.3-macos-arm64.zip","error"]]);
+  assert.equal(clicks,1);
+  assert.deepEqual(Buffer.from(await blob.arrayBuffer()), bytes);
+  assert.equal(status.dataset.state,"done");
+  elements["lang-toggle"].click();
+  assert.equal(document.documentElement.lang,"en");
+  for (const [validResponse,body] of [[true, Buffer.from("changed")],[false,bytes]]) {
+    ok = validResponse;
+    payload = body;
+    await button.click();
+    assert.equal(clicks,1);
+    assert.equal(status.dataset.state,"error");
+    assert.equal(link.hidden,true);
+    assert.equal(link.href,undefined);
+    assert.equal(button.disabled,false);
+  }
+  ok = true;
+  await button.click();
+  assert.equal(clicks,2);
+})().catch(err => {console.error(err); process.exitCode = 1;});

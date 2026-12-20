@@ -27,6 +27,8 @@ jobs:
         run: |
           bash scripts/check-shell-syntax.sh
           node services/feedback/test.cjs
+          bash -n .github/prepare-site.sh
+          node tests/site-download.cjs
           pfctl -n -v -f src/pf/nukero.pf.conf
           pfctl -n -v -f src/pf/nukero-captive.pf.conf
           clang -Wall -Wextra -Werror -O2 -arch arm64 -o /tmp/nukero-exec src/nukero_exec.c

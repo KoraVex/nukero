@@ -140,57 +140,14 @@
       font-size: 13px;
       color: var(--muted);
     }
-    .install-box {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-    }
-    .install-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 10px;
-      font-size: 13px;
-      font-weight: 600;
-    }
-    .cmd-row {
-      display: flex;
-      align-items: stretch;
-      gap: 8px;
-    }
-    pre {
-      margin: 0;
-      flex: 1;
-      overflow-x: auto;
-      padding: 12px 14px;
-      border-radius: 8px;
-      background: var(--code-bg);
-      color: var(--code-text);
-      font-family: ui-monospace, "SF Mono", Menlo, monospace;
-      font-size: 13px;
-      line-height: 1.45;
-    }
-    .copy-btn {
-      font: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      padding: 0 14px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .copy-btn:hover { background: var(--surface-2); }
-    .install-note {
-      margin: 10px 0 0;
-      font-size: 12.5px;
-      color: var(--muted);
-    }
+    .btn-primary { border: 0; cursor: pointer; font-family: inherit; }
+    .btn-primary:disabled { opacity: .7; cursor: progress; }
+    #download-status { font-size: 14px; color: var(--muted); }
+    #download-status[data-state="error"] { color: var(--text); font-weight: 600; }
+    .manual-box a, #save-again { color: var(--accent); }
+    .manual-box p { font-size: 14px; margin-bottom: 0; }
     .grid {
+      margin-top: 24px;
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
       gap: 16px;
@@ -256,7 +213,7 @@
     <header>
       <div class="brand">
         <span>Nukero</span>
-        <span class="badge" id="version-badge">macOS 14+ · Apple Silicon</span>
+        <span class="badge" id="version-badge">@RELEASE_TAG@ · macOS 14+</span>
       </div>
       <div class="nav-actions">
         <a class="ghost-link" href="https://github.com/KoraVex/nukero">GitHub</a>
@@ -268,12 +225,8 @@
       <h1 data-ru="VPN-клиент для macOS с kill switch · публичная бета" data-en="macOS VPN client with a kill switch · public beta">VPN-клиент для macOS с kill switch · публичная бета</h1>
       <p class="lead" data-ru="Пока фильтр PF активен, при обрыве туннеля он блокирует трафик, назначенный VPN. Исключения и пауза допускают прямые подключения. DNS управляется отдельно. Публичный IPv6 не поддерживается." data-en="While PF is active, it blocks VPN-routed traffic if the tunnel drops. Exceptions and pauses can allow direct connections. DNS follows separate rules. Public IPv6 is unsupported.">Пока фильтр PF активен, при обрыве туннеля он блокирует трафик, назначенный VPN. Исключения и пауза допускают прямые подключения. DNS управляется отдельно. Публичный IPv6 не поддерживается.</p>
       <div class="cta-row">
-        <a class="btn-primary" id="download-btn"
-           href="https://github.com/KoraVex/nukero/releases/latest/download/Nukero-macos-arm64.zip"
-           data-ru="Скачать Nukero для Mac (Apple Silicon)"
-           data-en="Download Nukero for Mac (Apple Silicon)">
-          Скачать Nukero для Mac (Apple Silicon)
-        </a>
+        <button class="btn-primary" id="download-btn" type="button" disabled
+                data-ru="Скачать для Apple Silicon" data-en="Download for Apple Silicon">Скачать для Apple Silicon</button>
         <span class="meta-note"
               data-ru="Бесплатно · Открытый код (MIT) · macOS 14+ arm64"
               data-en="Free · Open Source (MIT) · macOS 14+ arm64">
@@ -281,6 +234,21 @@
         </span>
       </div>
 
+      <p id="download-status" role="status" aria-live="polite"></p>
+      <a id="save-again" hidden download="Nukero-macos-arm64.zip" data-ru="Сохранить проверенный ZIP ещё раз" data-en="Save verified ZIP again">Сохранить проверенный ZIP ещё раз</a>
+      <noscript>Для проверки ZIP включите JavaScript. Enable JavaScript to verify the ZIP.</noscript>
+    </section>
+
+    <section class="manual-box" id="install">
+      <h2 data-ru="Установка без Терминала" data-en="Install without Terminal">Установка без Терминала</h2>
+      <ol>
+        <li data-ru="Откройте ZIP из «Загрузок», если Safari ещё не распаковал его. Перетащите Nukero в «Программы» и откройте оттуда." data-en="Open the ZIP in Downloads if Safari did not unpack it. Drag Nukero into Applications and open it there.">Откройте ZIP из «Загрузок», если Safari ещё не распаковал его. Перетащите Nukero в «Программы» и откройте оттуда.</li>
+        <li data-ru="У беты нет Developer ID и нотарификации Apple. Если macOS не может проверить разработчика и вы доверяете проверенной загрузке, откройте «Системные настройки» → «Конфиденциальность и безопасность» → «Всё равно открыть» для Nukero." data-en="This beta has no Developer ID or Apple notarization. If macOS cannot verify the developer and you trust the verified download, go to System Settings → Privacy &amp; Security → Open Anyway for Nukero.">У беты нет Developer ID и нотарификации Apple. Если macOS не может проверить разработчика и вы доверяете проверенной загрузке, откройте «Системные настройки» → «Конфиденциальность и безопасность» → «Всё равно открыть» для Nukero.</li>
+        <li data-ru="На шаге «1. Защита» нажмите «Установить (Touch ID)». Подтвердите установку паролем администратора или Touch ID. Добавьте свой сервер или подписку и включите защиту." data-en="In Nukero, choose “Install (Touch ID)”. Approve with an administrator password or Touch ID. Add your own server or subscription and turn on protection.">На шаге «1. Защита» нажмите «Установить (Touch ID)». Подтвердите установку паролем администратора или Touch ID. Добавьте свой сервер или подписку и включите защиту.</li>
+      </ol>
+      <p data-ru="При сообщении о повреждении или вредоносном ПО либо отсутствии кнопки остановитесь." data-en="Stop if macOS reports damage or malware, or the option is missing.">При сообщении о повреждении или вредоносном ПО либо отсутствии кнопки остановитесь.</p>
+      <a id="apple" href="https://support.apple.com/ru-ru/102445" data-ru="Справка Apple" data-en="Apple Support">Справка Apple</a> ·
+      <a href="https://github.com/KoraVex/nukero/releases/tag/@RELEASE_TAG@" data-ru="Об этом выпуске" data-en="Release notes">Об этом выпуске</a>
     </section>
 
     <section class="grid">
@@ -308,12 +276,6 @@
       </div>
     </section>
 
-    <section class="manual-box">
-      <h2 data-ru="Проверка ZIP" data-en="Verify the ZIP">Проверка ZIP</h2>
-      <p data-ru="Скачайте также .sha256 и .sig. Проверьте SHA-256 и Ed25519 доверенным скриптом через Swift (Command Line Tools). При блокировке Gatekeeper остановитесь. Для установки нужны права администратора, для сборки из исходников — Git и SDK macOS." data-en="Download the matching .sha256 and .sig. Verify SHA-256 and Ed25519 using a reviewed script and Swift (Command Line Tools). Stop if Gatekeeper blocks launch. Setup needs admin access. Source builds need Git and the macOS SDK.">Скачайте также .sha256 и .sig. Проверьте SHA-256 и Ed25519 доверенным скриптом через Swift (Command Line Tools). При блокировке Gatekeeper остановитесь. Для установки нужны права администратора, для сборки из исходников — Git и SDK macOS.</p>
-      <a href="https://github.com/KoraVex/nukero/releases/latest">GitHub Releases</a> · <a href="https://github.com/KoraVex/nukero#readme">README</a>
-    </section>
-
     <footer>
       <span>Nukero · MIT License</span>
       <span>
@@ -328,12 +290,26 @@
     (function () {
       var lang = (navigator.language || "ru").toLowerCase().indexOf("ru") === 0 ? "ru" : "en";
       var toggle = document.getElementById("lang-toggle");
-      var badge = document.getElementById("version-badge");
+      var button = document.getElementById("download-btn");
+      var status = document.getElementById("download-status");
+      var save = document.getElementById("save-again");
+      var messages = {
+        ready: ["Подпись Ed25519 проверена при публикации. Браузер сверит SHA-256 перед сохранением ZIP.", "Ed25519 signature verified at publication. Your browser checks SHA-256 before saving the ZIP."],
+        loading: ["Скачиваем и проверяем ZIP…", "Downloading and verifying ZIP…"],
+        done: ["ZIP проверен. Если загрузка не началась, используйте ссылку ниже.", "ZIP verified. If the download did not start, use the link below."],
+        error: ["Не удалось скачать или проверить ZIP. Файл не сохранён. Повторите попытку.", "Unable to download or verify the ZIP. Nothing was saved. Please try again."]
+      };
+      function show(state) {
+        status.dataset.state = state;
+        status.textContent = messages[state][lang === "ru" ? 0 : 1];
+      }
 
       function applyLang(next) {
         lang = next;
         document.documentElement.lang = lang;
         toggle.textContent = lang === "ru" ? "EN" : "RU";
+        show(status.dataset.state || "ready");
+        document.getElementById("apple").href = "https://support.apple.com/" + (lang === "ru" ? "ru-ru" : "en-us") + "/102445";
         var nodes = document.querySelectorAll("[data-ru][data-en]");
         for (var i = 0; i < nodes.length; i++) {
           nodes[i].textContent = nodes[i].getAttribute("data-" + lang);
@@ -346,21 +322,32 @@
 
       applyLang(lang);
 
-      // Optional: fetch latest tag to display version and pin the ZIP URL; silent fallback on error/rate-limit.
-      if (window.fetch) {
-        fetch("https://api.github.com/repos/KoraVex/nukero/releases/latest", {
-          headers: { Accept: "application/vnd.github+json" }
-        })
-          .then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (data) {
-            if (!data || !data.tag_name || !/^v[0-9]+\.[0-9]+\.[0-9]+/.test(data.tag_name)) return;
-            badge.textContent = data.tag_name + " · macOS 14+ arm64";
-            document.getElementById("download-btn").href =
-              "https://github.com/KoraVex/nukero/releases/download/" +
-              encodeURIComponent(data.tag_name) + "/Nukero-macos-arm64.zip";
-          })
-          .catch(function () {});
-      }
+      button.disabled = false;
+      button.addEventListener("click", async function () {
+        button.disabled = true;
+        show("loading");
+        if (!save.hidden) {
+          URL.revokeObjectURL(save.href);
+          save.hidden = true;
+          save.removeAttribute("href");
+        }
+        try {
+          const response = await fetch("./Nukero-@RELEASE_TAG@-macos-arm64.zip", {redirect: "error"});
+          if (!response.ok) throw new Error("Download failed");
+          const bytes = await response.arrayBuffer();
+          const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+          const hex = Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
+          if (hex !== "@ARCHIVE_SHA256@") throw new Error("Checksum mismatch");
+          save.href = URL.createObjectURL(new Blob([bytes], {type: "application/zip"}));
+          save.hidden = false;
+          show("done");
+          save.click();
+        } catch {
+          show("error");
+        } finally {
+          button.disabled = false;
+        }
+      });
     })();
   </script>
 </body>
