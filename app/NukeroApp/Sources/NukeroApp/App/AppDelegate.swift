@@ -7,6 +7,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor public static var deepLinkInbox = DeepLinkInbox()
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { GitHubReleaseUpdater.shared.confirmLaunch() }
         // Ignore SIGPIPE so writing stdin to an early-exiting child process never terminates the app
         signal(SIGPIPE, SIG_IGN)
         // Dock tile is optional (Settings → Вид); the MenuBarExtra keeps the app reachable either way

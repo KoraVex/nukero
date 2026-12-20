@@ -63,8 +63,8 @@ final class SubscriptionUserAgentTests: XCTestCase {
         )))
     }
 
-    private func storedSub() -> [String: JSONValue] {
-        let store = ServerStore.load(paths: paths, persistIfMigrated: false)
+    private func storedSub() throws -> [String: JSONValue] {
+        let store = try ServerStore.load(paths: paths)
         return (store["subscriptions"]?.arrayValue ?? []).first?.objectValue ?? [:]
     }
 
@@ -94,7 +94,7 @@ final class SubscriptionUserAgentTests: XCTestCase {
 
     // MARK: - Import
 
-    func testImportRejectsUnknownIdWithoutFetching() {
+    func testImportRejectsUnknownIdWithoutFetching() throws {
         let prober = okProber([link1])
         let res = SubscriptionCommands.importSubscription(
             rawInput: #"{"url":"https://panel.example.com/sub/x","userAgent":"Happ/1.0"}"#,
@@ -103,10 +103,10 @@ final class SubscriptionUserAgentTests: XCTestCase {
         )
         XCTAssertTrue(res.isError)
         XCTAssertTrue(prober.userAgents.isEmpty, "an invalid id must never reach the fetcher")
-        XCTAssertTrue(storedSub().isEmpty)
+        XCTAssertTrue(try storedSub().isEmpty)
     }
 
-    func testImportPassesChosenUserAgentAndStoresIt() {
+    func testImportPassesChosenUserAgentAndStoresIt() throws {
         let prober = okProber([link1])
         let res = SubscriptionCommands.importSubscription(
             rawInput: #"{"url":"https://panel.example.com/sub/x","userAgent":"v2rayng"}"#,
@@ -115,12 +115,12 @@ final class SubscriptionUserAgentTests: XCTestCase {
         )
         XCTAssertFalse(res.isError, "\(res.payload)")
         XCTAssertEqual(prober.userAgents, [.v2rayng])
-        XCTAssertEqual(storedSub()["userAgent"]?.stringValue, "v2rayng")
-        let list = SubscriptionCommands.listSubscriptions(paths: paths)
+        XCTAssertEqual(try storedSub()["userAgent"]?.stringValue, "v2rayng")
+        let list = try SubscriptionCommands.listSubscriptions(paths: paths)
         XCTAssertEqual(list.first?["userAgent"]?.stringValue, "v2rayng")
     }
 
-    func testImportWithoutFieldUsesDefaultAndStoresNothing() {
+    func testImportWithoutFieldUsesDefaultAndStoresNothing() throws {
         let prober = okProber([link1])
         let res = SubscriptionCommands.importSubscription(
             rawInput: #"{"url":"https://panel.example.com/sub/x"}"#,
@@ -129,11 +129,11 @@ final class SubscriptionUserAgentTests: XCTestCase {
         )
         XCTAssertFalse(res.isError)
         XCTAssertEqual(prober.userAgents, [.nukero])
-        XCTAssertNil(storedSub()["userAgent"], "absent key == default keeps servers.json unchanged for old setups")
-        XCTAssertEqual(SubscriptionCommands.listSubscriptions(paths: paths).first?["userAgent"]?.stringValue, "nukero")
+        XCTAssertNil(try storedSub()["userAgent"], "absent key == default keeps servers.json unchanged for old setups")
+        XCTAssertEqual(try SubscriptionCommands.listSubscriptions(paths: paths).first?["userAgent"]?.stringValue, "nukero")
     }
 
-    func testImportAppliesProfileTitleHeader() {
+    func testImportAppliesProfileTitleHeader() throws {
         let prober = okProber([link1], headers: ["profile-title": "Panel Title", "profile-update-interval": "6"])
         let res = SubscriptionCommands.importSubscription(
             rawInput: #"{"url":"https://panel.example.com/sub/x"}"#,
@@ -141,7 +141,7 @@ final class SubscriptionUserAgentTests: XCTestCase {
             prober: prober
         )
         XCTAssertFalse(res.isError)
-        let sub = storedSub()
+        let sub = try storedSub()
         XCTAssertEqual(sub["name"]?.stringValue, "Panel Title")
         XCTAssertEqual(sub["updateIntervalHours"]?.intValue, 6)
     }
@@ -170,7 +170,7 @@ final class SubscriptionUserAgentTests: XCTestCase {
         )
         XCTAssertFalse(background.isError, "\(background.payload)")
         XCTAssertEqual(prober.userAgents, [.v2rayn, .v2rayn])
-        XCTAssertEqual(storedSub()["userAgent"]?.stringValue, "v2rayn")
+        XCTAssertEqual(try storedSub()["userAgent"]?.stringValue, "v2rayn")
     }
 
     func testRefreshWithNewUserAgentReloadsAndPersists() throws {
@@ -182,19 +182,19 @@ final class SubscriptionUserAgentTests: XCTestCase {
         XCTAssertFalse(res.isError, "\(res.payload)")
         XCTAssertEqual(res.payload["addedCount"]?.intValue, 1)
         XCTAssertEqual(prober.userAgents, [.v2rayng])
-        XCTAssertEqual(storedSub()["userAgent"]?.stringValue, "v2rayng")
+        XCTAssertEqual(try storedSub()["userAgent"]?.stringValue, "v2rayng")
 
         // Switching back to the default drops the key again.
         let back = SubscriptionCommands.refreshSubscription(
             rawInput: #"{"id":"\#(id)","userAgent":"nukero"}"#, paths: paths, prober: prober
         )
         XCTAssertFalse(back.isError)
-        XCTAssertNil(storedSub()["userAgent"])
+        XCTAssertNil(try storedSub()["userAgent"])
     }
 
     func testFailedChangeKeepsOldListAndOldUserAgent() throws {
         let id = try importOne(userAgent: "v2rayn")
-        let before = ServerStore.load(paths: paths, persistIfMigrated: false)["servers"]?.arrayValue?.count
+        let before = try ServerStore.load(paths: paths)["servers"]?.arrayValue?.count
 
         for body in ["", "<!doctype html><html><body>blocked</body></html>", "proxies:\n - name: a"] {
             let prober = UARecordingProber(.success(SubscriptionFetchResult(statusCode: 200, headers: [:], body: body)))
@@ -202,8 +202,8 @@ final class SubscriptionUserAgentTests: XCTestCase {
                 rawInput: #"{"id":"\#(id)","userAgent":"v2rayng"}"#, paths: paths, prober: prober
             )
             XCTAssertTrue(res.isError)
-            XCTAssertEqual(storedSub()["userAgent"]?.stringValue, "v2rayn", "failed attempt must not store the new id")
-            XCTAssertEqual(ServerStore.load(paths: paths, persistIfMigrated: false)["servers"]?.arrayValue?.count, before)
+            XCTAssertEqual(try storedSub()["userAgent"]?.stringValue, "v2rayn", "failed attempt must not store the new id")
+            XCTAssertEqual(try ServerStore.load(paths: paths)["servers"]?.arrayValue?.count, before)
         }
 
         // Unknown id: rejected before any fetch.
@@ -229,12 +229,12 @@ final class SubscriptionUserAgentTests: XCTestCase {
         let id = try importOne()
         let prober = okProber([link1], headers: ["profile-update-interval": "3"])
         _ = SubscriptionCommands.refreshSubscription(rawInput: #"{"id":"\#(id)"}"#, paths: paths, prober: prober)
-        XCTAssertEqual(storedSub()["updateIntervalHours"]?.intValue, 3)
+        XCTAssertEqual(try storedSub()["updateIntervalHours"]?.intValue, 3)
     }
 
     func testStoredUnknownIdFallsBackToDefault() throws {
         let id = try importOne()
-        var store = ServerStore.load(paths: paths, persistIfMigrated: false)
+        var store = try ServerStore.load(paths: paths)
         var subs = store["subscriptions"]?.arrayValue ?? []
         var obj = subs[0].objectValue ?? [:]
         obj["userAgent"] = .string("hand-edited")

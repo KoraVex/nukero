@@ -6,6 +6,7 @@ Thanks for your interest in contributing to **Nukero**! Before opening a pull re
 
 - **macOS 14.0+ (Sonoma or newer)** on **Apple Silicon (`arm64`)**
 - **Xcode Command Line Tools** (`xcode-select --install`, Swift 5.9+)
+- **Node.js** for the local Sheets and mail receiver tests
 - **System `python3`** (used only for repository contract tests; not bundled in the app)
 
 Homebrew is **not** required. Pinned third-party binaries (`sing-box`, `Xray-core`) and the pinned Go toolchain for `nukero-awg` are fetched and verified by SHA-256 via `scripts/fetch-third-party.sh` and `scripts/fetch-build-tools.sh`.
@@ -32,9 +33,8 @@ Run the full check suite before submitting a pull request (matches `.github/work
 pfctl -n -v -f src/pf/nukero.pf.conf && pfctl -n -v -f src/pf/nukero-captive.pf.conf
 
 # 2. Shell script syntax
-for file in install.sh uninstall.sh update.sh scripts/*.sh src/pf/nukero-pf-boot.sh src/browser/nukero-browser app/NukeroApp/build_app.sh tests/live_test.sh wrappers/claude wrappers/zshrc_snippet.sh; do
-    bash -n "$file" || exit 1
-done
+bash scripts/check-shell-syntax.sh
+node services/feedback/test.cjs
 
 # 3. C helpers (strict warnings as errors)
 clang -Wall -Wextra -Werror -o /tmp/nukero-exec-check src/nukero_exec.c && rm -f /tmp/nukero-exec-check

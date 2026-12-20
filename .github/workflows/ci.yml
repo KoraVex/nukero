@@ -25,7 +25,8 @@ jobs:
 
       - name: Validate Bash, PF syntax, and C helper compilation
         run: |
-          bash -n install.sh uninstall.sh update.sh scripts/*.sh src/pf/nukero-pf-boot.sh src/browser/nukero-browser app/NukeroApp/build_app.sh tests/live_test.sh wrappers/claude wrappers/zshrc_snippet.sh
+          bash scripts/check-shell-syntax.sh
+          node services/feedback/test.cjs
           pfctl -n -v -f src/pf/nukero.pf.conf
           pfctl -n -v -f src/pf/nukero-captive.pf.conf
           clang -Wall -Wextra -Werror -O2 -arch arm64 -o /tmp/nukero-exec src/nukero_exec.c

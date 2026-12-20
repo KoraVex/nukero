@@ -252,6 +252,7 @@ public struct SystemStatus: Codable, Equatable, Sendable {
     public let pfActive: Bool?
     public let utunActive: Bool?
     public let coresAlive: Bool?
+    public let pfReadable: Bool?
     public let pfEnabled: Bool
     public let pfRulesCount: Int
     public let pfBlockedPackets: Int
@@ -263,8 +264,20 @@ public struct SystemStatus: Codable, Equatable, Sendable {
     public let conflictingDns: [String]?
     public let dnsWarnings: [String]?
     public let networkWarnings: [String]?
-    public let exitIp: String?
-    public let exitLocation: String?
+    public private(set) var exitIp: String?
+    public private(set) var exitLocation: String?
+
+    public func retainingExit(from previous: SystemStatus) -> SystemStatus {
+        var current = self
+        current.exitIp = previous.exitIp
+        current.exitLocation = previous.exitLocation
+        return current
+    }
+
+    public var tunnelConfirmed: Bool {
+        pfReadable != false && isProtectionOn && pfEnabled && pfActive == true && utunActive == true && utunInterface == "utun99"
+            && singboxRunning.running && upstreamProcess.running && coresAlive != false && captivePauseActive != true
+    }
     public let relayIp: String?
     public let activeServerId: String?
     public let activeServerName: String?
@@ -313,6 +326,7 @@ public struct SystemStatus: Codable, Equatable, Sendable {
         self.pfActive = pfActive
         self.utunActive = utunActive
         self.coresAlive = coresAlive
+        self.pfReadable = nil
         self.pfEnabled = pfEnabled
         self.pfRulesCount = pfRulesCount
         self.pfBlockedPackets = pfBlockedPackets
@@ -344,6 +358,7 @@ public struct SystemStatus: Codable, Equatable, Sendable {
         case pfActive
         case utunActive
         case coresAlive
+        case pfReadable
         case pfEnabled
         case pfRulesCount
         case pfBlockedPackets
@@ -389,6 +404,7 @@ public struct SystemStatus: Codable, Equatable, Sendable {
             ?? legacy.decodeIfPresent(Bool.self, forKey: .utunActive)
         coresAlive = try container.decodeIfPresent(Bool.self, forKey: .coresAlive)
             ?? legacy.decodeIfPresent(Bool.self, forKey: .coresAlive)
+        pfReadable = try container.decodeIfPresent(Bool.self, forKey: .pfReadable)
         pfEnabled = try container.decode(Bool.self, forKey: .pfEnabled)
         pfRulesCount = try container.decode(Int.self, forKey: .pfRulesCount)
         pfBlockedPackets = try container.decode(Int.self, forKey: .pfBlockedPackets)

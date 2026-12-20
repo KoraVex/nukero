@@ -54,6 +54,7 @@ public struct CrashSummary: Codable, Equatable, Sendable {
 public struct FeedbackRecord: Codable, Equatable, Sendable {
     public var schema: Int = 1
     public var kind: FeedbackKind
+    public var eventId = UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "")
     public var installId: String
     public var appVersion: String
     public var macOSVersion: String

@@ -3,7 +3,7 @@ import Foundation
 /// Single source of truth for the CLI/backend version string; kept in sync with root `VERSION`
 /// and verified by `ContractTests`.
 public enum NukeroVersion {
-    public static let current = "1.5.0"
+    public static let current = "1.6.0"
 }
 
 /// Shared numeric and protocol constants.

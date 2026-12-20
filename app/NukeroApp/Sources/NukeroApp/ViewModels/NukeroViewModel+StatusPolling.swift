@@ -33,7 +33,7 @@ extension NukeroViewModel {
         if !utunUp && isProtectionActive && !isTogglingPower && !isTogglingPause {
             stateEpoch &+= 1
             exitIpTask?.cancel()
-            protectionState = .tunnelRecovering
+            statusError = L("Проверяем защиту…")
             serverFailoverController.resetHealthIndicators()
             scheduleStatusRefresh(fast: true)
         } else if utunUp && !isProtectionActive && !isTogglingPower && !isTogglingPause {
@@ -189,8 +189,8 @@ extension NukeroViewModel {
     /// again with backoff (`exitIPRetryDelays`) instead of leaving the row blank until the next
     /// periodic sync.
     func ensureExitIPResolution() {
-        guard status.isProtectionOn, (status.exitIp ?? "").isEmpty else {
-            if status.isProtectionOn { exitIPRetryCount = 0 }
+        guard isProtectionActive, (status.exitIp ?? "").isEmpty else {
+            if isProtectionActive { exitIPRetryCount = 0 }
             return
         }
         guard isAnyUIVisible, !isExitIPResolutionPending, !isTogglingPower, !isTogglingPause else { return }
@@ -211,53 +211,32 @@ extension NukeroViewModel {
     nonisolated static func shouldKeepExitIP(previous: SystemStatus, new: SystemStatus) -> Bool {
         guard (new.exitIp ?? "").isEmpty, new.isProtectionOn, previous.isProtectionOn,
               let prevIp = previous.exitIp, !prevIp.isEmpty else { return false }
-        return new.activeServerId == previous.activeServerId
+        return new.activeServerId != nil && new.activeServerId == previous.activeServerId
+            && new.captivePauseActive != true && previous.captivePauseActive != true
     }
 
     public func refreshStatus(fast: Bool = true, expectedEpoch: UInt64? = nil) async {
         let epoch = expectedEpoch ?? stateEpoch
+        guard epoch == stateEpoch else { return }
+        statusRequest &+= 1
+        let request = statusRequest
         do {
             let newStatus = try await service.fetchStatus(fast: fast)
-            guard epoch == stateEpoch, !Task.isCancelled else { return }
+            guard epoch == stateEpoch, request == statusRequest, !Task.isCancelled else { return }
 
             // The active server can change outside the app (CLI, netwatch, another window):
             // a remembered exit IP then belongs to the previous server and must not be kept.
-            if Self.shouldKeepExitIP(previous: self.status, new: newStatus), let prevIp = self.status.exitIp {
-                self.status = SystemStatus(
-                    isProtectionOn: newStatus.isProtectionOn,
-                    pfActive: newStatus.pfActive,
-                    utunActive: newStatus.utunActive,
-                    coresAlive: newStatus.coresAlive,
-                    pfEnabled: newStatus.pfEnabled,
-                    pfRulesCount: newStatus.pfRulesCount,
-                    pfBlockedPackets: newStatus.pfBlockedPackets,
-                    xrayRunning: newStatus.xrayRunning,
-                    singboxRunning: newStatus.singboxRunning,
-                    utunInterface: newStatus.utunInterface,
-                    conflictingTunnels: newStatus.conflictingTunnels,
-                    foreignSystemProxies: newStatus.foreignSystemProxies,
-                    conflictingDns: newStatus.conflictingDns,
-                    dnsWarnings: newStatus.dnsWarnings,
-                    networkWarnings: newStatus.networkWarnings,
-                    exitIp: prevIp,
-                    exitLocation: self.status.exitLocation,
-                    relayIp: newStatus.relayIp,
-                    activeServerId: newStatus.activeServerId,
-                    activeServerName: newStatus.activeServerName,
-                    clashApiUrl: newStatus.clashApiUrl,
-                    clashApiSecret: newStatus.clashApiSecret,
-                    pauseUntil: newStatus.pauseUntil,
-                    netwatchActive: newStatus.netwatchActive,
-                    captivePauseActive: newStatus.captivePauseActive,
-                    upstream: newStatus.upstream,
-                    failover: newStatus.failover
-                )
+            if statusError == nil, newStatus.tunnelConfirmed, status.tunnelConfirmed,
+               Self.shouldKeepExitIP(previous: status, new: newStatus) {
+                status = newStatus.retainingExit(from: status)
             } else {
-                self.status = newStatus
+                status = newStatus
             }
+            statusError = nil
+            lastSuccessfulStatusAt = Date()
 
             let activePauseEnd: Date?
-            if newStatus.isProtectionOn {
+            if newStatus.tunnelConfirmed {
                 activePauseEnd = nil
             } else if let ts = newStatus.pauseUntil, ts > Date().timeIntervalSince1970 {
                 activePauseEnd = Date(timeIntervalSince1970: ts)
@@ -267,10 +246,10 @@ extension NukeroViewModel {
                 activePauseEnd = nil
             }
 
-            let isCaptivePaused = !newStatus.isProtectionOn
+            let isCaptivePaused = !newStatus.tunnelConfirmed
                 && (activePauseEnd != nil || newStatus.captivePauseActive == true)
 
-            if newStatus.isProtectionOn {
+            if newStatus.tunnelConfirmed {
                 if let resolvedIp = self.status.exitIp, !resolvedIp.isEmpty {
                     self.protectionState = .on(exitIP: .resolved(resolvedIp))
                 } else if fast {
@@ -280,7 +259,7 @@ extension NukeroViewModel {
                 }
             } else if isCaptivePaused {
                 self.protectionState = .off
-            } else if newStatus.pfEnabled && newStatus.pfRulesCount > 0 {
+            } else if newStatus.pfEnabled && newStatus.pfActive == true {
                 self.protectionState = .tunnelRecovering
             } else {
                 self.protectionState = .off
@@ -290,7 +269,6 @@ extension NukeroViewModel {
                 active: protectionState.isProtectionActive,
                 recovering: protectionState.isTunnelRecovering
             )
-            self.statusError = nil
             self.lastPeriodicSyncAt = Date()
             reloadServersIfActiveChanged(statusActiveId: newStatus.activeServerId, fast: fast)
             serverFailoverController?.applyBackendFailover(newStatus.failover)
@@ -303,7 +281,7 @@ extension NukeroViewModel {
             )
             ensureExitIPResolution()
         } catch {
-            guard epoch == stateEpoch, !Task.isCancelled else { return }
+            guard epoch == stateEpoch, request == statusRequest, !Task.isCancelled else { return }
             // Preserve previous protectionState on transient CLI/lock errors instead of falsely showing .off.
             self.statusError = error.localizedDescription
         }

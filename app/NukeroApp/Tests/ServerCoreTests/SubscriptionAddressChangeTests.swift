@@ -49,8 +49,8 @@ final class SubscriptionAddressChangeTests: XCTestCase {
         return try XCTUnwrap(res.payload["subscriptionId"]?.stringValue)
     }
 
-    private func subRecord() -> [String: JSONValue] {
-        let store = ServerStore.load(paths: paths, persistIfMigrated: false)
+    private func subRecord() throws -> [String: JSONValue] {
+        let store = try ServerStore.load(paths: paths)
         return store["subscriptions"]?.arrayValue?.first?.objectValue ?? [:]
     }
 
@@ -82,14 +82,14 @@ final class SubscriptionAddressChangeTests: XCTestCase {
         let prober = URLMapProber()
         prober.responses[oldURL] = ok(["new-url": newURL])
         let subId = try importSub(prober)
-        XCTAssertEqual(subRecord()["url"]?.stringValue, oldURL, "a proposal never switches by itself")
-        XCTAssertEqual(subRecord()["pendingUrl"]?.stringValue, newURL)
+        XCTAssertEqual(try subRecord()["url"]?.stringValue, oldURL, "a proposal never switches by itself")
+        XCTAssertEqual(try subRecord()["pendingUrl"]?.stringValue, newURL)
 
         _ = refresh(subId, "", prober)
-        XCTAssertEqual(subRecord()["url"]?.stringValue, oldURL)
+        XCTAssertEqual(try subRecord()["url"]?.stringValue, oldURL)
         XCTAssertFalse(prober.fetched.contains(newURL), "the proposed address is not contacted before the owner agrees")
 
-        let list = SubscriptionCommands.listSubscriptions(paths: paths)
+        let list = try SubscriptionCommands.listSubscriptions(paths: paths)
         XCTAssertEqual(list.first?["pendingUrlHost"]?.stringValue, "new.example.com")
         let listJSON = String(decoding: try JSONValue.array(list).encodeData(), as: UTF8.self)
         XCTAssertFalse(listJSON.contains("token-new"))
@@ -103,17 +103,17 @@ final class SubscriptionAddressChangeTests: XCTestCase {
         // New address down: nothing switches.
         let failed = refresh(subId, #","urlChange":"accept""#, prober)
         XCTAssertTrue(failed.isError)
-        XCTAssertEqual(subRecord()["url"]?.stringValue, oldURL)
-        XCTAssertEqual(subRecord()["pendingUrl"]?.stringValue, newURL)
+        XCTAssertEqual(try subRecord()["url"]?.stringValue, oldURL)
+        XCTAssertEqual(try subRecord()["pendingUrl"]?.stringValue, newURL)
 
         // New address answers with a valid list: switch.
         prober.responses[newURL] = ok()
         let res = refresh(subId, #","urlChange":"accept""#, prober)
         XCTAssertFalse(res.isError, "\(res.payload)")
         XCTAssertEqual(res.payload["switchedAddress"]?.boolValue, true)
-        XCTAssertEqual(subRecord()["url"]?.stringValue, newURL)
-        XCTAssertNil(subRecord()["pendingUrl"])
-        XCTAssertEqual(subRecord()["urlHost"]?.stringValue, "new.example.com")
+        XCTAssertEqual(try subRecord()["url"]?.stringValue, newURL)
+        XCTAssertNil(try subRecord()["pendingUrl"])
+        XCTAssertEqual(try subRecord()["urlHost"]?.stringValue, "new.example.com")
     }
 
     func testDeclinedProposalIsNotShownAgainUntilItChanges() throws {
@@ -121,13 +121,13 @@ final class SubscriptionAddressChangeTests: XCTestCase {
         prober.responses[oldURL] = ok(["new-url": newURL])
         let subId = try importSub(prober)
         XCTAssertFalse(refresh(subId, #","urlChange":"decline""#, prober).isError)
-        XCTAssertNil(subRecord()["pendingUrl"])
+        XCTAssertNil(try subRecord()["pendingUrl"])
         _ = refresh(subId, "", prober)
-        XCTAssertNil(subRecord()["pendingUrl"], "the same declined address is not proposed again")
+        XCTAssertNil(try subRecord()["pendingUrl"], "the same declined address is not proposed again")
 
         prober.responses[oldURL] = ok(["new-domain": "other.example.com"])
         _ = refresh(subId, "", prober)
-        XCTAssertEqual(subRecord()["pendingUrl"]?.stringValue, "https://other.example.com/sub/token-old")
+        XCTAssertEqual(try subRecord()["pendingUrl"]?.stringValue, "https://other.example.com/sub/token-old")
     }
 
     func testFallbackIsUsedOnlyAfterApprovalAndNeverReplacesTheAddress() throws {
@@ -135,7 +135,7 @@ final class SubscriptionAddressChangeTests: XCTestCase {
         prober.responses[oldURL] = ok(["fallback-url": backupURL])
         prober.responses[backupURL] = ok()
         let subId = try importSub(prober)
-        XCTAssertEqual(subRecord()["pendingFallbackUrl"]?.stringValue, backupURL)
+        XCTAssertEqual(try subRecord()["pendingFallbackUrl"]?.stringValue, backupURL)
 
         // Main address down, fallback only proposed: not used.
         prober.responses[oldURL] = .failure(URLError(.timedOut))
@@ -143,13 +143,13 @@ final class SubscriptionAddressChangeTests: XCTestCase {
         XCTAssertFalse(prober.fetched.contains(backupURL))
 
         XCTAssertFalse(refresh(subId, #","fallback":"accept""#, prober).isError)
-        XCTAssertEqual(subRecord()["fallbackUrl"]?.stringValue, backupURL)
-        XCTAssertNil(subRecord()["pendingFallbackUrl"])
+        XCTAssertEqual(try subRecord()["fallbackUrl"]?.stringValue, backupURL)
+        XCTAssertNil(try subRecord()["pendingFallbackUrl"])
 
         let res = refresh(subId, "", prober)
         XCTAssertFalse(res.isError, "\(res.payload)")
         XCTAssertEqual(res.payload["usedFallback"]?.boolValue, true)
-        XCTAssertEqual(subRecord()["url"]?.stringValue, oldURL, "a fallback never becomes the main address")
+        XCTAssertEqual(try subRecord()["url"]?.stringValue, oldURL, "a fallback never becomes the main address")
     }
 
     func testRejectsUnknownDecisionsAndAcceptWithoutProposal() throws {

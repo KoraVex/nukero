@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 
@@ -211,7 +212,11 @@ public final class FeedbackService {
     }
 
     public func sendFeedback(rating: Int, comment: String, replyTo: String, diagnostics: String?) async throws {
-        try await post(makeFeedbackRecord(rating: rating, comment: comment, replyTo: replyTo, diagnostics: diagnostics))
+        try await sendFeedback(makeFeedbackRecord(rating: rating, comment: comment, replyTo: replyTo, diagnostics: diagnostics))
+    }
+
+    func sendFeedback(_ record: FeedbackRecord) async throws {
+        try await post(record)
         promptState.lastRatedAt = now()
         persistPromptState()
     }
@@ -269,12 +274,17 @@ public final class FeedbackService {
     /// `requireAutoConsent`: the automatic path re-checks the owner's setting before EVERY request, so
     /// turning reports off while one is in flight stops the rest. The dashboard button (an explicit
     /// user action) sends with `false`.
+    private func eventID(_ key: String) -> String {
+        SHA256.hash(data: Data((installId + key).utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
     public func sendPendingCrashes(requireAutoConsent: Bool = false) async {
         let context = contextProvider()
         for crash in pendingCrashes {
             if requireAutoConsent && !autoReportsEnabled { return }
             let record = FeedbackRecord(
                 kind: .crash,
+                eventId: eventID("crash:" + crash.id),
                 installId: installId,
                 appVersion: crash.summary.version.isEmpty ? context.appVersion : crash.summary.version,
                 macOSVersion: context.macOSVersion,
@@ -299,15 +309,19 @@ public final class FeedbackService {
     func sendErrorDigestIfDue() async {
         let last = defaults.object(forKey: Self.lastDigestKey) as? Date ?? ledger.firstSeen
         guard now().timeIntervalSince(last) >= 24 * 3600 else { return }
-        let fresh = ledger.errors(since: last)
+        let cutoffKey = "feedbackPendingDigestCutoff"
+        let cutoff = defaults.object(forKey: cutoffKey) as? Date ?? now()
+        let fresh = ledger.errors(since: last).filter { $0.at <= cutoff }
         guard !fresh.isEmpty else {
-            defaults.set(now(), forKey: Self.lastDigestKey)
+            defaults.removeObject(forKey: cutoffKey)
+            defaults.set(cutoff, forKey: Self.lastDigestKey)
             return
         }
         let formatter = ISO8601DateFormatter()
         let context = contextProvider()
         let record = FeedbackRecord(
             kind: .errors,
+            eventId: eventID("digest:" + String(cutoff.timeIntervalSince1970)),
             installId: installId,
             appVersion: context.appVersion,
             macOSVersion: context.macOSVersion,
@@ -315,8 +329,10 @@ public final class FeedbackService {
             errors: fresh.suffix(30).map { "\(formatter.string(from: $0.at)) \($0.message)" }
         )
         guard autoReportsEnabled else { return }
+        defaults.set(cutoff, forKey: cutoffKey)
         if (try? await post(record)) != nil {
-            defaults.set(now(), forKey: Self.lastDigestKey)
+            defaults.removeObject(forKey: cutoffKey)
+            defaults.set(cutoff, forKey: Self.lastDigestKey)
         }
     }
 

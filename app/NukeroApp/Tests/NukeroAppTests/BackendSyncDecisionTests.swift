@@ -39,3 +39,86 @@ final class BackendSyncDecisionTests: XCTestCase {
         XCTAssertFalse(needed(installed: old, bundled: "", dev: false, workspace: nil))
     }
 }
+
+extension BackendSyncDecisionTests {
+    func testNativePayloadForSetupAndSync() throws {
+        let fm = FileManager.default
+        let resources = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = resources.appendingPathComponent("backend")
+        defer { try? fm.removeItem(at: resources) }
+        try fm.createDirectory(at: resources, withIntermediateDirectories: true)
+        let marker = root.appendingPathComponent("backend.sha256")
+        for path in BackendPayload.required {
+            let file = root.appendingPathComponent(path)
+            try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(release.utf8).write(to: file)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        }
+        func invalid() -> String? { BackendPayload.invalidComponent(resources: resources) }
+        XCTAssertNil(invalid())
+        for path in BackendPayload.required {
+            let file = root.appendingPathComponent(path)
+            let saved = resources.appendingPathComponent("saved")
+            try fm.moveItem(at: file, to: saved)
+            XCTAssertEqual(invalid(), path)
+            try fm.createSymbolicLink(at: file, withDestinationURL: saved)
+            XCTAssertEqual(invalid(), path)
+            try fm.removeItem(at: file)
+            try fm.moveItem(at: saved, to: file)
+            if BackendPayload.executables.contains(path) {
+                try fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+                XCTAssertEqual(invalid(), path)
+                try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+            }
+        }
+        XCTAssertNil(invalid())
+        try Data(String(repeating: "g", count: 64).utf8).write(to: marker)
+        XCTAssertEqual(invalid(), "backend.sha256")
+    }
+}
+
+extension BackendSyncDecisionTests {
+    /// Exercise the exact elevated shell as an ordinary user against an inert signed fixture.
+    func testProtectedCopyRejectsSubstitution() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let app = dir.appendingPathComponent("Fake App.app")
+        let mac = app.appendingPathComponent("Contents/MacOS")
+        let backend = app.appendingPathComponent("Contents/Resources/backend")
+        defer { try? fm.removeItem(at: dir) }
+        try fm.createDirectory(at: mac, withIntermediateDirectories: true)
+        try fm.createDirectory(at: backend, withIntermediateDirectories: true)
+        let source = dir.appendingPathComponent("main.c")
+        try Data("int main(void) { return 0; }".utf8).write(to: source)
+        XCTAssertEqual(try run("/usr/bin/clang", [source.path, "-o", mac.appendingPathComponent("Fixture").path]).0, 0)
+        let plist = ["CFBundleIdentifier": "com.example.fixture", "CFBundleExecutable": "Fixture", "CFBundlePackageType": "APPL"]
+        try PropertyListEncoder().encode(plist).write(to: app.appendingPathComponent("Contents/Info.plist"))
+        let installer = backend.appendingPathComponent("install.sh")
+        try Data("exit 42\n".utf8).write(to: installer)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: installer.path)
+
+        func run(_ exe: String, _ args: [String]) throws -> (Int32, String) {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: exe)
+            proc.arguments = args
+            let pipe = Pipe()
+            proc.standardError = pipe
+            try proc.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            proc.waitUntilExit()
+            return (proc.terminationStatus, String(decoding: data, as: UTF8.self))
+        }
+        let sign = ["--force", "--sign", "-", app.path]
+        XCTAssertEqual(try run("/usr/bin/codesign", sign).0, 0)
+        let details = try run("/usr/bin/codesign", ["-dvvv", app.path]).1
+        let hash = try XCTUnwrap(details.split(separator: "\n").first { $0.hasPrefix("CDHash=") }).dropFirst(7)
+        let args = ["-c", GitHubReleaseUpdater.stageBackend, "test", app.path, "cdhash H\"\(hash)\"", "install.sh"]
+        let accepted = try run("/bin/bash", args)
+        XCTAssertEqual(accepted.0, 42, accepted.1)
+        try Data("exit 43\n".utf8).write(to: installer)
+        XCTAssertEqual(try run("/usr/bin/codesign", sign).0, 0)
+        let refused = try run("/bin/bash", args)
+        XCTAssertNotEqual(refused.0, 0)
+        XCTAssertNotEqual(refused.0, 43)
+    }
+}

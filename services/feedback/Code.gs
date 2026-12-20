@@ -29,12 +29,26 @@ function doPost(e) {
     var rec = JSON.parse(raw);
     var problem = validate_(rec);
     if (problem) return reply_(400, problem);
-    if (!allow_(rec.installId)) return reply_(429, 'rate limited');
+    var lock = LockService.getScriptLock();
+    lock.waitLock(5000);
+    try {
+      var name = KINDS[rec.kind];
+      var sh = sheet_(name);
+      var col = HEADERS[name].length + 1;
+      var header = sh.getRange(1, col);
+      if (!header.getValue()) header.setValue('eventId');
+      else if (header.getValue() !== 'eventId') throw Error('unexpected schema');
+      var count = sh.getLastRow() - 1;
+      if (rec.eventId && count > 0 && sh.getRange(2, col, count, 1)
+          .createTextFinder(rec.eventId).matchEntireCell(true).findNext()) return reply_(200, 'ok');
+      if (!allow_(rec.installId)) return reply_(429, 'rate limited');
+      sh.appendRow(rowFor_(rec).concat([rec.eventId || '']).map(cell_));
+      SpreadsheetApp.flush();
+    } finally {
+      lock.releaseLock();
+    }
+    try { notify_(rec); } catch (mailError) { /* Already accepted. */ }
 
-    var sheetName = KINDS[rec.kind];
-    var row = rowFor_(rec);
-    sheet_(sheetName).appendRow(row.map(cell_));
-    notify_(rec);
     return reply_(200, 'ok');
   } catch (err) {
     return reply_(400, 'bad request');
@@ -50,6 +64,8 @@ function validate_(rec) {
   if (rec.schema !== 1) return 'schema';
   if (!KINDS.hasOwnProperty(rec.kind)) return 'kind';
   if (!/^[0-9A-Fa-f-]{36}$/.test(String(rec.installId || ''))) return 'installId';
+  if (rec.eventId !== undefined && (typeof rec.eventId !== 'string' ||
+      !/^[0-9a-f]{32}$/.test(rec.eventId))) return 'eventId';
   if (typeof rec.appVersion !== 'string' || rec.appVersion.length > 40) return 'appVersion';
   if (rec.kind === 'feedback') {
     var r = rec.rating;
@@ -58,27 +74,22 @@ function validate_(rec) {
   return null;
 }
 
+// Caller holds the script lock.
 function allow_(installId) {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(5000);
-  try {
-    var cache = CacheService.getScriptCache();
-    var key = 'i:' + installId;
-    var n = Number(cache.get(key) || 0);
-    if (n >= PER_INSTALL_PER_HOUR) return false;
+  var cache = CacheService.getScriptCache();
+  var key = 'i:' + installId;
+  var n = Number(cache.get(key) || 0);
+  if (n >= PER_INSTALL_PER_HOUR) return false;
 
-    var props = PropertiesService.getScriptProperties();
-    var day = Utilities.formatDate(new Date(), 'UTC', 'yyyy-MM-dd');
-    var dayKey = 'day:' + day;
-    var total = Number(props.getProperty(dayKey) || 0);
-    if (total >= GLOBAL_PER_DAY) return false;
+  var props = PropertiesService.getScriptProperties();
+  var day = Utilities.formatDate(new Date(), 'UTC', 'yyyy-MM-dd');
+  var dayKey = 'day:' + day;
+  var total = Number(props.getProperty(dayKey) || 0);
+  if (total >= GLOBAL_PER_DAY) return false;
 
-    cache.put(key, String(n + 1), 3600);
-    props.setProperty(dayKey, String(total + 1));
-    return true;
-  } finally {
-    lock.releaseLock();
-  }
+  cache.put(key, String(n + 1), 3600);
+  props.setProperty(dayKey, String(total + 1));
+  return true;
 }
 
 function rowFor_(rec) {

@@ -157,7 +157,7 @@ CURRENT_FRONTEND_HASH="$(compute_frontend_hash)"
 INSTALLED_FRONTEND_HASH="$(read_trimmed_file "${INSTALLED_FRONTEND_HASH_FILE}")"
 
 NEEDS_BACKEND_UPDATE=0
-if [[ "${FORCE_BACKEND}" -eq 1 || -z "${INSTALLED_BACKEND_HASH}" || "${CURRENT_BACKEND_HASH}" != "${INSTALLED_BACKEND_HASH}" ]]; then
+if [[ -e /usr/local/etc/nukero/backend.pending || "${FORCE_BACKEND}" -eq 1 || -z "${INSTALLED_BACKEND_HASH}" || "${CURRENT_BACKEND_HASH}" != "${INSTALLED_BACKEND_HASH}" ]]; then
     NEEDS_BACKEND_UPDATE=1
 fi
 
@@ -289,8 +289,9 @@ APPLESCRIPT
         BACKEND_STAGE_ROOT=""
     fi
 
-    if pgrep -x nukero-xray >/dev/null 2>&1 || pgrep -x nukero-singbox >/dev/null 2>&1 || ifconfig utun99 >/dev/null 2>&1; then
-        echo "    [i] Active VPN detected: reconnect Nukero (Off -> On) to apply updated backend binaries/configs cleanly."
+    if [[ -e /usr/local/etc/nukero/backend.pending || "$(read_trimmed_file "$INSTALLED_BACKEND_HASH_FILE")" != "$CURRENT_BACKEND_HASH" ]]; then
+        echo "[!] Backend verification incomplete. Retry installation." >&2
+        exit 1
     fi
 else
     echo "    ✓ Backend files unchanged (${CURRENT_BACKEND_HASH:0:12}); Touch ID elevation skipped."

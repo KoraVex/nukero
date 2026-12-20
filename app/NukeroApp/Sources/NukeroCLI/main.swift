@@ -257,7 +257,7 @@ private func runFailoverBackups(_ args: [String], usage: String) throws -> Int32
     let saved: (order: [String]?, excluded: [String])
     do {
         saved = try StateLock.withLock(timeout: 15.0) {
-            let store = ServerStore.load(persistIfMigrated: false)
+            let store = try ServerStore.load()
             let knownIds = Set((store["servers"]?.arrayValue ?? []).compactMap { $0.objectValue?["id"]?.stringValue })
             let request = try FailoverSettings.parseBackupsRequest(raw, knownIds: knownIds)
             try FailoverSettings.writeBackups(order: request.order, excluded: request.excluded)
@@ -612,7 +612,7 @@ private func runServer(_ args: [String]) throws -> Int32 {
                 throw CLIError.usage("Usage: nukero server list [--json]")
             }
         }
-        let servers = ServerCommands.listServers()
+        let servers = try ServerCommands.listServers()
         if isJSON {
             try printJSON(.array(servers), pretty: true)
             return 0
@@ -742,7 +742,7 @@ private func runServer(_ args: [String]) throws -> Int32 {
                 throw CLIError.usage("Usage: nukero server sub-list [--json]")
             }
         }
-        let subs = SubscriptionCommands.listSubscriptions()
+        let subs = try SubscriptionCommands.listSubscriptions()
         if isJSON {
             try printJSON(.array(subs), pretty: true)
             return 0
@@ -868,7 +868,7 @@ private func runServer(_ args: [String]) throws -> Int32 {
                 throw CLIError.usage("Invalid ping settings: \(error)")
             }
         }
-        let store = ServerStore.load(persistIfMigrated: false)
+        let store = try ServerStore.load()
         let servers = (store["servers"]?.arrayValue ?? []).compactMap { $0.objectValue }
         let activeId = store["activeId"]?.stringValue ?? ""
         let results = ServerCommands.pingServers(servers: servers, activeId: activeId, settings: settings)
@@ -910,11 +910,11 @@ private func runBackup(_ args: [String]) throws -> Int32 {
     }
     switch sub {
     case "export":
-        let rawInput = try BoundedStdin.read(maxBytes: 2 * 1024 * 1024)
+        let rawInput = try BoundedStdin.read(maxBytes: BackupLimits.exportRequest)
         let out = BackupArchive.exportBackup(rawInput: rawInput)
         return try emitServerOutcome(out, pretty: !out.isError)
     case "restore":
-        let rawInput = try BoundedStdin.read(maxBytes: 4 * 1024 * 1024)
+        let rawInput = try BoundedStdin.read(maxBytes: BackupLimits.restoreRequest)
         let out = BackupArchive.restoreBackup(rawInput: rawInput)
         return try emitServerOutcome(out, pretty: !out.isError)
     default:
@@ -933,6 +933,10 @@ private func runInternal(_ args: [String]) throws -> Int32 {
     let rest = Array(args.dropFirst())
 
     switch sub {
+    case "migrate-store":
+        guard rest.isEmpty else { throw CLIError.usage("Usage: nukero internal migrate-store") }
+        try ServerStore.migrate()
+        return 0
     case "render-configs":
         if !rest.isEmpty {
             throw CLIError.usage("Usage: nukero internal render-configs")

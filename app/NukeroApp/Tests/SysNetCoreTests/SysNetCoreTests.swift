@@ -6,6 +6,8 @@ final class FakeSystem: CommandRunner, @unchecked Sendable {
     var ifconfigOutput = ""
     var serviceOrder = ""
     var dns: [String: [String]] = [:]
+    var failRead: Set<String> = []
+    var ignoreSet: Set<String> = []
     var failSet: Set<String> = []
     var pfctlResult = CommandOutput(status: 0, stdout: "")
     private(set) var calls: [[String]] = []
@@ -20,9 +22,11 @@ final class FakeSystem: CommandRunner, @unchecked Sendable {
             case "-listnetworkserviceorder":
                 return CommandOutput(status: 0, stdout: serviceOrder)
             case "-getdnsservers":
+                if failRead.contains(args[1]) { return CommandOutput(status: 1, stdout: "") }
                 let servers = dns[args[1]] ?? []
                 return CommandOutput(status: 0, stdout: servers.isEmpty ? "There aren't any DNS Servers set on \(args[1]).\n" : servers.joined(separator: "\n") + "\n")
             case "-setdnsservers":
+                if ignoreSet.contains(args[1]) { return CommandOutput(status: 0, stdout: "") }
                 if failSet.contains(args[1]) { return CommandOutput(status: 1, stdout: "", stderr: "denied") }
                 dns[args[1]] = args[2] == "Empty" ? [] : Array(args.dropFirst(2))
                 return CommandOutput(status: 0, stdout: "")
@@ -158,10 +162,64 @@ final class SysNetCoreTests: XCTestCase {
         XCTAssertEqual(sys.flushes, 2)
     }
 
+    func testReadFailureAbortsBeforeFirstWrite() {
+        let sys = fake()
+        sys.failRead = ["iPhone USB"]
+        XCTAssertFalse(dns(sys).sync().ok)
+        XCTAssertTrue(sys.sets.isEmpty)
+    }
+
+    func testCorruptBackupIsPreserved() throws {
+        let sys = fake()
+        let file = tmp.appendingPathComponent("dns_backup.json")
+        let bytes = Data(#"{"Wi-Fi":123}"#.utf8)
+        try bytes.write(to: file)
+        XCTAssertFalse(dns(sys).sync().ok)
+        XCTAssertFalse(dns(sys).restore().ok)
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+        XCTAssertTrue(sys.sets.isEmpty)
+    }
+
+    func testPartialRestoreRetainsOnlyOutstandingServicesAndRetries() throws {
+        let sys = fake()
+        sys.dns["Wi-Fi"] = ["192.168.1.1"]
+        XCTAssertTrue(dns(sys).sync().ok)
+        sys.failSet = ["Wi-Fi"]
+        XCTAssertFalse(dns(sys).restore().ok)
+        XCTAssertEqual(try backup(), ["Wi-Fi": ["192.168.1.1"]])
+        XCTAssertEqual(sys.dns["iPhone USB"], [])
+        sys.failSet = []
+        XCTAssertTrue(dns(sys).restore().ok)
+        XCTAssertEqual(sys.dns["Wi-Fi"], ["192.168.1.1"])
+    }
+
+    func testRestoreRespectsOwnerChangesAndKeepsUnavailableEntry() throws {
+        let sys = fake()
+        XCTAssertTrue(dns(sys).sync().ok)
+        sys.dns["Wi-Fi"] = ["9.9.9.9"]
+        sys.failRead = ["iPhone USB"]
+        XCTAssertFalse(dns(sys).restore().ok)
+        XCTAssertEqual(sys.dns["Wi-Fi"], ["9.9.9.9"])
+        XCTAssertEqual(try backup(), ["iPhone USB": []])
+    }
+
+    func testSetFailureAndFalseSuccessAreReported() throws {
+        let sys = fake()
+        sys.failSet = ["Wi-Fi"]
+        XCTAssertFalse(dns(sys).sync().ok)
+        sys.failSet = []
+        sys.ignoreSet = ["Wi-Fi"]
+        XCTAssertFalse(dns(sys).sync().ok)
+        sys.ignoreSet = ["iPhone USB"]
+        XCTAssertFalse(dns(sys).restore().ok)
+        XCTAssertEqual(try backup(), ["iPhone USB": []])
+    }
+
     func testSyncReportsFailedBackupWrite() {
         let sys = fake()
         sys.dns = ["Wi-Fi": ["192.168.1.1"]]
-        let blocked = SystemDNS(runner: sys, managedServer: "1.1.1.1", backupPath: "/dev/null/dns_backup.json").sync()
+        let blocked = SystemDNS(runner: sys, managedServer: "1.1.1.1", backupPath: tmp.appendingPathComponent(String(repeating: "a", count: 252)).path).sync()
+        XCTAssertTrue(sys.sets.isEmpty)
         XCTAssertFalse(blocked.ok)
         XCTAssertTrue(blocked.message.hasPrefix("Failed saving DNS backup"))
     }
@@ -276,6 +334,7 @@ final class KillSwitchHealthTests: XCTestCase {
             args.contains("rules") || args == ["-sr"] ? CommandOutput(status: 124, stdout: "", timedOut: true)
                                    : CommandOutput(status: 0, stdout: "Status: Disabled\n")
         }
+        XCTAssertFalse(PFControl.getStatus(runner: runner).readable)
         XCTAssertEqual(PFControl.killSwitchHealth(runner: runner),
                        .unknown("pfctl -sr timed out, pfctl -a nukero -s rules timed out"))
     }
@@ -283,7 +342,7 @@ final class KillSwitchHealthTests: XCTestCase {
 
 /// Answers every `pfctl` call (also through `sudo -n` when tests run unprivileged) from a closure.
 private struct ScriptedPfctl: CommandRunner {
-    let answer: ([String]) -> CommandOutput
+    let answer: @Sendable ([String]) -> CommandOutput
 
     func run(_ path: String, _ args: [String], timeout: TimeInterval) -> CommandOutput {
         let pfArgs = (path as NSString).lastPathComponent == "sudo" ? Array(args.dropFirst(2)) : args

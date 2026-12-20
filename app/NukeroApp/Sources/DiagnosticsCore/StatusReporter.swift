@@ -51,7 +51,9 @@ public enum StatusReporter {
         let sbProc = DaemonStatusReader.getSingboxProcessStatus(runner: runner)
         let utunInfo = DaemonStatusReader.getUtunStatus(runner: runner)
         var relayIP = RelayEndpointResolver.getActiveRelayIP(paths: paths, prober: prober)
-        let isOn = pfInfo.enabled && pfInfo.anchorLoaded && sbProc.running && engineProc.running
+        let pfActive = pfInfo.readable && pfInfo.enabled && pfInfo.mainAnchorLinked && pfInfo.hasGlobalKillswitch
+        let utunActive = utunInfo.active && utunInfo.interface == "utun99" && utunInfo.ip == "172.19.0.1"
+        let isOn = pfActive && sbProc.running && engineProc.running && utunActive
 
         var proxyInfo: [String: JSONValue]? = nil
         if isOn && !fast {
@@ -103,8 +105,6 @@ public enum StatusReporter {
         let activePauseUntil: Int? = (!isOn && pauseTs != nil && Double(pauseTs ?? 0) > now) ? pauseTs : nil
         let captivePauseActive = (!isOn) && (pauseToken != nil || activePauseUntil != nil)
         let netwatchProc = DaemonStatusReader.getNetwatchProcessStatus(runner: runner)
-        let pfActive = pfInfo.enabled && pfInfo.anchorLoaded
-        let utunActive = utunInfo.active
         let coresAlive = sbProc.running && engineProc.running
 
         let (dnsConflicts, dnsWarnings) = NetworkConflicts.detectForeignDNSResolvers(timeout: 1.5, runner: runner)
@@ -112,12 +112,14 @@ public enum StatusReporter {
         let foreignProxies = NetworkConflicts.detectForeignSystemProxies(timeout: 1.5, runner: runner)
         let networkWarnings = NetworkConflicts.detectIPv6OnlyNetwork(timeout: 1.5, runner: runner)
 
+        var needsReconnect = fm.fileExists(atPath: paths.needsReconnectPath)
         var activeServerId: String? = nil
         var activeServerName: String? = nil
         if fm.fileExists(atPath: paths.serversFilePath),
            let data = try? Data(contentsOf: URL(fileURLWithPath: paths.serversFilePath)),
            let parsed = try? JSONValue.parse(data: data),
            let store = parsed.objectValue {
+            needsReconnect = needsReconnect || store["pendingConfigRevision"]?.stringValue != nil
             if let actId = store["activeId"]?.stringValue {
                 activeServerId = actId
                 if let srv = RelayEndpointResolver.findServerById(store: store, serverId: actId) {
@@ -160,6 +162,7 @@ public enum StatusReporter {
             "coresAlive": .bool(coresAlive),
             "netwatchActive": .bool(netwatchProc.running),
             "captivePauseActive": .bool(captivePauseActive),
+            "pfReadable": .bool(pfInfo.readable),
             "pfEnabled": .bool(pfInfo.enabled),
             "pfRulesCount": .int(Int64(pfInfo.rulesCount)),
             "pfBlockedPackets": .int(Int64(pfBlocked)),
@@ -191,7 +194,7 @@ public enum StatusReporter {
             "clashApiSecret": clashSecret.map(JSONValue.string) ?? .null,
             "pauseUntil": activePauseUntil.map { .int(Int64($0)) } ?? .null,
             "failover": FailoverSettings.statusBlock(paths: paths),
-            "needsReconnect": .bool(FileManager.default.fileExists(atPath: paths.needsReconnectPath)),
+            "needsReconnect": .bool(needsReconnect),
         ])
 
         var human = ""

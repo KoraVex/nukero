@@ -5,6 +5,7 @@ import NukeroSchema
 
 /// Parsed status of macOS Packet Filter (`pfctl`) and the `nukero` / `nukero/egress` anchors.
 public struct PFStatus: Equatable, Codable, Sendable {
+    public var readable = false
     public var enabled: Bool
     public var mainAnchorLinked: Bool
     public var anchorLoaded: Bool
@@ -108,14 +109,14 @@ public enum PFControl {
         }
 
         let resSr = runner.runPrivileged(pfctl, ["-sr"], timeout: 5.0)
-        if resSr.succeeded && resSr.stdout.contains("nukero") {
-            status.mainAnchorLinked = true
-        } else if let pfConf = try? String(contentsOfFile: paths.pfConfPath, encoding: .utf8),
-                  pfConf.contains("anchor \"nukero\"") {
-            status.mainAnchorLinked = true
+        status.mainAnchorLinked = resSr.succeeded && resSr.stdout.components(separatedBy: .newlines).contains {
+            let rule = $0.trimmingCharacters(in: .whitespaces)
+            return rule == "anchor \"nukero\"" || rule.hasPrefix("anchor \"nukero\" ")
         }
 
         let resRules = runner.runPrivileged(pfctl, ["-a", "nukero", "-s", "rules", "-v"], timeout: 5.0)
+        status.readable = resInfo.succeeded && resSr.succeeded && resRules.succeeded
+            && (status.enabled || resInfo.stdout.contains("Status: Disabled"))
         if resRules.succeeded {
             let rawLines = resRules.stdout.components(separatedBy: .newlines)
             status.blockedPackets = parseBlockedPackets(rawLines)

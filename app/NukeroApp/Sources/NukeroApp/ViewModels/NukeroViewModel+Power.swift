@@ -5,6 +5,10 @@ extension NukeroViewModel {
     // MARK: - Power Toggle (Two-Phase Activation + stateEpoch)
     public func toggleProtection(force: Bool = false) async {
         guard !isTogglingPower else { return }
+        if statusError != nil {
+            await refreshStatus(fast: true)
+            return
+        }
         let previousState = protectionState
         let targetState = force ? true : !isKillSwitchArmed
         stateEpoch &+= 1
@@ -21,12 +25,7 @@ extension NukeroViewModel {
                 pauseController.setPauseEndDate(nil)
                 await refreshStatus(fast: true, expectedEpoch: opEpoch)
                 guard opEpoch == stateEpoch else { return }
-                if isTogglingPower {
-                    // Fallback if fetchStatus transiently failed right after a successful turnOn()
-                    protectionState = service.isUtunInterfaceUp(name: "utun99")
-                        ? .on(exitIP: .loading)
-                        : .tunnelRecovering
-                }
+                if isTogglingPower { protectionState = previousState }
                 if isProtectionActive {
                     showToast(L("Защита Nukero активирована"), isError: false)
                     scheduleBackgroundExitIPResolution()
@@ -42,10 +41,8 @@ extension NukeroViewModel {
                 pauseController.setPauseEndDate(nil)
                 await refreshStatus(fast: true, expectedEpoch: opEpoch)
                 guard opEpoch == stateEpoch else { return }
-                if isTogglingPower {
-                    protectionState = .off
-                }
-                if !isKillSwitchArmed {
+                if isTogglingPower { protectionState = previousState }
+                if presentation == .off {
                     showToast(L("Защита отключена"), isError: false)
                 } else {
                     showToast(L("Не удалось подтвердить отключение защиты"), isError: true)

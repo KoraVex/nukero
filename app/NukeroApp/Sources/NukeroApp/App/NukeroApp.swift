@@ -2,6 +2,26 @@ import SwiftUI
 import AppKit
 
 @main
+enum NukeroEntry {
+    @MainActor static func main() {
+        let args = CommandLine.arguments
+        if args.count == 4, args[1] == "--monitor-update" {
+            guard getuid() != 0, let id = UUID(uuidString: args[2]), let parent = pid_t(args[3]), parent > 1 else { exit(2) }
+            let ok = UpdateTransaction.live.monitor(id: id, parent: parent) { target in
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+                process.arguments = [target.path]
+                do { try process.run() } catch { return false }
+                for _ in 0..<100 where process.isRunning { usleep(100_000) }
+                if process.isRunning { process.terminate(); return false }
+                return process.terminationStatus == 0
+            }
+            exit(ok ? 0 : 1)
+        }
+        NukeroApp.main()
+    }
+}
+
 public struct NukeroApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var vm = NukeroViewModel()
@@ -19,7 +39,7 @@ public struct NukeroApp: App {
             }
         } label: {
             HStack(spacing: 4) {
-                if let pauseEnd = vm.pauseEndDate, vm.isPauseActive {
+                if let pauseEnd = vm.pauseEndDate, vm.presentation == .paused {
                     TimelineView(.periodic(from: .now, by: 1.0)) { context in
                         HStack(spacing: VGPrimitives.Space.s4) {
                             Image(systemName: "clock.arrow.circlepath")

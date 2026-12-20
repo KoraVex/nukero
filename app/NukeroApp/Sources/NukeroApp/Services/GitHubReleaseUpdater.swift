@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import CryptoKit
+import Security
 import AppKit
 
 public struct GitHubReleaseAsset: Codable, Equatable {
@@ -247,7 +248,7 @@ public final class GitHubReleaseUpdater {
         guard compareSemanticVersions(latest, running) > 0 else {
             return .upToDate(currentVersion: running, latestVersion: latest)
         }
-        guard release.zipAsset != nil, release.sigAsset != nil else {
+        guard release.zipAsset != nil, release.sigAsset != nil, release.sha256Asset != nil else {
             return .noCompatibleBuild(latestVersion: latest)
         }
         return .updateAvailable(release)
@@ -269,22 +270,57 @@ public final class GitHubReleaseUpdater {
 
     // MARK: - Bundled Backend Skew Detection
     public var canInstallBundledBackend: Bool {
-        Bundle.main.url(forResource: "install.sh", withExtension: nil, subdirectory: "backend") != nil
+        Bundle.main.resourceURL != nil
     }
 
-    /// Embedded CPython the backend CLI runs on (scripts/fetch-third-party.sh → backend/third_party/python).
-    nonisolated static let bundledPythonRelativePath = "backend/third_party/python/bin/python3"
+    // Pin the running image, never a hash read from the mutable bundle on disk.
+    nonisolated static func runningCodeRequirement() -> String? {
+        var code: SecCode?
+        var image: SecStaticCode?
+        var info: CFDictionary?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
+              SecCodeCopyStaticCode(code, [], &image) == errSecSuccess, let image,
+              SecCodeCheckValidity(code, [], nil) == errSecSuccess,
+              SecCodeCopySigningInformation(image, [], &info) == errSecSuccess,
+              let hash = (info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data,
+              hash.count == 20 else { return nil }
+        return "cdhash H\"" + hash.map { String(format: "%02x", $0) }.joined() + "\""
+    }
 
-    public var bundledBackendHasPython: Bool {
-        guard let resources = Bundle.main.resourceURL else { return false }
-        return FileManager.default.isExecutableFile(
-            atPath: resources.appendingPathComponent(Self.bundledPythonRelativePath).path)
+    nonisolated static let stageBackend = #"""
+    set -euo pipefail
+    export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+    cd /
+    stage=$(mktemp -d /private/tmp/nukero-install.XXXXXXXX)
+    trap 'rm -rf "$stage"' EXIT
+    app="$stage/Nukero.app"
+    ditto --noacl "$1" "$app"
+    links=$(find "$app" ! -type d ! -type f -print)
+    [[ -z "$links" ]] || exit 3
+    codesign --verify --strict --deep -R="$2" "$app"
+    backend="$app/Contents/Resources/backend"
+    shift 2
+    for component in "$@"; do
+        [[ -s "$backend/$component" && -x "$backend/$component" ]] || { echo "$component" >&2; exit 3; }
+    done
+    /bin/bash "$backend/install.sh" --backend-only --bundled
+    """#
+
+    private var backendCheckGeneration = 0
+    private var didLaunchUI = false
+
+    func confirmLaunch() {
+        didLaunchUI = true
+        checkBundledBackendSync()
     }
 
     public func checkBundledBackendSync() {
+        backendCheckGeneration &+= 1
+        let generation = backendCheckGeneration
+        let pending = FileManager.default.fileExists(atPath: "/usr/local/etc/nukero/backend.pending")
         let installedHashPresent = !((try? String(contentsOfFile: installedBackendHashPath, encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-        backendInstalled = FileManager.default.fileExists(atPath: installedCLIPath) && installedHashPresent
+        backendInstalled = !pending && FileManager.default.fileExists(atPath: installedCLIPath) && installedHashPresent
         guard let bundledHashUrl = Bundle.main.url(forResource: "backend.sha256", withExtension: nil, subdirectory: "backend"),
               let bundledHash = try? String(contentsOf: bundledHashUrl, encoding: .utf8)
                 .trimmingCharacters(in: .whitespacesAndNewlines),
@@ -296,8 +332,23 @@ public final class GitHubReleaseUpdater {
         let installedHash = (try? String(contentsOfFile: installedBackendHashPath, encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
+        if didLaunchUI, FileManager.default.fileExists(atPath: UpdateTransaction.live.folder.path) {
+            let compatible = backendInstalled && installedHash == bundledHash
+            let cli = installedCLIPath
+            Task { [weak self] in
+                let ready = await Task.detached {
+                    compatible && Self.runProcess(cli, args: ["--version"], timeout: 5) == 0
+                }.value
+                guard let self, self.backendCheckGeneration == generation else { return }
+                if compatible && !ready {
+                    self.backendInstalled = false
+                    self.backendSyncNeeded = true
+                }
+                Task.detached { UpdateTransaction.live.finishLaunch(compatible: ready) }
+            }
+        }
         backendSyncNeeded = Self.bundledBackendSyncNeeded(
-            installedHash: installedHash,
+            installedHash: pending ? "" : installedHash,
             bundledHash: bundledHash,
             devRepoActive: devRepoActive,
             workspaceHash: workspaceBackendHash
@@ -306,32 +357,33 @@ public final class GitHubReleaseUpdater {
 
     public func installBundledBackendWithTouchID() async -> Bool {
         guard !isSyncingBackend else { return false }
-        guard let installScriptUrl = Bundle.main.url(forResource: "install.sh", withExtension: nil, subdirectory: "backend") else {
-            backendInstallError = L("В приложении нет установщика системных компонентов. Скачайте Nukero заново со страницы релизов.")
+        if let component = BackendPayload.invalidComponent(resources: Bundle.main.resourceURL) {
+            backendInstallError = L("Не удалось проверить компонент %@. Скачайте Nukero заново со страницы релизов.", component)
             return false
         }
-
-        // The nukero CLI runs on the CPython shipped inside the app; no Command Line Tools needed.
-        guard bundledBackendHasPython else {
-            backendInstallError = L("В приложении нет встроенного Python. Скачайте Nukero заново со страницы релизов.")
-            return false
-        }
-
         isSyncingBackend = true
         backendInstallError = nil
         defer { isSyncingBackend = false }
 
-        // Path is passed as argv (never interpolated into AppleScript/shell source) and quoted by AppleScript.
-        let scriptPath = installScriptUrl.path
+        let app = Bundle.main.bundleURL.path
+        guard let requirement = Self.runningCodeRequirement(),
+              await Task.detached(priority: .userInitiated, operation: {
+                  Self.runProcess("/usr/bin/codesign", args: ["--verify", "--strict", "--deep", "-R=" + requirement, app])
+              }).value == 0 else {
+            backendInstallError = L("Не удалось проверить компонент %@. Скачайте Nukero заново со страницы релизов.", "Nukero.app")
+            return false
+        }
         let appleScriptLines = [
             "on run argv",
-            "do shell script \"cd / && \" & quoted form of (item 1 of argv) & \" --backend-only\" with administrator privileges",
+            "set cmd to \"/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/bash -c\"",
+            "repeat with arg in argv",
+            "set cmd to cmd & \" \" & quoted form of (contents of arg)",
+            "end repeat",
+            "do shell script cmd with administrator privileges",
             "end run"
         ]
-        var osascriptArgs: [String] = []
-        for line in appleScriptLines { osascriptArgs += ["-e", line] }
-        osascriptArgs += ["--", scriptPath]
-        let finalArgs = osascriptArgs
+        let finalArgs = appleScriptLines.flatMap { ["-e", $0] }
+            + ["--", Self.stageBackend, "nukero-install", app, requirement] + BackendPayload.executables
 
         let result = await Task.detached(priority: .userInitiated) {
             Self.runProcessCapturing("/usr/bin/osascript", args: finalArgs)
@@ -481,7 +533,7 @@ public final class GitHubReleaseUpdater {
             return
         }
         guard let zipAsset = release.zipAsset,
-              let zipUrl = URL(string: zipAsset.browserDownloadUrl) else {
+              let zipUrl = URL(string: zipAsset.browserDownloadUrl), zipUrl.scheme == "https" else {
             installStage = .failed(L("В релизе не найден архив Nukero.app (.zip)"))
             return
         }
@@ -490,7 +542,7 @@ public final class GitHubReleaseUpdater {
             .appendingPathComponent("nukero-release-\(UUID().uuidString)")
         let zipLocalUrl = tempRoot.appendingPathComponent(zipAsset.name)
         let extractedDir = tempRoot.appendingPathComponent("extracted")
-        let applicationsStaging = "/Applications/.Nukero.app.staging.\(ProcessInfo.processInfo.processIdentifier)"
+        let applicationsStaging = "/Applications/.Nukero.app.staging.\(UUID().uuidString)"
 
         do {
             try FileManager.default.createDirectory(at: extractedDir, withIntermediateDirectories: true)
@@ -534,7 +586,7 @@ public final class GitHubReleaseUpdater {
             installStage = .verifying
 
             guard let sigAsset = release.sigAsset,
-                  let sigUrl = URL(string: sigAsset.browserDownloadUrl) else {
+                  let sigUrl = URL(string: sigAsset.browserDownloadUrl), sigUrl.scheme == "https" else {
                 installStage = .failed(L("В релизе отсутствует криптографическая подпись (.sig)"))
                 try? FileManager.default.removeItem(at: tempRoot)
                 return
@@ -542,7 +594,7 @@ public final class GitHubReleaseUpdater {
 
             let (sigDataRaw, sigResp) = try await Self.fetchSmallAsset(sigUrl)
             guard let sigHttp = sigResp as? HTTPURLResponse,
-                  (200..<300).contains(sigHttp.statusCode),
+                  sigHttp.statusCode == 200,
                   let sigString = String(data: sigDataRaw, encoding: .utf8),
                   Self.verifyReleaseSignature(data: zipData, signatureBase64: sigString) else {
                 installStage = .failed(L("Подпись Ed25519 не прошла проверку — обновление отклонено"))
@@ -550,24 +602,13 @@ public final class GitHubReleaseUpdater {
                 return
             }
 
-            if let shaAsset = release.sha256Asset,
-               let shaUrl = URL(string: shaAsset.browserDownloadUrl) {
-                let (shaData, shaResp) = try await Self.fetchSmallAsset(shaUrl)
-                if let shaHttp = shaResp as? HTTPURLResponse, (200..<300).contains(shaHttp.statusCode),
-                   let expectedRaw = String(data: shaData, encoding: .utf8) {
-                    let expectedHash = expectedRaw
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
-                        .components(separatedBy: .whitespaces)
-                        .first?
-                        .lowercased() ?? ""
-
-                    let actualHash = SHA256.hash(data: zipData).map { String(format: "%02x", $0) }.joined()
-                    guard !expectedHash.isEmpty, actualHash == expectedHash else {
-                        installStage = .failed(L("Контрольная сумма SHA-256 не совпадает"))
-                        try? FileManager.default.removeItem(at: tempRoot)
-                        return
-                    }
-                }
+            guard let shaAsset = release.sha256Asset, let shaUrl = URL(string: shaAsset.browserDownloadUrl),
+                  shaUrl.scheme == "https" else {
+                throw NukeroError.invalidConfig(L("Контрольная сумма SHA-256 не совпадает"))
+            }
+            let (shaData, shaResp) = try await Self.fetchSmallAsset(shaUrl)
+            guard Self.validChecksum(data: zipData, checksum: shaData, response: shaResp, name: zipAsset.name) else {
+                throw NukeroError.invalidConfig(L("Контрольная сумма SHA-256 не совпадает"))
             }
 
             // 3. Extract via ditto and stage onto /Applications volume
@@ -602,13 +643,8 @@ public final class GitHubReleaseUpdater {
                 return
             }
 
-            // Strip quarantine attribute before signature verification and launch
-            _ = await Task.detached(priority: .userInitiated) {
-                Self.runProcess("/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", newAppUrl.path])
-            }.value
-
             let signOk = await Task.detached(priority: .userInitiated) {
-                Self.runProcess("/usr/bin/codesign", args: ["--verify", "--deep", newAppUrl.path]) == 0
+                Self.runProcess("/usr/bin/codesign", args: ["--verify", "--deep", "--strict", newAppUrl.path]) == 0
             }.value
 
             guard signOk else {
@@ -621,10 +657,7 @@ public final class GitHubReleaseUpdater {
             try? FileManager.default.removeItem(atPath: applicationsStaging)
             let copyOk = await Task.detached(priority: .userInitiated) {
                 let ok = Self.runProcess("/usr/bin/ditto", args: [newAppUrl.path, applicationsStaging]) == 0
-                if ok {
-                    _ = Self.runProcess("/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", applicationsStaging])
-                }
-                return ok
+                return ok && Self.runProcess("/usr/bin/codesign", args: ["--verify", "--deep", "--strict", applicationsStaging]) == 0
             }.value
             try? FileManager.default.removeItem(at: tempRoot)
 
@@ -636,7 +669,9 @@ public final class GitHubReleaseUpdater {
 
             // 4. Atomic replacement with backup & bounded 10s PID wait, relaunch without -n
             installStage = .relaunching
-            _ = replaceAndRelaunch(stagedAppPath: applicationsStaging)
+            if !replaceAndRelaunch(stagedAppPath: applicationsStaging) {
+                try? FileManager.default.removeItem(atPath: applicationsStaging)
+            }
         } catch {
             downloadProgress = nil
             downloadNote = nil
@@ -644,6 +679,15 @@ public final class GitHubReleaseUpdater {
             try? FileManager.default.removeItem(at: tempRoot)
             try? FileManager.default.removeItem(atPath: applicationsStaging)
         }
+    }
+
+    nonisolated static func validChecksum(data: Data, checksum: Data, response: URLResponse, name: String) -> Bool {
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+              checksum.count <= 512, let text = String(data: checksum, encoding: .utf8) else { return false }
+        let fields = text.split(whereSeparator: { $0.isWhitespace })
+        guard fields.count == 1 || (fields.count == 2 && fields[1] == name) else { return false }
+        let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        return fields[0].lowercased() == actual
     }
 
     /// Fetches a small release asset (`.sig`, `.sha256`) with a short timeout and a few retries:
@@ -798,7 +842,7 @@ public final class GitHubReleaseUpdater {
         }
     }
 
-    nonisolated private static func runProcess(_ executable: String, args: [String]) -> Int32 {
+    nonisolated private static func runProcess(_ executable: String, args: [String], timeout: TimeInterval = 120) -> Int32 {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: executable)
         proc.arguments = args
@@ -806,7 +850,12 @@ public final class GitHubReleaseUpdater {
         proc.standardError = FileHandle.nullDevice
         do {
             try proc.run()
-            proc.waitUntilExit()
+            let deadline = ProcessInfo.processInfo.systemUptime + timeout
+            while proc.isRunning && ProcessInfo.processInfo.systemUptime < deadline { Thread.sleep(forTimeInterval: 0.05) }
+            if proc.isRunning {
+                proc.terminate()
+                return -1
+            }
             return proc.terminationStatus
         } catch {
             return -1
@@ -821,47 +870,13 @@ public final class GitHubReleaseUpdater {
     ) -> Bool {
         let pid = ProcessInfo.processInfo.processIdentifier
         let targetApp = "/Applications/Nukero.app"
-        let backupApp = "/Applications/.Nukero.app.backup.\(pid)"
-        let script = """
-        set -euo pipefail
-        OLD_PID="$1"
-        TARGET_APP="$2"
-        BACKUP_APP="$3"
-        STAGED_APP="$4"
-        SWAP_COMPLETED=0
-
-        rollback_on_exit() {
-            if [[ "${SWAP_COMPLETED}" -eq 0 && ! -d "${TARGET_APP}" && -d "${BACKUP_APP}" ]]; then
-                mv "${BACKUP_APP}" "${TARGET_APP}" 2>/dev/null || true
-            fi
-            rm -rf "${STAGED_APP}" 2>/dev/null || true
+        let transaction = UpdateTransaction.live
+        guard Bundle.main.bundleURL.path == targetApp, let executable = Bundle.main.executableURL,
+              let id = try? transaction.prepare(stage: URL(fileURLWithPath: stagedAppPath)) else {
+            if !terminateOnSuccess { try? FileManager.default.removeItem(atPath: stagedAppPath) }
+            installStage = .failed(L("Не удалось запустить замену приложения: %@", "Nukero.app"))
+            return false
         }
-        trap rollback_on_exit EXIT
-
-        for _ in $(seq 1 100); do
-            kill -0 "${OLD_PID}" 2>/dev/null || break
-            sleep 0.1
-        done
-        if kill -0 "${OLD_PID}" 2>/dev/null; then
-            kill -9 "${OLD_PID}" 2>/dev/null || true
-            sleep 0.2
-        fi
-        rm -rf "${BACKUP_APP}"
-        if [[ ! -x "${STAGED_APP}/Contents/MacOS/NukeroApp" ]]; then
-            exit 1
-        fi
-        if [[ -d "${TARGET_APP}" ]]; then
-            mv "${TARGET_APP}" "${BACKUP_APP}"
-        fi
-        if mv "${STAGED_APP}" "${TARGET_APP}"; then
-            SWAP_COMPLETED=1
-            rm -rf "${BACKUP_APP}"
-        else
-            [[ -d "${BACKUP_APP}" ]] && mv "${BACKUP_APP}" "${TARGET_APP}" || true
-            exit 1
-        fi
-        open "${TARGET_APP}"
-        """
         let logDir = (NSHomeDirectory() as NSString).appendingPathComponent("Library/Logs/Nukero")
         try? FileManager.default.createDirectory(atPath: logDir, withIntermediateDirectories: true)
         let logPath = (logDir as NSString).appendingPathComponent("github-update-relaunch.log")
@@ -876,7 +891,7 @@ public final class GitHubReleaseUpdater {
 
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: nohupPath)
-        proc.arguments = ["/bin/bash", "-c", script, "_", "\(pid)", targetApp, backupApp, stagedAppPath]
+        proc.arguments = [executable.path, "--monitor-update", id.uuidString, String(pid)]
         proc.standardInput = FileHandle.nullDevice
         proc.standardOutput = logHandle ?? FileHandle.nullDevice
         proc.standardError = logHandle ?? FileHandle.nullDevice
@@ -884,7 +899,7 @@ public final class GitHubReleaseUpdater {
         do {
             try proc.run()
         } catch {
-            try? FileManager.default.removeItem(atPath: stagedAppPath)
+            try? transaction.rollback(id: id)
             installStage = .failed(L("Не удалось запустить замену приложения: %@", "\(error.localizedDescription)"))
             return false
         }

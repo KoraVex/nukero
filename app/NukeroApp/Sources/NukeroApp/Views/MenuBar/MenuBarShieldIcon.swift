@@ -78,10 +78,10 @@ public enum MenuBarShieldIcon {
     /// Maps the live view model state to the corresponding `MenuBarShieldIcon.State`.
     @MainActor
     public static func state(for vm: NukeroViewModel, connectingFrame: Int = 0) -> State {
-        if vm.protectionState == .turningOn {
+        if vm.presentation == .checking {
             return .connecting(frame: min(max(connectingFrame, 0), 2))
         }
-        if vm.isTunnelRecovering || vm.status.hasHardConflicts || vm.statusError != nil {
+        if vm.isTunnelRecovering || vm.presentation == .unknown {
             return .error
         }
         if vm.isProtectionActive {
@@ -530,6 +530,7 @@ public struct MenuBarShieldLabel: View {
         Image(nsImage: icon)
             .renderingMode(icon.isTemplate ? .template : .original)
             .frame(width: 18, height: 18, alignment: .center)
+            .accessibilityLabel(vm.presentation.title + ". " + vm.protectionDetail)
             .task(id: vm.protectionState == .turningOn) {
                 guard vm.protectionState == .turningOn else {
                     connectingFrame = 0

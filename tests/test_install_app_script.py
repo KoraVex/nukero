@@ -26,6 +26,15 @@ def read(path):
 
 
 class TestInstallAppScript(unittest.TestCase):
+    def test_verify_only_rejects_bad_digest_before_signature_or_install(self):
+        with tempfile.TemporaryDirectory() as work:
+            result = subprocess.run(["bash", SCRIPT, "--verify-only"], cwd=work, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("SHA-256 mismatch", result.stderr)
+            self.assertNotIn("Downloading", result.stdout)
+            self.assertNotIn("--skip-signature", read(SCRIPT))
+            self.assertNotIn("com.apple.quarantine", read(SCRIPT))
+
     def test_bash_syntax_and_executable(self):
         res = subprocess.run(["bash", "-n", SCRIPT], capture_output=True, text=True, timeout=15)
         self.assertEqual(res.returncode, 0, res.stderr)

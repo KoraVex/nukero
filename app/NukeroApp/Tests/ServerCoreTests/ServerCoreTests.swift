@@ -400,7 +400,7 @@ final class ServerCoreTests: XCTestCase {
         // Activate id1 as user -> preferredId becomes id1
         let act1 = ServerCommands.activateServer(rawInput: id1, fromStdin: true, paths: paths, runner: runner, prober: prober, pollIntervalSec: 0)
         XCTAssertEqual(act1.exitCode, 0)
-        XCTAssertEqual(ServerStore.load(paths: paths)["preferredId"]?.stringValue, id1)
+        XCTAssertEqual(try ServerStore.load(paths: paths)["preferredId"]?.stringValue, id1)
 
         // Activate id2 as failover -> preferredId MUST stay id1
         let act2 = ServerCommands.activateServer(
@@ -412,7 +412,7 @@ final class ServerCoreTests: XCTestCase {
             pollIntervalSec: 0
         )
         XCTAssertEqual(act2.exitCode, 0)
-        let storeAfter = ServerStore.load(paths: paths)
+        let storeAfter = try ServerStore.load(paths: paths)
         XCTAssertEqual(storeAfter["activeId"]?.stringValue, id2)
         XCTAssertEqual(storeAfter["preferredId"]?.stringValue, id1)
 
@@ -457,7 +457,7 @@ final class ServerCoreTests: XCTestCase {
         XCTAssertEqual(clearRelay.exitCode, 0)
         let delOk = ServerCommands.deleteServer(rawId: id1, paths: paths, prober: prober)
         XCTAssertEqual(delOk.exitCode, 0)
-        XCTAssertEqual(ServerCommands.listServers(paths: paths, prober: prober).count, 1)
+        XCTAssertEqual(try ServerCommands.listServers(paths: paths, prober: prober).count, 1)
     }
 
     func testPingActiveAWGFromStatusAndTwoHopXrayEntryRelay() throws {

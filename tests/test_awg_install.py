@@ -81,7 +81,7 @@ class TestInstaller(unittest.TestCase):
         arm = step9.split("Bootstrapping daemons", 1)[1].split("\nfi\n", 1)[0]
         self.assertIn('launchctl disable "system/${OTHER_ENGINE_LABEL}"', arm)
         self.assertIn('launchctl bootout "system/${OTHER_ENGINE_LABEL}"', arm)
-        self.assertIn('launchctl kickstart -k "system/${ENGINE_LABEL}"', arm)
+        self.assertIn('nukero_start_if_needed "$ENGINE_LABEL"', arm)
         self.assertNotIn("system/com.nukero.xray", arm)
         self.assertLess(arm.index('disable "system/${OTHER_ENGINE_LABEL}"'), arm.index('bootstrap system "/Library/LaunchDaemons/${ENGINE_LABEL}.plist"'))
         # Disarmed branches keep both engines disabled.

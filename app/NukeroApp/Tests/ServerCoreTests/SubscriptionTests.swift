@@ -8,6 +8,7 @@ import XCTest
 private final class MockSubscriptionProber: BypassProbing, @unchecked Sendable {
     var fetchResult: Result<SubscriptionFetchResult, Error>
     var userAgents: [SubscriptionUserAgent] = []
+    var duringFetch: (() -> Void)?
 
     init(fetchResult: Result<SubscriptionFetchResult, Error>) {
         self.fetchResult = fetchResult
@@ -23,6 +24,7 @@ private final class MockSubscriptionProber: BypassProbing, @unchecked Sendable {
         timeout: TimeInterval
     ) -> Result<SubscriptionFetchResult, Error> {
         userAgents.append(userAgent)
+        duringFetch?()
         return fetchResult
     }
 }
@@ -42,7 +44,7 @@ final class SubscriptionTests: XCTestCase {
         try? FileManager.default.removeItem(at: tmpDir)
     }
 
-    func testSSRFValidatorRejectsUnsafeSchemesHostsAndIPs() {
+    func testSSRFValidatorRejectsUnsafeSchemesHostsAndIPs() throws {
         for badURL in [
             "http://example.com/sub",
             "file:///etc/passwd",
@@ -126,7 +128,7 @@ final class SubscriptionTests: XCTestCase {
         XCTAssertEqual(importRes.payload["importedCount"]?.intValue, 2)
 
         // 2. sub-list never exposes raw URL/token
-        let list = SubscriptionCommands.listSubscriptions(paths: paths)
+        let list = try SubscriptionCommands.listSubscriptions(paths: paths)
         XCTAssertEqual(list.count, 1)
         let listJSON = String(decoding: try JSONValue.array(list).encodeData(), as: UTF8.self)
         XCTAssertFalse(listJSON.contains("secret-token-xyz"))
@@ -134,7 +136,7 @@ final class SubscriptionTests: XCTestCase {
         XCTAssertEqual(list[0]["serverCount"]?.intValue, 2)
 
         // Mark Alpha as active & preferred, and rename Beta
-        var store = ServerStore.load(paths: paths, prober: prober)
+        var store = try ServerStore.load(paths: paths)
         var servers = (store["servers"]?.arrayValue ?? []).compactMap { $0.objectValue }
         let alphaId = servers.first(where: { $0["host"]?.stringValue == "203.0.113.10" })?["id"]?.stringValue ?? ""
         let betaIdx = servers.firstIndex(where: { $0["host"]?.stringValue == "203.0.113.20" })!
@@ -161,7 +163,7 @@ final class SubscriptionTests: XCTestCase {
         XCTAssertEqual(refreshRes.payload["updatedCount"]?.intValue, 1)
         XCTAssertEqual(refreshRes.payload["detachedCount"]?.intValue, 1)
 
-        let afterRefresh = ServerStore.load(paths: paths, prober: prober)
+        let afterRefresh = try ServerStore.load(paths: paths)
         XCTAssertEqual(afterRefresh["preferredId"]?.stringValue, alphaId, "preferredId must never change on refresh")
         let afterServers = (afterRefresh["servers"]?.arrayValue ?? []).compactMap { $0.objectValue }
         XCTAssertEqual(afterServers.count, 3)
@@ -179,13 +181,41 @@ final class SubscriptionTests: XCTestCase {
             prober: prober
         )
         XCTAssertTrue(badRefresh.isError)
-        XCTAssertEqual(ServerStore.load(paths: paths, prober: prober)["servers"]?.arrayValue?.count, 3)
+        XCTAssertEqual(try ServerStore.load(paths: paths)["servers"]?.arrayValue?.count, 3)
 
         // 5. Delete subscription removes Beta & Gamma, keeps detached Alpha
         let delRes = SubscriptionCommands.deleteSubscription(rawInput: #"{"id":"\#(subId)"}"#, paths: paths)
         XCTAssertFalse(delRes.isError)
         XCTAssertEqual(delRes.payload["removedCount"]?.intValue, 2)
-        XCTAssertEqual(ServerStore.load(paths: paths, prober: prober)["servers"]?.arrayValue?.count, 1)
-        XCTAssertEqual(SubscriptionCommands.listSubscriptions(paths: paths).count, 0)
+        XCTAssertEqual(try ServerStore.load(paths: paths)["servers"]?.arrayValue?.count, 1)
+        XCTAssertEqual(try SubscriptionCommands.listSubscriptions(paths: paths).count, 0)
+    }
+}
+
+extension SubscriptionTests {
+    func testOlderResponseCannotOverwriteNewerRefresh() throws {
+        let link = "vless://11111111-1111-4111-8111-111111111111@203.0.113.10:443?security=tls&sni=a.example.com#Test"
+        func stub(_ sni: String) -> MockSubscriptionProber {
+            MockSubscriptionProber(fetchResult: .success(SubscriptionFetchResult(
+                statusCode: 200, headers: [:], body: link.replacingOccurrences(of: "a.example.com", with: sni))))
+        }
+        let first = stub("old.example.com")
+        let imported = SubscriptionCommands.importSubscription(
+            rawInput: #"{"url":"https://panel.example.com/sub/example"}"#, paths: paths, prober: first)
+        let id = try XCTUnwrap(imported.payload["subscriptionId"]?.stringValue)
+        let request = #"{"id":"\#(id)"}"#
+        let file = URL(fileURLWithPath: paths.serversFilePath)
+        var committed: Data?
+        first.duringFetch = { [self] in
+            let newer = SubscriptionCommands.refreshSubscription(
+                rawInput: request, background: true, paths: paths, prober: stub("new.example.com"))
+            XCTAssertFalse(newer.isError)
+            committed = try? Data(contentsOf: file)
+        }
+        let stale = SubscriptionCommands.refreshSubscription(
+            rawInput: request, background: true, paths: paths, prober: first)
+        XCTAssertTrue(stale.isError)
+        XCTAssertNotNil(committed)
+        XCTAssertEqual(try Data(contentsOf: file), committed)
     }
 }

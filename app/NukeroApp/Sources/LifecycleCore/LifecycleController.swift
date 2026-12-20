@@ -55,18 +55,6 @@ public enum LifecycleController {
         ]))
     }
 
-    private static func activeServerProfile(
-        paths: NukeroPaths,
-        prober: BypassProbing
-    ) -> [String: JSONValue] {
-        let store = ServerStore.load(paths: paths, persistIfMigrated: false, prober: prober)
-        guard let activeId = store["activeId"]?.stringValue,
-              let srv = RelayEndpointResolver.findServerById(store: store, serverId: activeId) else {
-            return [:]
-        }
-        return srv
-    }
-
     private static func allEngineServices(paths: NukeroPaths) -> [String] {
         UpstreamEngineKind.allCases.map { UpstreamEngineRegistry.engineService($0, paths: paths) }
     }
@@ -76,8 +64,6 @@ public enum LifecycleController {
     /// Disarm PF kill-switch, stop sing-box and both upstream engines, and restore original system DNS.
     /// Every step runs even when an earlier one fails; the end state is verified against the kernel
     /// and the process table. Returns the problems found (empty when protection is fully off).
-    /// A DNS restore failure is only a warning: with the tunnel gone the pinned resolver is still
-    /// reachable directly.
     public static func disableProtectionCore(
         quiet: Bool = false,
         paths: NukeroPaths = .system,
@@ -162,6 +148,7 @@ public enum LifecycleController {
             backupPath: paths.dnsBackupPath
         )
         let dnsOutcome = dns.restore()
+        if !dnsOutcome.ok { problems.append(dnsOutcome.message) }
         if !quiet {
             if dnsOutcome.ok {
                 outLines.append("    ✓ \(dnsOutcome.message)")
@@ -232,6 +219,15 @@ public enum LifecycleController {
 
         let resolvedProber = prober ?? BypassProbeClient(paths: paths, runner: runner)
 
+        guard let serverStore = try? ServerStore.load(paths: paths) else {
+            errLines.append(ServerStore.readFailure)
+            return result(1)
+        }
+        if FileManager.default.fileExists(atPath: paths.serversFilePath),
+           RelayEndpointResolver.findServerById(store: serverStore, serverId: serverStore["activeId"]?.stringValue) == nil {
+            errLines.append("[!] Select a server before enabling protection")
+            return result(1)
+        }
         // Guard against active third-party VPN tunnels, FakeIP DNS, or foreign system proxies.
         let (dnsConflicts, dnsWarnings) = NetworkConflicts.detectForeignDNSResolvers(timeout: 1.5, runner: runner)
         if !force {
@@ -271,6 +267,15 @@ public enum LifecycleController {
 
         // 1. Resolve active relay and prepare pf.egress.conf + sing-box.json BEFORE arming PF.
         outLines.append("[1/5] Preparing relay egress & sing-box configuration...")
+        if ServerStore.needsReconnect(serverStore, paths: paths),
+           let id = serverStore["activeId"]?.stringValue, !id.isEmpty {
+            let prepared = ServerActivator.activate(serverId: id, paths: paths, runner: runner,
+                                                    prober: resolvedProber, preparingStartup: true)
+            guard prepared.ok else {
+                errLines.append("[!] Pending server configuration could not be prepared")
+                return result(1)
+            }
+        }
         let (currentRules, _) = SingBoxBuilder.readRules(paths: paths, createIfMissing: false)
 
         var (relayIPs, relayPort) = RelayEndpointResolver.getActiveRelayEndpoint(paths: paths, prober: resolvedProber)
@@ -348,11 +353,10 @@ public enum LifecycleController {
         }
 
         RelayEndpointResolver.syncActiveServerMetadata(paths: paths)
-        try? FileManager.default.removeItem(atPath: paths.needsReconnectPath)
 
         let engine = UpstreamEngineRegistry.activeEngine(paths: paths)
         if engine == .amneziaWG {
-            let awgServer = activeServerProfile(paths: paths, prober: resolvedProber)
+            let awgServer = RelayEndpointResolver.findServerById(store: serverStore, serverId: serverStore["activeId"]?.stringValue) ?? [:]
             let (_, awgErr) = ServerActivator.syncAWGDaemonConfig(
                 server: awgServer,
                 relayIPs: relayIPs,
@@ -474,7 +478,8 @@ public enum LifecycleController {
         if dnsOutcome.ok {
             outLines.append("    ✓ \(dnsOutcome.message)")
         } else {
-            outLines.append("    [!] DNS sync note: \(dnsOutcome.message)")
+            errLines.append("[!] \(dnsOutcome.message)")
+            return result(1)
         }
 
         if !(engineProc.running && engineReady && singboxProc.running && utunReady) {
@@ -482,6 +487,11 @@ public enum LifecycleController {
             return result(1)
         }
 
+        do { try ServerStore.confirmApplied(serverStore, paths: paths) }
+        catch {
+            errLines.append("[!] Could not confirm the applied server revision")
+            return result(1)
+        }
         let ePid = engineProc.pid.map(String.init) ?? "None"
         let sPid = singboxProc.pid.map(String.init) ?? "None"
         outLines.append("")
@@ -753,6 +763,17 @@ public enum LifecycleController {
         runner: CommandRunner,
         sleepFn: SleepFn
     ) -> (ok: Bool, error: String) {
+        // A failed restore must never leave the captive PF profile without a resume timer.
+        let dns = SystemDNS(
+            runner: runner,
+            managedServer: NukeroConstants.managedDNSServer,
+            backupPath: paths.dnsBackupPath
+        )
+        let restored = dns.restore()
+        guard restored.ok else {
+            if DesiredState.read(paths: paths) == .on { _ = dns.sync() }
+            return (false, restored.message)
+        }
         let services = ["system/com.nukero.singbox"] + allEngineServices(paths: paths)
         for svc in services {
             _ = runner.run(Launchctl.binary, ["bootout", svc], timeout: 15.0)
@@ -779,12 +800,6 @@ public enum LifecycleController {
             return (false, "Fail-closed: could not enter Captive Portal PF mode (\(detail))")
         }
 
-        let dns = SystemDNS(
-            runner: runner,
-            managedServer: NukeroConstants.managedDNSServer,
-            backupPath: paths.dnsBackupPath
-        )
-        _ = dns.restore()
         return (true, "")
     }
 

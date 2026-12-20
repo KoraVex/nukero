@@ -194,11 +194,10 @@ final class AuditTruthTests: XCTestCase {
 
     func testRunNeverQueriesPhysicalIPAutomatically() throws {
         try AtomicFile.writeText("#!/bin/sh\n", to: paths.execHelperPath, mode: 0o755)
-        var sawIpinfoOrInterfaceCurl = false
         let runner = StubRunner { path, args in
             if (path as NSString).lastPathComponent == "curl",
                args.contains("https://ipinfo.io/json") || args.contains("--interface") {
-                sawIpinfoOrInterfaceCurl = true
+                XCTFail("Unexpected request outside the tunnel")
             }
             return CommandOutput(status: 1, stdout: "")
         }
@@ -206,7 +205,6 @@ final class AuditTruthTests: XCTestCase {
             paths: paths, runner: runner, isRoot: true, env: [:], probeBinaryPath: "/usr/local/bin/nukero",
             portChecker: { _, _, _ in true }, socks5Checker: { _, _ in (true, nil) },
             currentGroups: { [20] }, referenceIP: { nil })
-        XCTAssertFalse(sawIpinfoOrInterfaceCurl)
         XCTAssertFalse(outcome.report.passed)
     }
 }

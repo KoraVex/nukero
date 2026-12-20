@@ -6,7 +6,7 @@
 #   + System-wide Fail-Closed Packet Filter (PF) Kill-Switch
 # ==============================================================================
 set -euo pipefail
-export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
 
 C_RESET="\033[0m"
 C_BOLD="\033[1m"
@@ -18,12 +18,27 @@ C_CYAN="\033[36m"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Leave any TCC-protected CWD (e.g. ~/Desktop) and avoid world-writable /tmp so privileged tools never fail or load untrusted modules
 cd /
+BUNDLED=0
 BACKEND_ONLY=0
 for arg in "$@"; do
     case "${arg}" in
+        --bundled) BUNDLED=1 ;;
         --backend-only) BACKEND_ONLY=1 ;;
     esac
 done
+
+if (( BUNDLED )); then
+    [[ "$BACKEND_ONLY" == 1 && -s "$SCRIPT_DIR/backend.sha256" ]] || exit 3
+    for component in libexec/nukero-{cli,netwatch,probe,exec,gid890-exec,awg} third_party/{xray,sing-box}; do
+        binary="$SCRIPT_DIR/$component"
+        if [[ ! -f "$binary" || -L "$binary" || ! -x "$binary" ]] || ! file -b "$binary" | grep -q 'Mach-O 64-bit executable arm64'; then
+            echo "Invalid bundled component: $component" >&2
+            exit 3
+        fi
+    done
+else
+    export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+fi
 
 CONSOLE_USER="$(stat -f '%Su' /dev/console 2>/dev/null || true)"
 if [[ -n "${SUDO_USER:-}" && "${SUDO_USER}" != "root" ]]; then
@@ -66,6 +81,12 @@ if ! nukero_assert_root_owned_chain /usr/local/bin; then
     exit 1
 fi
 
+# Survives interruption, including a repair of an otherwise matching revision.
+PENDING=/usr/local/etc/nukero/backend.pending
+PENDING_TMP="$(mktemp /usr/local/etc/nukero/.pending.XXXXXX)"
+chmod 644 "$PENDING_TMP"
+mv -f "$PENDING_TMP" "$PENDING"
+
 # 0b. nukero-netwatch: the network daemon, and (`sysnet`) the owner of system DNS and the PF egress
 # anchor that the CLI calls. Installed right after the runtime and before any `nukero` code runs:
 # an older binary without `sysnet` would make DNS sync and PF egress fail. Replaced atomically
@@ -82,7 +103,7 @@ for nw_cand in \
     fi
 done
 ARCH="${NUKERO_ARCH:-$(uname -m)}"
-if [[ -z "${NETWATCH_SRC}" && -f "${SCRIPT_DIR}/app/NukeroApp/Package.swift" ]] && command -v swift &>/dev/null; then
+if (( ! BUNDLED )) && [[ -z "${NETWATCH_SRC}" && -f "${SCRIPT_DIR}/app/NukeroApp/Package.swift" ]] && command -v swift &>/dev/null; then
     TMP_SWIFT_BUILD="$(mktemp -d "/tmp/nukero-swift-build.XXXXXX")"
     swift build --package-path "${SCRIPT_DIR}/app/NukeroApp" --scratch-path "${TMP_SWIFT_BUILD}" -c release --arch "${ARCH}" --product nukero-netwatch >/dev/null 2>&1 || true
     if [[ -x "${TMP_SWIFT_BUILD}/release/nukero-netwatch" ]]; then
@@ -139,7 +160,7 @@ for cli_cand in \
         break
     fi
 done
-if [[ -z "${CLI_SRC}" && -f "${SCRIPT_DIR}/app/NukeroApp/Package.swift" ]] && command -v swift &>/dev/null; then
+if (( ! BUNDLED )) && [[ -z "${CLI_SRC}" && -f "${SCRIPT_DIR}/app/NukeroApp/Package.swift" ]] && command -v swift &>/dev/null; then
     [[ -z "${TMP_SWIFT_BUILD}" ]] && TMP_SWIFT_BUILD="$(mktemp -d "/tmp/nukero-swift-build.XXXXXX")"
     swift build --package-path "${SCRIPT_DIR}/app/NukeroApp" --scratch-path "${TMP_SWIFT_BUILD}" -c release --arch "${ARCH}" --product nukero-cli >/dev/null 2>&1 || true
     if [[ -x "${TMP_SWIFT_BUILD}/release/nukero-cli" ]]; then
@@ -177,7 +198,7 @@ for probe_cand in \
         break
     fi
 done
-if [[ -z "${PROBE_SRC}" && -f "${SCRIPT_DIR}/app/NukeroApp/Package.swift" ]] && command -v swift &>/dev/null; then
+if (( ! BUNDLED )) && [[ -z "${PROBE_SRC}" && -f "${SCRIPT_DIR}/app/NukeroApp/Package.swift" ]] && command -v swift &>/dev/null; then
     [[ -z "${TMP_SWIFT_BUILD}" ]] && TMP_SWIFT_BUILD="$(mktemp -d "/tmp/nukero-swift-build.XXXXXX")"
     swift build --package-path "${SCRIPT_DIR}/app/NukeroApp" --scratch-path "${TMP_SWIFT_BUILD}" -c release --arch "${ARCH}" --product nukero-probe >/dev/null 2>&1 || true
     if [[ -x "${TMP_SWIFT_BUILD}/release/nukero-probe" ]]; then
@@ -216,7 +237,7 @@ done
 GID890_TMP="$(mktemp "/usr/local/libexec/.nukero-gid890-exec.XXXXXX")"
 if [[ -n "${GID890_SRC}" ]]; then
     cp -f "${GID890_SRC}" "${GID890_TMP}"
-elif [[ -f "${SCRIPT_DIR}/src/nukero_gid890_exec.c" ]] && command -v clang &>/dev/null; then
+elif (( ! BUNDLED )) && [[ -f "${SCRIPT_DIR}/src/nukero_gid890_exec.c" ]] && command -v clang &>/dev/null; then
     clang -Wall -Wextra -Werror -O2 -arch "${ARCH}" -o "${GID890_TMP}" "${SCRIPT_DIR}/src/nukero_gid890_exec.c"
 else
     rm -f "${GID890_TMP}"
@@ -310,7 +331,7 @@ for cand in "${SCRIPT_DIR}/third_party/xray" "${SCRIPT_DIR}/bin/nukero-xray" /op
         break
     fi
 done
-if [[ -z "${XRAY_BIN}" ]] && command -v xray &>/dev/null; then
+if (( ! BUNDLED )) && [[ -z "${XRAY_BIN}" ]] && command -v xray &>/dev/null; then
     CMD_XRAY="$(command -v xray)"
     if file -b "${CMD_XRAY}" | grep -q "Mach-O"; then
         XRAY_BIN="${CMD_XRAY}"
@@ -324,7 +345,7 @@ if [[ -f "${INSTALLED_XRAY}" ]] && file -b "${INSTALLED_XRAY}" | grep -q "Mach-O
     HAS_INSTALLED_XRAY=1
 fi
 
-if [[ -z "${XRAY_BIN}" && "${HAS_INSTALLED_XRAY}" -eq 0 && "${TARGET_USER}" != "root" ]]; then
+if (( ! BUNDLED )) && [[ -z "${XRAY_BIN}" && "${HAS_INSTALLED_XRAY}" -eq 0 && "${TARGET_USER}" != "root" ]]; then
     echo -e "    ${C_YELLOW}[i] Attempting to install xray via Homebrew...${C_RESET}"
     if su - "${TARGET_USER}" -c "command -v brew &>/dev/null && brew install xray"; then
         for cand in /opt/homebrew/bin/xray /usr/local/bin/xray; do
@@ -454,25 +475,10 @@ else
     fi
 fi
 
-# Deploy default servers.json if missing, and enforce 600 (root:wheel) permissions
-if [[ ! -f "/usr/local/etc/nukero/servers.json" ]]; then
-    if [[ -f "${SCRIPT_DIR}/src/servers.json" ]]; then
-        cp "${SCRIPT_DIR}/src/servers.json" /usr/local/etc/nukero/servers.json
-        chown root:wheel /usr/local/etc/nukero/servers.json
-        chmod 600 /usr/local/etc/nukero/servers.json
-        echo -e "    ${C_GREEN}✓ Initialized server profiles (/usr/local/etc/nukero/servers.json, mode 600)${C_RESET}"
-    elif [[ -f "${SCRIPT_DIR}/src/servers.example.json" ]]; then
-        cp "${SCRIPT_DIR}/src/servers.example.json" /usr/local/etc/nukero/servers.json
-        chown root:wheel /usr/local/etc/nukero/servers.json
-        chmod 600 /usr/local/etc/nukero/servers.json
-        echo -e "    ${C_YELLOW}[i] Created template /usr/local/etc/nukero/servers.json (mode 600, please set your UUID!)${C_RESET}"
-    fi
-else
-    chown root:wheel /usr/local/etc/nukero/servers.json 2>/dev/null || true
-    chmod 600 /usr/local/etc/nukero/servers.json 2>/dev/null || true
-    echo -e "    ${C_GREEN}✓ Preserved existing /usr/local/etc/nukero/servers.json (mode 600)${C_RESET}"
-fi
-
+# Empty stores stay empty. Only the locked native migration may seed a missing store.
+nukero_install_step migrate-store 30 /usr/local/bin/nukero internal migrate-store
+chown root:wheel /usr/local/etc/nukero/servers.json
+chmod 600 /usr/local/etc/nukero/servers.json
 umask 022
 
 # 4. Locate and install true Mach-O sing-box binary
@@ -486,14 +492,14 @@ for cand in "${SCRIPT_DIR}/third_party/sing-box" /usr/local/bin/sing-box /opt/ho
     fi
 done
 
-if [[ -z "${SINGBOX_BIN}" ]] && command -v sing-box &>/dev/null; then
+if (( ! BUNDLED )) && [[ -z "${SINGBOX_BIN}" ]] && command -v sing-box &>/dev/null; then
     CMD_SB="$(command -v sing-box)"
     if file -b "${CMD_SB}" | grep -q "Mach-O"; then
         SINGBOX_BIN="${CMD_SB}"
     fi
 fi
 
-if [[ -z "${SINGBOX_BIN}" ]]; then
+if (( ! BUNDLED )) && [[ -z "${SINGBOX_BIN}" ]]; then
     echo -e "    ${C_YELLOW}[i] Attempting to install sing-box via Homebrew...${C_RESET}"
     if su - "${TARGET_USER}" -c "command -v brew &>/dev/null && brew install sing-box"; then
         SINGBOX_BIN="/opt/homebrew/bin/sing-box"
@@ -584,14 +590,18 @@ fi
 
 # 6. Install LaunchDaemons
 echo -e "${C_BOLD}[6/9] Installing system LaunchDaemons...${C_RESET}"
-# Rotate oversized netwatch log (8 MiB -> .1) before the daemon is (re)started below
-if [[ -f /var/log/nukero-netwatch.log ]] && [[ "$(stat -f '%z' /var/log/nukero-netwatch.log 2>/dev/null || echo 0)" -gt 8388608 ]]; then
-    mv -f /var/log/nukero-netwatch.log /var/log/nukero-netwatch.log.1
-fi
+# Rotate before starting PF or any daemon. Keep restrictive modes on old logs.
+for logfile in /var/log/nukero{,-netwatch,-singbox,-xray,-awg}.log; do
+    if [[ -f "$logfile" && "$(stat -f '%z' "$logfile")" -ge 8388608 ]]; then
+        mv -f "$logfile" "$logfile.1"
+    fi
+done
 nukero_secure_log_backups /var/log
+umask 077
 touch /var/log/nukero-singbox.log /var/log/nukero-xray.log /var/log/nukero-awg.log /var/log/nukero.log /var/log/nukero-netwatch.log
-chown root:wheel /var/log/nukero*.log
-chmod 640 /var/log/nukero*.log
+umask 022
+chown root:wheel /var/log/nukero{,-netwatch,-singbox,-xray,-awg}.log
+chmod 640 /var/log/nukero{,-netwatch,-singbox,-xray,-awg}.log
 chown _nukero_proxy:nukero-proxy /var/log/nukero-xray.log /var/log/nukero-awg.log
 chmod 660 /var/log/nukero-xray.log /var/log/nukero-awg.log
 
@@ -647,46 +657,8 @@ else
     exit 1
 fi
 
-PF_CONF="/etc/pf.conf"
-if [[ ! -f "${PF_CONF}.nukero.bak" ]]; then
-    cp "${PF_CONF}" "${PF_CONF}.nukero.bak"
-fi
-
-PF_CONF_TMP="$(mktemp "${PF_CONF}.XXXXXX")"
-trap 'rm -f "${PF_CONF_TMP}"' EXIT
-awk '
-tolower($0) ~ /nukero/ { next }
-/^anchor "com\.apple\/\*"/ && !inserted {
-    print "# Nukero anti-leak anchor"
-    print "anchor \"nukero\""
-    print "load anchor \"nukero\" from \"/etc/pf.anchors/nukero\""
-    print ""
-    inserted = 1
-}
-{ print }
-END {
-    if (!inserted) {
-        print ""
-        print "# Nukero anti-leak anchor"
-        print "anchor \"nukero\""
-        print "load anchor \"nukero\" from \"/etc/pf.anchors/nukero\""
-    }
-}
-' "${PF_CONF}" > "${PF_CONF_TMP}"
-
-if PF_CHECK_OUT="$(pfctl -n -f "${PF_CONF_TMP}" 2>&1)"; then
-    chmod 644 "${PF_CONF_TMP}"
-    mv "${PF_CONF_TMP}" "${PF_CONF}"
-    if ! PF_LOAD_OUT="$(pfctl -f "${PF_CONF}" 2>&1)"; then
-        echo -e "    ${C_RED}[!] Error: pfctl -f ${PF_CONF} failed: ${PF_LOAD_OUT}${C_RESET}"
-        exit 1
-    fi
-    echo -e "    ${C_GREEN}✓ Linked anchor into ${PF_CONF}${C_RESET}"
-else
-    echo -e "    ${C_RED}[!] Error: ${PF_CONF} syntax check failed after anchor insertion (original left untouched): ${PF_CHECK_OUT}${C_RESET}"
-    exit 1
-fi
-trap - EXIT
+# Only the locked PF bootstrap links the anchor. An off or captive update must not
+# reload the main ruleset and accidentally activate the normal kill switch.
 
 # 8. Install Helper, Browser Launcher, and Sudoers rules
 echo -e "${C_BOLD}[8/9] Installing sandbox helper and configuring hardened sudoers (zero wildcards)...${C_RESET}"
@@ -694,7 +666,7 @@ mkdir -p /usr/local/bin
 
 if [[ "${BACKEND_ONLY}" -eq 1 && -f "${SCRIPT_DIR}/libexec/nukero-exec" ]] && file -b "${SCRIPT_DIR}/libexec/nukero-exec" | grep -q "Mach-O"; then
     cp -f "${SCRIPT_DIR}/libexec/nukero-exec" /usr/local/bin/nukero-exec
-elif xcode-select -p &>/dev/null && command -v clang &>/dev/null && [[ -f "${SCRIPT_DIR}/src/nukero_exec.c" ]]; then
+elif (( ! BUNDLED )) && xcode-select -p &>/dev/null && command -v clang &>/dev/null && [[ -f "${SCRIPT_DIR}/src/nukero_exec.c" ]]; then
     clang -Wall -Wextra -Werror -O2 -arch "${ARCH}" -o /usr/local/bin/nukero-exec "${SCRIPT_DIR}/src/nukero_exec.c"
 elif [[ -f "${SCRIPT_DIR}/libexec/nukero-exec" ]] && file -b "${SCRIPT_DIR}/libexec/nukero-exec" | grep -q "Mach-O"; then
     cp -f "${SCRIPT_DIR}/libexec/nukero-exec" /usr/local/bin/nukero-exec
@@ -777,7 +749,8 @@ fi
 # 9. Respect template state and persistent desired_state before arming PF / starting daemons
 DESIRED_STATE_FILE="/var/db/nukero/desired_state"
 # Exactly one upstream engine runs in GID 889: the one of the active server (Xray unless AmneziaWG).
-ACTIVE_ENGINE="$(/usr/local/bin/nukero internal active-engine 2>/dev/null || echo xray)"
+ACTIVE_ENGINE="$(nukero_bounded 8 /usr/local/bin/nukero internal active-engine)" || { echo "[!] Installation failed: active engine" >&2; exit 1; }
+[[ "$ACTIVE_ENGINE" == xray || "$ACTIVE_ENGINE" == awg ]] || exit 1
 if [[ "${ACTIVE_ENGINE}" == "awg" ]]; then
     ENGINE_LABEL="com.nukero.awg"
     OTHER_ENGINE_LABEL="com.nukero.xray"
@@ -801,9 +774,12 @@ fi
 CAPTIVE_PAUSE_ACTIVE=0
 if [[ -s "/var/run/nukero/pause_until" ]]; then
     CAPTIVE_PAUSE_ACTIVE=1
+    PAUSE_BEFORE="$(shasum -a 256 /var/run/nukero/pause_{until,token})"
 fi
 
+INSTALL_MODE=off
 if [[ "${BACKEND_ONLY}" -eq 1 && "${CAPTIVE_PAUSE_ACTIVE}" -eq 1 ]]; then
+    INSTALL_MODE=pause
     echo -e "${C_BOLD}[9/9] Captive-portal pause is active; leaving the captive PF anchor and daemons untouched...${C_RESET}"
     echo -e "    ${C_YELLOW}[i] New backend files are installed. Protection re-arms with the new code on resume (nukero on).${C_RESET}"
 elif [[ "${HAS_TEMPLATE_UUID}" -eq 1 ]]; then
@@ -812,60 +788,69 @@ elif [[ "${HAS_TEMPLATE_UUID}" -eq 1 ]]; then
     chown root:wheel "${DESIRED_STATE_FILE}"
     chmod 644 "${DESIRED_STATE_FILE}"
     for label in com.nukero.pf com.nukero.singbox com.nukero.xray com.nukero.awg; do
-        launchctl disable "system/${label}" 2>/dev/null || true
+        nukero_install_step disable 10 launchctl disable "system/${label}"
     done
     for label in com.nukero.pf com.nukero.singbox com.nukero.xray com.nukero.awg; do
-        launchctl bootout "system/${label}" 2>/dev/null || true
+        nukero_bounded 10 launchctl bootout "system/${label}" 2>/dev/null || true
     done
-    /usr/local/libexec/nukero-pf-boot.sh off >/dev/null 2>&1 || true
+    nukero_install_step pf-off 20 /usr/local/libexec/nukero-pf-boot.sh off
     echo -e "    ${C_YELLOW}[i] Configure a valid server in Nukero.app or xray.json, then enable protection.${C_RESET}"
 elif [[ "${EXISTING_DESIRED_STATE}" == "off" ]]; then
     echo -e "${C_BOLD}[9/9] Respecting desired_state=off; leaving Kill-Switch disarmed...${C_RESET}"
     for label in com.nukero.pf com.nukero.singbox com.nukero.xray com.nukero.awg; do
-        launchctl disable "system/${label}" 2>/dev/null || true
+        nukero_install_step disable 10 launchctl disable "system/${label}"
     done
     for label in com.nukero.pf com.nukero.singbox com.nukero.xray com.nukero.awg; do
-        launchctl bootout "system/${label}" 2>/dev/null || true
+        nukero_bounded 10 launchctl bootout "system/${label}" 2>/dev/null || true
     done
 else
+    INSTALL_MODE=on
     echo -e "${C_BOLD}[9/9] Bootstrapping daemons (${ACTIVE_ENGINE} engine) and arming Fail-Closed PF Kill-Switch...${C_RESET}"
     if [[ "${ACTIVE_ENGINE}" == "awg" ]]; then
         # Re-pin awg.json from the active profile (validated by nukero-awg check) before the daemon starts.
-        if ! AWG_SYNC_RESULT="$(/usr/local/bin/nukero internal sync-awg 2>&1)"; then
-            echo -e "    ${C_RED}[!] AmneziaWG config could not be prepared (${AWG_SYNC_RESULT}); PF stays fail-closed.${C_RESET}"
-        fi
+        nukero_install_step sync-awg 20 /usr/local/bin/nukero internal sync-awg
     fi
     printf 'on\n' > "${DESIRED_STATE_FILE}"
     chown root:wheel "${DESIRED_STATE_FILE}"
     chmod 644 "${DESIRED_STATE_FILE}"
 
-    launchctl disable "system/${OTHER_ENGINE_LABEL}" 2>/dev/null || true
-    launchctl bootout "system/${OTHER_ENGINE_LABEL}" 2>/dev/null || true
-    launchctl enable system/com.nukero.pf 2>/dev/null || true
-    launchctl enable "system/${ENGINE_LABEL}" 2>/dev/null || true
-    launchctl enable system/com.nukero.singbox 2>/dev/null || true
+    nukero_install_step disable 10 launchctl disable "system/${OTHER_ENGINE_LABEL}"
+    nukero_bounded 10 launchctl bootout "system/${OTHER_ENGINE_LABEL}" 2>/dev/null || true
+    nukero_install_step enable 10 launchctl enable system/com.nukero.pf
+    nukero_install_step enable 10 launchctl enable "system/${ENGINE_LABEL}"
+    nukero_install_step enable 10 launchctl enable system/com.nukero.singbox
 
-    launchctl bootout system/com.nukero.pf 2>/dev/null || true
-    launchctl bootstrap system /Library/LaunchDaemons/com.nukero.pf.plist 2>/dev/null || launchctl load -w /Library/LaunchDaemons/com.nukero.pf.plist 2>/dev/null || true
+    nukero_bounded 10 launchctl bootout system/com.nukero.pf 2>/dev/null || true
+    nukero_install_step bootstrap 10 launchctl bootstrap system /Library/LaunchDaemons/com.nukero.pf.plist
 
-    /usr/local/libexec/nukero-pf-boot.sh on --no-dns-sync
+    nukero_install_step pf-on 25 /usr/local/libexec/nukero-pf-boot.sh on --no-dns-sync
 
-    launchctl bootout "system/${ENGINE_LABEL}" 2>/dev/null || true
-    launchctl bootstrap system "/Library/LaunchDaemons/${ENGINE_LABEL}.plist" 2>/dev/null || launchctl load -w "/Library/LaunchDaemons/${ENGINE_LABEL}.plist" 2>/dev/null || true
+    nukero_bounded 10 launchctl bootout "system/${ENGINE_LABEL}" 2>/dev/null || true
+    nukero_install_step bootstrap 10 launchctl bootstrap system "/Library/LaunchDaemons/${ENGINE_LABEL}.plist"
 
-    launchctl bootout system/com.nukero.singbox 2>/dev/null || true
-    launchctl bootstrap system /Library/LaunchDaemons/com.nukero.singbox.plist 2>/dev/null || launchctl load -w /Library/LaunchDaemons/com.nukero.singbox.plist 2>/dev/null || true
+    nukero_bounded 10 launchctl bootout system/com.nukero.singbox 2>/dev/null || true
+    nukero_install_step bootstrap 10 launchctl bootstrap system /Library/LaunchDaemons/com.nukero.singbox.plist
 
-    launchctl kickstart -k "system/${ENGINE_LABEL}" 2>/dev/null || true
-    launchctl kickstart -k system/com.nukero.singbox 2>/dev/null || true
+    nukero_start_if_needed "$ENGINE_LABEL"
+    nukero_start_if_needed com.nukero.singbox
 
-    /usr/local/bin/nukero dns-sync || true
 fi
 
 if [[ -x "/usr/local/libexec/nukero-netwatch" && -f "/Library/LaunchDaemons/com.nukero.netwatch.plist" ]]; then
-    launchctl enable system/com.nukero.netwatch 2>/dev/null || true
-    launchctl bootout system/com.nukero.netwatch 2>/dev/null || true
-    launchctl bootstrap system /Library/LaunchDaemons/com.nukero.netwatch.plist 2>/dev/null || launchctl load -w /Library/LaunchDaemons/com.nukero.netwatch.plist 2>/dev/null || true
+    nukero_install_step enable 10 launchctl enable system/com.nukero.netwatch
+    nukero_bounded 10 launchctl bootout system/com.nukero.netwatch 2>/dev/null || true
+    nukero_install_step bootstrap 10 launchctl bootstrap system /Library/LaunchDaemons/com.nukero.netwatch.plist
+fi
+
+nukero_wait_ready "$INSTALL_MODE" "$ENGINE_LABEL" "$OTHER_ENGINE_LABEL" /usr/local/bin/nukero
+if [[ "$INSTALL_MODE" == pause ]]; then
+    [[ "$PAUSE_BEFORE" == "$(shasum -a 256 /var/run/nukero/pause_{until,token})" ]] || {
+        echo "[!] Installation failed: pause changed" >&2
+        exit 1
+    }
+elif [[ "$(cat "$DESIRED_STATE_FILE")" != "$INSTALL_MODE" ]]; then
+    echo "[!] Installation failed: desired state changed" >&2
+    exit 1
 fi
 
 # ADR 0002: nukero-netwatch now owns the captive-pause timer. Gently stop any legacy
@@ -889,13 +874,17 @@ rmdir /usr/local/share/nukero 2>/dev/null || true
 # Persist backend source hash so update.sh & GitHubReleaseUpdater match identically.
 # Staged release/updater payloads already carry the canonical hash computed from the full repo;
 # recomputing inside a staged bundle would miss app/NukeroApp/Sources/*Core.
+HASH_TMP="$(mktemp /usr/local/etc/nukero/.backend.XXXXXX)"
 if [[ -s "${SCRIPT_DIR}/backend.sha256" ]]; then
-    cp -f "${SCRIPT_DIR}/backend.sha256" /usr/local/etc/nukero/backend.sha256
+    cat "${SCRIPT_DIR}/backend.sha256" > "$HASH_TMP"
 else
-    nukero_compute_backend_hash "${SCRIPT_DIR}" > /usr/local/etc/nukero/backend.sha256
+    nukero_compute_backend_hash "${SCRIPT_DIR}" > "$HASH_TMP"
 fi
-chown root:wheel /usr/local/etc/nukero/backend.sha256 2>/dev/null || true
-chmod 644 /usr/local/etc/nukero/backend.sha256 2>/dev/null || true
+[[ "$(cat "$HASH_TMP")" =~ ^[0-9a-f]{64}$ ]] || { rm -f "$HASH_TMP"; exit 1; }
+chown root:wheel "$HASH_TMP"
+chmod 644 "$HASH_TMP"
+mv -f "${HASH_TMP}" /usr/local/etc/nukero/backend.sha256
+rm -f "$PENDING"
 
 if [[ "${BACKEND_ONLY}" -eq 1 ]]; then
     echo -e "\n${C_BOLD}${C_GREEN}✓ Nukero backend update completed successfully.${C_RESET}\n"

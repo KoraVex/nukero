@@ -6,82 +6,99 @@ import NukeroSchema
 
 /// Atomic `servers.json` persistence (`0600`) with legacy `xray.json` seeding and `active_server.json` sync.
 public enum ServerStore {
-    /// Load server profiles from `servers.json`, migrating `xray.json` if empty.
-    /// Lock-free read-only callers MUST pass `persistIfMigrated: false`.
-    public static func load(
-        paths: NukeroPaths = .system,
-        storePath: String? = nil,
-        persistIfMigrated: Bool = true,
-        prober: BypassProbing? = nil
-    ) -> [String: JSONValue] {
-        let targetPath = storePath ?? paths.serversFilePath
-        let fm = FileManager.default
-        var store: [String: JSONValue]? = nil
-        var changed = false
+    public static let readFailure = "Cannot read servers.json. Preserve the original and restore a verified copy."
 
-        if fm.fileExists(atPath: targetPath),
-           let data = try? Data(contentsOf: URL(fileURLWithPath: targetPath)),
-           let parsed = try? JSONValue.parse(data: data),
-           let obj = parsed.objectValue,
-           obj["servers"] != nil {
-            store = obj
+    /// Only ENOENT denotes absence. Never interpret denied reads, links, or invalid data as an empty list.
+    public static func existingData(_ path: String) throws -> Data? {
+        var info = stat()
+        guard lstat(path, &info) == 0 else {
+            if errno == ENOENT { return nil }
+            throw ServerCoreError.message("Cannot inspect configuration file")
         }
-
-        if store == nil {
-            store = [
-                "activeId": .string(""),
-                "servers": .array([]),
-            ]
+        guard info.st_mode & S_IFMT == S_IFREG,
+              let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
+            throw ServerCoreError.message("Cannot read configuration file")
         }
+        return data
+    }
 
-        var resolved = store ?? ["activeId": .string(""), "servers": .array([])]
+    private static let empty: [String: JSONValue] = ["activeId": .string(""), "servers": .array([])]
 
-        let currentServers = resolved["servers"]?.arrayValue ?? []
-        if currentServers.isEmpty && targetPath == paths.serversFilePath && fm.fileExists(atPath: paths.xrayConfPath) {
-            if let data = try? Data(contentsOf: URL(fileURLWithPath: paths.xrayConfPath)),
-               let parsed = try? JSONValue.parse(data: data),
-               let primaryCfg = parsed.objectValue,
-               let migrated = try? ServerProfileBuilder.parseXrayServerJSON(
-                   primaryCfg,
-                   defaultName: "Основной сервер",
-                   prober: prober
-               ) {
-                resolved["servers"] = .array([.object(migrated)])
-                resolved["activeId"] = migrated["id"] ?? .string("")
-                changed = true
-            }
+    private static func decode(_ data: Data) throws -> [String: JSONValue] {
+        guard let store = try? JSONValue.parse(data: data).objectValue,
+              let servers = store["servers"]?.arrayValue,
+              store["subscriptions"] == nil || store["subscriptions"]?.arrayValue != nil,
+              store["activeId"] == nil || store["activeId"]?.stringValue != nil else {
+            throw ServerCoreError.message(readFailure)
         }
-
-        // Xray 26.11.9 removed `allowInsecure: true`; a stored profile carrying it would make the
-        // daemon refuse to start. Strip it (verification stays on, the request is kept as the
-        // `tlsInsecureIgnored` flag) and canonicalize pins — once, then persisted.
-        if var migratedServers = resolved["servers"]?.arrayValue {
-            var tlsMigrated = false
-            for i in migratedServers.indices {
-                guard var srv = migratedServers[i].objectValue else { continue }
-                if TLSVerification.migrate(profile: &srv) {
-                    migratedServers[i] = .object(srv)
-                    tlsMigrated = true
+        for records in [servers, store["subscriptions"]?.arrayValue ?? []] {
+            var ids = Set<String>()
+            for record in records {
+                guard let id = record["id"]?.stringValue, !id.isEmpty, ids.insert(id).inserted else {
+                    throw ServerCoreError.message(readFailure)
                 }
             }
-            if tlsMigrated {
-                resolved["servers"] = .array(migratedServers)
+        }
+        return store
+    }
+
+    /// Reading never runs migrations, writes metadata or selects a server.
+    public static func load(paths: NukeroPaths = .system, storePath: String? = nil) throws -> [String: JSONValue] {
+        do {
+            guard let data = try existingData(storePath ?? paths.serversFilePath) else { return empty }
+            return try decode(data)
+        } catch { throw ServerCoreError.message(readFailure) }
+    }
+
+    public static func migrate(paths: NukeroPaths = .system, prober: BypassProbing? = nil) throws {
+        try StateLock.withLock(paths: paths) {
+            let original = try existingData(paths.serversFilePath)
+            var store = try original.map(decode) ?? empty
+            var changed = false
+            if original == nil, let data = try existingData(paths.xrayConfPath),
+               !String(decoding: data, as: UTF8.self).contains("REPLACE_WITH_UUID") {
+                guard let config = try? JSONValue.parse(data: data).objectValue,
+                      let profile = try? ServerProfileBuilder.parseXrayServerJSON(config, defaultName: "Основной сервер", prober: prober)
+                else { throw ServerCoreError.message("Cannot migrate legacy xray.json") }
+                store["servers"] = .array([.object(profile)])
+                store["activeId"] = profile["id"]
                 changed = true
             }
+            var records = store["servers"]?.arrayValue ?? []
+            for index in records.indices {
+                if var server = records[index].objectValue, TLSVerification.migrate(profile: &server) {
+                    records[index] = .object(server)
+                    changed = true
+                }
+            }
+            if changed || original == nil {
+                store["servers"] = .array(records)
+                try save(store, paths: paths)
+            }
         }
+    }
 
-        let activeId = resolved["activeId"]?.stringValue ?? ""
-        let serversAfter = resolved["servers"]?.arrayValue ?? []
-        if activeId.isEmpty, let firstId = serversAfter.first?.objectValue?["id"]?.stringValue, !firstId.isEmpty {
-            resolved["activeId"] = .string(firstId)
-            changed = true
+    public static func needsReconnect(_ store: [String: JSONValue], paths: NukeroPaths) -> Bool {
+        store["pendingConfigRevision"]?.stringValue != nil ||
+            FileManager.default.fileExists(atPath: paths.needsReconnectPath)
+    }
+
+    /// The persisted revision survives reboot. The legacy marker may be absent
+    /// or newer than the durable store if an interrupted refresh never committed.
+    public static func confirmApplied(_ store: [String: JSONValue], paths: NukeroPaths) throws {
+        guard needsReconnect(store, paths: paths) else { return }
+        var current = try load(paths: paths)
+        guard current["pendingConfigRevision"] == store["pendingConfigRevision"] else {
+            throw ServerCoreError.message("Pending configuration changed")
         }
-
-        if changed && persistIfMigrated {
-            try? save(resolved, paths: paths, storePath: targetPath)
+        if let revision = store["pendingConfigRevision"]?.stringValue {
+            current["appliedConfigRevision"] = .string(revision)
+            current.removeValue(forKey: "pendingConfigRevision")
+            try save(current, paths: paths)
         }
-
-        return resolved
+        if try existingData(paths.needsReconnectPath) != nil {
+            try FileManager.default.removeItem(atPath: paths.needsReconnectPath)
+        }
     }
 
     /// Save server profiles to `servers.json` with mode `0600` (`root:wheel`).

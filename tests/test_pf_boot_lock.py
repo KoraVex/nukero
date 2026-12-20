@@ -90,3 +90,39 @@ class TestPfBootLock(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestOwnedPFBlock(unittest.TestCase):
+    def test_exact_legacy_block_roundtrip_and_rollback(self):
+        import subprocess
+        import tempfile
+        text = SCRIPT.read_text()
+        self.assertIn("nukero_edit_pf()", text)
+        body = text.split("nukero_edit_pf()", 1)[1].split("# End PF editor", 1)[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = Path(tmp, "pf.conf")
+            foreign = '# keep Nukero comment\nanchor "nukero-other"\nanchor "com.apple/*"\n'
+            legacy = '# Nukero anti-leak anchor\nanchor "nukero"\nload anchor "nukero" from "/etc/pf.anchors/nukero"\n'
+            conf.write_text(legacy + foreign)
+            conf.chmod(0o640)
+            def edit(action, failure=""):
+                return subprocess.run(["/bin/bash", "-c", """set -euo pipefail
+pfctl() {
+    [[ "$1" != "$failure" ]] || return 1
+    if [[ "$1" == -sr ]]; then grep '^anchor ' "$conf" || true; fi
+}
+conf=$1
+failure=$3
+nukero_edit_pf()""" + body +
+                    'nukero_edit_pf "$conf" "$2"', "fixture", str(conf), action, failure],
+                    capture_output=True, text=True, timeout=5)
+            for failure in ("-n", "-f", "-sr"):
+                self.assertNotEqual(edit("unlink", failure).returncode, 0)
+                self.assertEqual(conf.read_text(), legacy + foreign)
+            for action in ("unlink", "link", "link", "unlink", "unlink"):
+                result = edit(action)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                if action == "link":
+                    self.assertEqual(conf.read_text().count('anchor "nukero"\n'), 1)
+                else:
+                    self.assertEqual(conf.read_text(), foreign)
+                self.assertEqual(conf.stat().st_mode & 0o777, 0o640)

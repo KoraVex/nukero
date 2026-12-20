@@ -7,9 +7,16 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version tag (e.g. 3.1.0)'
+        description: 'Version matching VERSION'
         required: true
-        default: '3.1.0'
+      draft_id:
+        description: 'Leave blank to build. To publish, enter the accepted draft release ID.'
+        required: false
+        type: string
+      accepted_manifest:
+        description: 'SHA-256 of the accepted four-file manifest. Required to publish.'
+        required: false
+        type: string
 
 # Least privilege: nothing by default; only the job that publishes may write releases.
 permissions: {}
@@ -19,7 +26,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-release:
+  build-draft:
+    if: github.event_name == 'push' || (github.ref == 'refs/heads/main' && inputs.draft_id == '' && inputs.accepted_manifest == '')
     runs-on: macos-15
     permissions:
       contents: write
@@ -60,7 +68,8 @@ jobs:
 
       - name: Validate Bash, PF syntax, and C helper compilation
         run: |
-          bash -n install.sh uninstall.sh update.sh scripts/*.sh src/pf/nukero-pf-boot.sh src/browser/nukero-browser app/NukeroApp/build_app.sh
+          bash scripts/check-shell-syntax.sh
+          node services/feedback/test.cjs
           pfctl -n -v -f src/pf/nukero.pf.conf
           pfctl -n -v -f src/pf/nukero-captive.pf.conf
           clang -Wall -Wextra -Werror -O2 -arch arm64 -o /tmp/nukero-exec src/nukero_exec.c
@@ -113,11 +122,7 @@ jobs:
           BACKEND="${APP}/Contents/Resources/backend"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "${APP}/Contents/Info.plist")" = "${{ steps.ver.outputs.version }}"
           test "$(lipo -archs "${APP}/Contents/MacOS/NukeroApp")" = "arm64"
-          for f in install.sh backend.sha256 libexec/nukero-exec libexec/nukero-gid890-exec libexec/nukero-netwatch libexec/nukero-cli libexec/nukero-probe libexec/nukero-awg third_party/sing-box third_party/xray third_party/LICENSES/sing-box.LICENSE third_party/LICENSES/sing-box.THIRD_PARTY.txt third_party/LICENSES/Xray-core.LICENSE third_party/LICENSES/nukero-awg.THIRD_PARTY.txt third_party/LICENSES/rulesets.NOTICE.txt third_party/rulesets/geosite-ru.srs third_party/rulesets/geoip-ru.srs third_party/rulesets/geosite-category-ads-all.srs; do
-            test -e "${BACKEND}/${f}" || { echo "::error::missing ${BACKEND}/${f}"; exit 1; }
-          done
-          test ! -e "${BACKEND}/third_party/python" || { echo "::error::CPython leaked into the bundle"; exit 1; }
-          test ! -u "${BACKEND}/libexec/nukero-gid890-exec" || { echo "::error::nukero-gid890-exec must NOT have setuid bit"; exit 1; }
+          bash "$GITHUB_WORKSPACE/scripts/check-backend-payload.sh" "$APP"
           "${BACKEND}/libexec/nukero-cli" --version
           printf '{"op":"probeServers","servers":[]}\n' | "${BACKEND}/libexec/nukero-probe" | grep -q '"ok":true'
           "${BACKEND}/third_party/sing-box" version | head -n 1
@@ -134,6 +139,9 @@ jobs:
         working-directory: app/NukeroApp/dist
         run: |
           ditto -c -k --sequesterRsrc --keepParent Nukero.app Nukero-macos-arm64.zip
+          unpacked="$(mktemp -d)"
+          ditto -x -k Nukero-macos-arm64.zip "$unpacked"
+          bash "$GITHUB_WORKSPACE/scripts/check-backend-payload.sh" "$unpacked/Nukero.app"
           shasum -a 256 Nukero-macos-arm64.zip > Nukero-macos-arm64.zip.sha256
 
       - name: Sign ZIP with Ed25519
@@ -178,11 +186,7 @@ jobs:
             cat "${RUNNER_TEMP}/changelog-section.md"
             echo
             echo "### Установка (macOS 14+, Apple Silicon)"
-            echo "**В 1 команду (рекомендуется):** проверяет SHA-256 и подпись Ed25519, ставит \`/Applications/Nukero.app\` без \`sudo\`:"
-            echo '```bash'
-            echo "curl -fsSL https://github.com/KoraVex/nukero/releases/download/${TAG}/install-app.sh | bash"
-            echo '```'
-            echo "**Вручную:** скачайте \`Nukero-macos-arm64.zip\`, распакуйте в «Программы». Так как сборка подписана ad-hoc (без Apple Developer ID), откройте **Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть»** (или выполните \`xattr -dr com.apple.quarantine /Applications/Nukero.app\`)."
+            echo "Публичная бета. Скачайте ZIP, .sha256 и .sig. Сверьте install-app.sh с доверенным исходным кодом и выполните bash install-app.sh --verify-only (Swift, Command Line Tools). После проверки перенесите приложение в /Applications. При блокировке Gatekeeper остановитесь."
             echo "Затем откройте Nukero и нажмите «Установить (Touch ID)» — установятся Kill-Switch, туннель и нативная консольная утилита без внешних зависимостей."
             echo
             echo "Дальнейшие обновления приходят внутри приложения: архив проверяется подписью Ed25519 и SHA-256. Пользователи 3.0.x обновятся кнопкой «Обновление…» в приложении."
@@ -195,7 +199,7 @@ jobs:
           } > "${RUNNER_TEMP}/release-notes.md"
           cat "${RUNNER_TEMP}/release-notes.md"
 
-      - name: Publish GitHub Release
+      - name: Create draft for acceptance
         # The runner's own gh CLI instead of a third-party action holding a write token.
         env:
           GH_TOKEN: ${{ github.token }}
@@ -208,7 +212,7 @@ jobs:
           PRERELEASE=()
           [[ "${TAG}" == *-* ]] && PRERELEASE=(--prerelease)
           DIST=app/NukeroApp/dist
-          gh release create "${TAG}" \
+          gh release create "${TAG}" --draft \
             --repo "${GITHUB_REPOSITORY}" \
             --target "${GITHUB_SHA}" \
             --title "Nukero ${TAG}" \
@@ -219,3 +223,48 @@ jobs:
             "${DIST}/Nukero-macos-arm64.zip.sha256" \
             "${DIST}/Nukero-macos-arm64.zip.sig" \
             "scripts/install-app.sh"
+
+          cp scripts/install-app.sh "${DIST}/install-app.sh"
+          (cd "${DIST}" && shasum -a 256 Nukero-macos-arm64.zip{,.sha256,.sig} install-app.sh | shasum -a 256)
+
+  publish-accepted:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.draft_id != '' && inputs.accepted_manifest != ''
+    runs-on: macos-15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout trusted verifier
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify the accepted draft and publish without rebuilding
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ inputs.draft_id }}
+          ACCEPTED: ${{ inputs.accepted_manifest }}
+          VERSION_INPUT: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$DRAFT_ID" =~ ^[0-9]+$ && "$ACCEPTED" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          version="$(tr -d '[:space:]' < VERSION)"
+          [[ "${VERSION_INPUT#v}" == "$version" ]] || exit 1
+          endpoint="repos/$GITHUB_REPOSITORY/releases/$DRAFT_ID"
+          temp="$(mktemp -d)"
+          cd "$temp"
+          gh api "$endpoint" > draft.json
+          jq -e --arg tag "v$version" '.draft and .tag_name == $tag and .prerelease == ($tag | contains("-")) and (.assets | length == 4)' draft.json
+          for name in Nukero-macos-arm64.zip{,.sha256,.sig} install-app.sh; do
+            asset="$(jq -er --arg n "$name" '.assets[] | select(.name == $n) | .id' draft.json)"
+            [[ "$asset" =~ ^[0-9]+$ ]] || exit 1
+            gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > "$name"
+          done
+          actual="$(shasum -a 256 Nukero-macos-arm64.zip{,.sha256,.sig} install-app.sh | shasum -a 256 | cut -d' ' -f1)"
+          [[ "$actual" == "$ACCEPTED" ]] || exit 1
+          cmp install-app.sh "$GITHUB_WORKSPACE/scripts/install-app.sh"
+          bash "$GITHUB_WORKSPACE/scripts/install-app.sh" --verify-only
+          gh api "$endpoint" > current.json
+          for file in draft current; do
+            jq -S '[.draft,.tag_name,.target_commitish,.prerelease,(.assets | map([.id,.name,.size,.digest]))]' "$file.json" > "$file.check"
+          done
+          cmp draft.check current.check
+          gh api --method PATCH "$endpoint" -F draft=false --silent

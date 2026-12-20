@@ -12,6 +12,7 @@ public struct FeedbackSheet: View {
     @State private var replyTo: String = ""
     @State private var attachDiagnostics: Bool = false
     @State private var showPreview: Bool = false
+    @State private var eventID = UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "")
     @State private var diagnosticsText: String? = nil
     @State private var isPreparingDiagnostics: Bool = false
     @State private var isSending: Bool = false
@@ -178,23 +179,27 @@ public struct FeedbackSheet: View {
         }
     }
 
+    private var outgoing: FeedbackRecord {
+        var record = feedback.makeFeedbackRecord(rating: rating, comment: comment, replyTo: replyTo,
+                                                 diagnostics: attachDiagnostics ? diagnosticsText : nil)
+        record.eventId = eventID
+        return record
+    }
+
     private var previewText: String {
-        var parts = [L("Техническая сводка:"), feedback.summaryText()]
-        if attachDiagnostics {
-            parts.append("")
-            parts.append(L("Диагностика:"))
-            parts.append(isPreparingDiagnostics ? L("Собираю…") : (diagnosticsText ?? ""))
-        }
-        return parts.joined(separator: "\n")
+        if attachDiagnostics && isPreparingDiagnostics { return L("Собираю…") }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
+        return (try? String(decoding: encoder.encode(outgoing), as: UTF8.self)) ?? ""
     }
 
     private var autoReportsSection: some View {
         VGCard(padding: 12) {
             HStack(alignment: .center, spacing: 12) {
-                Text(L("Отправлять отчёты о сбоях автоматически"))
+                Text(L("Автоматически отправлять отчёты о сбоях и сводки ошибок"))
                     .font(VGTokens.Typography.bodyEmphasis)
                 Spacer(minLength: 8)
-                SakugaCompactToggle(isOn: $autoReports, label: L("Отправлять отчёты о сбоях автоматически"))
+                SakugaCompactToggle(isOn: $autoReports, label: L("Автоматически отправлять отчёты о сбоях и сводки ошибок"))
             }
         }
     }
@@ -225,12 +230,7 @@ public struct FeedbackSheet: View {
         errorMessage = nil
         Task {
             do {
-                try await feedback.sendFeedback(
-                    rating: rating,
-                    comment: comment,
-                    replyTo: replyTo,
-                    diagnostics: attachDiagnostics ? diagnosticsText : nil
-                )
+                try await feedback.sendFeedback(outgoing)
                 isSending = false
                 vm.showToast(L("Спасибо! Отзыв отправлен."), isError: false)
                 onClose()

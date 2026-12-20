@@ -123,11 +123,11 @@ public struct MenuBarExtraView: View {
     // MARK: - Block 1: Status Card
 
     private var statusCard: some View {
-        let isPaused = vm.isPauseActive
+        let isPaused = vm.presentation == .paused
         let isRecovering = vm.isTunnelRecovering
         let tint: Color = vm.isProtectionActive
             ? VGTokens.Colors.statusProtected
-            : ((isPaused || isRecovering) ? VGTokens.Colors.statusWarning : VGTokens.Colors.statusDanger)
+            : ((isPaused || isRecovering || vm.presentation.unconfirmed) ? VGTokens.Colors.statusWarning : VGTokens.Colors.statusDanger)
 
         return VGCard(padding: VGPrimitives.Space.s10) {
             HStack(spacing: VGPrimitives.Space.s8) {
@@ -164,19 +164,27 @@ public struct MenuBarExtraView: View {
                 Spacer(minLength: VGPrimitives.Space.s4)
 
                 HStack(spacing: VGPrimitives.Space.s4) {
-                    SakugaToggle(
-                        isOn: Binding(
-                            get: { vm.isKillSwitchArmed },
-                            set: { _ in
-                                Task { await vm.toggleProtection() }
-                            }
-                        ),
-                        label: vm.isKillSwitchArmed ? L("Отключить защиту Nukero") : L("Включить защиту Nukero"),
-                        fireImpactBurst: true,
-                        scale: 0.68
-                    )
-                    .disabled(vm.isTogglingPause || vm.isTogglingPower)
-                    .help(vm.isKillSwitchArmed ? L("Отключить защиту Nukero") : L("Включить защиту Nukero"))
+                    if vm.presentation == .unknown {
+                        Button { Task { await vm.refreshStatus() } } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .help(L("Повторить проверку"))
+                        .accessibilityLabel(L("Повторить проверку"))
+                    } else {
+                        SakugaToggle(
+                            isOn: Binding(
+                                get: { vm.isKillSwitchArmed },
+                                set: { _ in
+                                    Task { await vm.toggleProtection() }
+                                }
+                            ),
+                            label: vm.isKillSwitchArmed ? L("Отключить защиту Nukero") : L("Включить защиту Nukero"),
+                            fireImpactBurst: true,
+                            scale: 0.68
+                        )
+                        .disabled(vm.isTogglingPause || vm.presentation.unconfirmed)
+                        .help(vm.isKillSwitchArmed ? L("Отключить защиту Nukero") : L("Включить защиту Nukero"))
+                    }
 
                     Button {
                         onOpenSettings()
@@ -240,17 +248,8 @@ public struct MenuBarExtraView: View {
         }
     }
 
-    private var statusShortTitle: String {
-        if vm.isProtectionActive { return L("Активна") }
-        if vm.isTunnelRecovering { return "Kill-Switch" }
-        return L("Отключена")
-    }
-
-    private var statusAccessibilityTitle: String {
-        if vm.isProtectionActive { return L("Защита активна") }
-        if vm.isTunnelRecovering { return L("Kill-Switch активен") }
-        return L("Защита отключена")
-    }
+    private var statusShortTitle: String { vm.presentation.title }
+    private var statusAccessibilityTitle: String { vm.presentation.title + ". " + vm.protectionDetail }
 
     // MARK: - Block 2: Location / Server + Exit IP + Inline Switcher
 

@@ -5,8 +5,8 @@
 <h1 align="center">Nukero</h1>
 
 <p align="center">
-  <strong>The VPN for macOS that never blinks.</strong><br />
-  When the tunnel drops, the system firewall blocks protected traffic. Routing rules control direct access.
+  <strong>Free macOS VPN client with a kill switch · public beta</strong><br />
+  While PF is active, it blocks VPN-routed traffic if the tunnel drops. Exceptions and pauses can allow direct connections. DNS follows separate rules. Public IPv6 is unsupported.
 </p>
 
 <p align="center">
@@ -31,15 +31,13 @@
   </a>
 </p>
 
-### Install — one command
+### [Download ZIP for Apple Silicon](https://github.com/KoraVex/nukero/releases/latest/download/Nukero-macos-arm64.zip)
 
-```bash
-curl -fsSL https://github.com/KoraVex/nukero/releases/latest/download/install-app.sh | bash
-```
+macOS 14+ · [Version, signature and checksum](https://github.com/KoraVex/nukero/releases/latest). First setup needs admin access and your own VPN server or subscription.
 
-No `sudo`, Homebrew or Python: the script fetches the latest release, verifies its **Ed25519** signature and **SHA-256**, and installs `Nukero.app` into `/Applications`. The app then walks you through setup: Touch ID → paste a server link or subscription → «Turn on». Verifying the signature needs the Apple Command Line Tools (`xcode-select --install`).
+Download the matching ZIP, .sha256 and .sig files. Compare install-app.sh and its keys with a trusted source checkout. Piping curl into bash executes code before ZIP verification. Use the reviewed script from this branch with `bash install-app.sh --verify-only` in the download directory to check SHA-256 and Ed25519. This requires Swift and Apple Command Line Tools. After success extract Nukero.app into /Applications. The build is ad hoc signed. Stop if Gatekeeper blocks launch.
 
-Prefer a download? Grab `Nukero-macos-arm64.zip` from [Releases](https://github.com/KoraVex/nukero/releases/latest), move `Nukero.app` to `/Applications`, then allow it once in **System Settings → Privacy & Security → «Open Anyway»** (the build is ad-hoc signed, without a paid Apple Developer ID).
+The installed app runs without developer tools. Source builds require Git, Swift and the macOS SDK.
 
 ### What you get
 
@@ -47,7 +45,7 @@ Prefer a download? Grab `Nukero-macos-arm64.zip` from [Releases](https://github.
 - **Every popular protocol in one app.** VLESS Reality, Trojan, VMess, Shadowsocks, Hysteria 2 (Xray engine) and WireGuard / AmneziaWG 3.1 (own engine). Add a server with a link, a `vpn://` key, a `.conf` file, a QR code or a subscription URL.
 - **Self-healing failover.** A background service repairs the tunnel and switches to a backup server — even with the app window closed.
 - **Split tunneling that just works.** Ready-made rule sets for sites and apps: local services direct, AI services only through the tunnel. Calls and games (UDP) go through the tunnel too.
-- **Nothing breaks.** AirDrop, Continuity and Xcode ↔ iPhone keep working while protection is on.
+- Local rules accommodate AirDrop, Continuity and Xcode. Compatibility depends on your devices and macOS version.
 - **One-click leak audit.** 16 checks explained in plain words, plus an anonymized support report.
 - **Free and open source.** MIT, a native SwiftUI app in English, Russian and Simplified Chinese, signature-verified updates.
 
@@ -62,27 +60,31 @@ Prefer a download? Grab `Nukero-macos-arm64.zip` from [Releases](https://github.
 
 | Scenario | Typical VPN client | Nukero |
 |---|---|---|
-| **Sleep / Wi-Fi switch / proxy crash** | Traffic leaks through `en0` for a split second | Kernel PF keeps a hard **fail-closed** barrier; a leak is impossible even if a daemon crashes |
+| **Sleep / Wi-Fi switch / proxy crash** | Direct routes may return | Active PF rules restrict traffic during tunnel recovery |
 | **IPv6 & DNS** | Browsers and `mDNSResponder` bypass the IPv4 tunnel | Public IPv6 and local DNS `:53/:853` blocked in PF; DoH through the tunnel |
 | **Protocols & censorship** | One engine or hand-written configs | Two isolated engines: **Xray-core** (VLESS Reality, Trojan, VMess, SS, Hysteria 2 with port hopping) and **AmneziaWG 3.1 / WireGuard**; per-server DPI evasion (TLS Fragment, UDP Noise) |
 | **Server failure** | You hunt for a working node by hand | `nukero-netwatch` repairs the tunnel and fails over to a backup, app open or not |
 | **AirDrop & Xcode ↔ iPhone** | Often broken by a strict kill-switch | Only link-local `fe80::/10` and ULA `fd00::/8` are allowed — no DNS, no public IPv6 |
-| **Install & updates** | Homebrew, Python or unsigned archives | One command; releases verified with **Ed25519** and **SHA-256**, downgrades refused |
+| **Install & updates** | Homebrew, Python or unsigned archives | Release ZIP verified with **Ed25519** and **SHA-256**, downgrades refused |
 
 ### How it works
 
 Three isolated zones, each with its own group ID, enforced by a PF anchor in the kernel:
 
 - **`GID 890` — sing-box TUN** (`utun99`): every app's default route; split tunneling by domain, IP and process; DNS hijacked to DoH.
-- **`GID 889` — upstream engine** (Xray or AmneziaWG, never both): the only process allowed to reach the internet, and only the pinned server `IP:port`.
+- **`GID 889` — upstream engine** (Xray or AmneziaWG, never both): restricted to the pinned server `IP:port`.
 - **`GID 888` — sandbox** for a hardened browser and CLI tools that must never leave the tunnel.
 
-Everything else is dropped by the kernel. Details: [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/architecture/](docs/architecture/) (in Russian).
+PF exceptions include local networking and selected direct traffic. Details: [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/architecture/](docs/architecture/) (in Russian).
 
 ### Requirements
 
 - macOS 14 (Sonoma) or later, **Apple Silicon only** (`arm64`).
 - A VPN server or subscription of your own (Nukero is a client, not a VPN provider).
+
+### Beta limitations
+
+Review the [release checklist and protocol matrix](docs/development/release.md). If a status check fails, retry before relying on the tunnel. Export an encrypted backup before uninstalling. The automatic servers.json copy contains private keys. Keep it private, and never attach raw status JSON to a public issue. macOS may retain the service account after removal.
 
 ### Learn more
 

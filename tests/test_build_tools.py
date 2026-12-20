@@ -246,7 +246,9 @@ class TestAwgLicenseNotices(unittest.TestCase):
         body = read(BACKEND_COMMON)
         self.assertIn('"${dest_dir}/third_party/LICENSES/nukero-awg.THIRD_PARTY.txt"', body)
         release = read(os.path.join(PROJECT_ROOT, ".github", "workflows", "release.yml"))
-        self.assertIn("third_party/LICENSES/nukero-awg.THIRD_PARTY.txt", release)
+        self.assertEqual(release.count("scripts/check-backend-payload.sh"), 2)
+        validator = read(os.path.join(PROJECT_ROOT, "scripts", "check-backend-payload.sh"))
+        self.assertIn("nukero-awg.THIRD_PARTY.txt", validator)
 
 
 def _cached_build_tools():

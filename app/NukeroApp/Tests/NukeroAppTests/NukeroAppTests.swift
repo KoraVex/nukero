@@ -904,7 +904,7 @@ final class NukeroAppTests: XCTestCase {
         {
           "generatedAt": "2026-12-14T12:00:00Z",
           "logs": {
-            "singbox": "connect relay.example.com 203.0.113.42 secret=super-secret-clash-token-9876543210",
+            "singbox": "connect SecretProdNode /Users/testOwner/Desktop SNI.EXAMPLE.COM relay.example.com 203.0.113.42 secret=super-secret-clash-token-9876543210",
             "xray": "link vless://aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee@relay.example.com:443?pbk=REALITYKEY",
             "awg": "PrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\\nvpn://0000ABCD1234",
             "pf": "sub https://panel.example.com/sub/my-private-sub-token-xyz",
@@ -943,7 +943,7 @@ final class NukeroAppTests: XCTestCase {
             "0000ABCD1234",
             "my-private-sub-token-xyz",
             "HomeWiFi5G",
-            "192.168.1.45",
+            "192.168.1.45", "testOwner", "SNI.EXAMPLE.COM", "192.168.1.1", "172.19.0.2",
         ] {
             XCTAssertFalse(report.contains(forbidden), "Support report leaked sensitive value: \(forbidden)")
         }
@@ -1784,7 +1784,7 @@ final class NukeroAppTests: XCTestCase {
 
 // MARK: - Test Concurrency Helpers
 
-private final class ClosureCLIExecutor: CLIExecuting, @unchecked Sendable {
+final class ClosureCLIExecutor: CLIExecuting, @unchecked Sendable {
     private let handler: @Sendable ([String], Data?, TimeInterval) async -> CLIResult
 
     init(_ handler: @escaping @Sendable ([String], Data?, TimeInterval) async -> CLIResult) {
@@ -1796,7 +1796,7 @@ private final class ClosureCLIExecutor: CLIExecuting, @unchecked Sendable {
     }
 }
 
-private actor AsyncGate {
+actor AsyncGate {
     private var isOpen = false
     private var arrived = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -1849,7 +1849,7 @@ private final class LockedCounter: @unchecked Sendable {
     }
 }
 
-private final class LockedValue<T>: @unchecked Sendable {
+final class LockedValue<T>: @unchecked Sendable {
     private let lock = NSLock()
     private var storage: T
 

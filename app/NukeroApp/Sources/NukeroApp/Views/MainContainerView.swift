@@ -280,7 +280,7 @@ public struct MainContainerView: View {
 
     private var sidebarStatusTint: Color {
         vm.isProtectionActive ? VGTokens.Colors.statusProtected
-            : ((vm.isPauseActive || vm.isTunnelRecovering) ? VGTokens.Colors.statusWarning : VGTokens.Colors.statusDanger)
+            : ((vm.presentation.unconfirmed || vm.isPauseActive || vm.isTunnelRecovering) ? VGTokens.Colors.statusWarning : VGTokens.Colors.statusDanger)
     }
 
     private var sidebarStatusLine: some View {
@@ -292,14 +292,12 @@ public struct MainContainerView: View {
                     .accessibilityHidden(true)
 
                 Group {
-                    if let pauseEnd = vm.pauseEndDate, vm.isPauseActive {
+                    if let pauseEnd = vm.pauseEndDate, vm.presentation == .paused {
                         Text(L("Пауза Wi-Fi (%@)", VGFormatters.formatCountdown(until: pauseEnd, now: context.date) ?? "00:00"))
                             .foregroundStyle(VGTokens.Colors.statusWarning)
-                    } else if vm.isTunnelRecovering {
-                        Text(L("Kill-Switch активен"))
-                            .foregroundStyle(VGTokens.Colors.statusWarning)
                     } else {
-                        Text(vm.isProtectionActive ? L("Защита активна") : L("Защита отключена"))
+                        Text(vm.presentation.title)
+                            .accessibilityLabel(vm.presentation.title + ". " + vm.protectionDetail)
                             .foregroundStyle(SakugaTheme.ink)
                     }
                 }

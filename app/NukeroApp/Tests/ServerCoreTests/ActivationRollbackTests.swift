@@ -54,7 +54,7 @@ final class ActivationRollbackTests: XCTestCase {
         for p in [paths.xrayConfPath, paths.awgConfPath, paths.singboxConfPath, paths.pfEgressFile] {
             XCTAssertEqual(FileManager.default.contents(atPath: p), old, p)
         }
-        XCTAssertEqual(ServerStore.load(paths: paths)["activeId"]?.stringValue, "a")
+        XCTAssertEqual(try ServerStore.load(paths: paths)["activeId"]?.stringValue, "a")
         XCTAssertEqual(ServerActivator.rollbackOutcome(failedSteps: []), .restored)
     }
 
@@ -80,7 +80,7 @@ final class ActivationRollbackTests: XCTestCase {
             XCTAssertEqual(failed, [c.step], "exactly the failing step must be reported (\(c.step)): \(failed)")
             XCTAssertEqual(ServerActivator.rollbackOutcome(failedSteps: failed), .recovering(failedSteps: [c.step]))
             // steps after the failure still ran: the store points back at the previous server
-            XCTAssertEqual(ServerStore.load(paths: paths)["activeId"]?.stringValue, "a", c.step)
+            XCTAssertEqual(try ServerStore.load(paths: paths)["activeId"]?.stringValue, "a", c.step)
         }
     }
 

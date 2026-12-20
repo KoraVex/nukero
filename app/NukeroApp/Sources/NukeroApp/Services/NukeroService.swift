@@ -133,11 +133,16 @@ public final class NukeroService {
             throw NukeroError.decodingError(L("Не удалось прочитать вывод как UTF-8"))
         }
 
+        let status: SystemStatus
         do {
-            return try jsonDecoder.decode(SystemStatus.self, from: data)
+            status = try jsonDecoder.decode(SystemStatus.self, from: data)
         } catch {
             throw NukeroError.decodingError(error.localizedDescription)
         }
+        guard status.pfReadable != false else {
+            throw NukeroError.commandFailed(L("Не удалось прочитать состояние сетевого фильтра"))
+        }
+        return status
     }
 
     // MARK: - Power & DNS Control
@@ -464,7 +469,7 @@ public final class NukeroService {
     // MARK: - Encrypted backup (admin password prompt, intentionally NOT in sudoers)
 
     /// Largest archive the backend accepts on stdin (`nukero backup restore` reads at most 4 MiB of JSON).
-    public static let maxBackupArchiveBytes = 3 * 1024 * 1024
+    public static let maxBackupArchiveBytes = BackupLimits.archive
 
     /// Runs `/usr/local/bin/nukero <arguments>` as root through `osascript … with administrator privileges`,
     /// feeding `stdin` from a private `0600` file in a fresh `0700` directory. The request (backup password,
@@ -518,6 +523,9 @@ public final class NukeroService {
                 }
                 throw NukeroError.commandFailed(errStr.isEmpty ? L("Команда завершилась с ошибкой") : errStr)
             }
+            guard outData.count <= BackupLimits.response else {
+                throw NukeroError.invalidConfig(L("Файл резервной копии слишком большой"))
+            }
             return outData
         }.value
     }
@@ -525,16 +533,21 @@ public final class NukeroService {
     /// Encrypts servers, subscriptions, chains and rules in root-CLI; returns the `.nukero-backup` text.
     public func exportBackup(password: String, ruleProfiles: [RuleProfile]) async throws -> String {
         var req: [String: Any] = ["password": password]
-        if !ruleProfiles.isEmpty,
-           let encoded = try? JSONEncoder().encode(ruleProfiles),
-           let profilesObj = try? JSONSerialization.jsonObject(with: encoded) {
-            req["ruleProfiles"] = profilesObj
+        if !ruleProfiles.isEmpty {
+            let encoded = try JSONEncoder().encode(ruleProfiles)
+            req["ruleProfiles"] = try JSONSerialization.jsonObject(with: encoded)
         }
         let data = try JSONSerialization.data(withJSONObject: req)
+        guard data.count <= BackupLimits.exportRequest else {
+            throw NukeroError.invalidConfig(L("Файл резервной копии слишком большой"))
+        }
         let out = try await runAdminCLIWithStdin(arguments: ["backup", "export", "--stdin"], stdin: data)
         guard let obj = try? JSONSerialization.jsonObject(with: out) as? [String: Any],
               let archive = obj["archive"] as? String, !archive.isEmpty else {
             throw NukeroError.decodingError(L("Некорректный ответ при создании резервной копии"))
+        }
+        guard BackupLimits.accepts(archive, password: password) else {
+            throw NukeroError.invalidConfig(L("Файл резервной копии слишком большой"))
         }
         return archive
     }
@@ -547,7 +560,7 @@ public final class NukeroService {
 
     /// Validates and restores a `.nukero-backup` in root-CLI (which re-applies rules and the active server).
     public func restoreBackup(archive: String, password: String) async throws -> BackupRestoreResult {
-        guard archive.utf8.count <= Self.maxBackupArchiveBytes else {
+        guard BackupLimits.accepts(archive, password: password) else {
             throw NukeroError.invalidConfig(L("Файл резервной копии слишком большой"))
         }
         let data = try JSONSerialization.data(withJSONObject: ["password": password, "archive": archive])
@@ -556,9 +569,11 @@ public final class NukeroService {
             throw NukeroError.decodingError(L("Некорректный ответ при восстановлении"))
         }
         var profiles: [RuleProfile] = []
-        if let raw = obj["ruleProfiles"],
-           let encoded = try? JSONSerialization.data(withJSONObject: raw),
-           let decoded = try? JSONDecoder().decode([RuleProfile].self, from: encoded) {
+        if let raw = obj["ruleProfiles"] {
+            guard raw is [Any], let encoded = try? JSONSerialization.data(withJSONObject: raw),
+                  let decoded = try? JSONDecoder().decode([RuleProfile].self, from: encoded) else {
+                throw NukeroError.decodingError(L("Системные данные восстановлены. Не удалось прочитать профили правил."))
+            }
             profiles = decoded.filter { !$0.isBuiltIn }
         }
         return BackupRestoreResult(

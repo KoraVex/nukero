@@ -532,7 +532,7 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
             SCDynamicStoreCopyValue($0, "State:/Network/Global/IPv4" as CFString)
         } != nil
 
-        let store = ServerStore.load(persistIfMigrated: false)
+        guard let store = try? ServerStore.load() else { return }
         let subs = (store["subscriptions"]?.arrayValue ?? []).compactMap(\.objectValue)
         let candidates = subs.compactMap { sub -> SubscriptionRefreshCandidate? in
             guard let id = sub["id"]?.stringValue, !id.isEmpty else { return nil }
@@ -621,7 +621,7 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
         case ["server", "sync-pf"]:
             return encodeServerOutcome(ServerCommands.syncPF(), label: label)
         case ["server", "ping", "--json"]:
-            let store = ServerStore.load(persistIfMigrated: false)
+            guard let store = try? ServerStore.load() else { return CLIResult(status: 1, stdout: Data()) }
             let servers = (store["servers"]?.arrayValue ?? []).compactMap { $0.objectValue }
             let activeId = store["activeId"]?.stringValue ?? ""
             let results = ServerCommands.pingServers(servers: servers, activeId: activeId)

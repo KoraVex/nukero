@@ -62,6 +62,12 @@ final class AppUninstallerTests: XCTestCase {
                        L("Не удалось удалить Nukero (код %@).", "5"))
     }
 
+    func testRecoveryFailureNamesTheRemainingStep() {
+        let message = AppUninstaller.describeFailure(status: 1, stderr: "Uninstall stopped: DNS backup still pending. Recovery files retained.")
+        XCTAssertTrue(message.contains("DNS backup still pending"))
+        XCTAssertTrue(message.contains("Recovery files retained"))
+    }
+
     func testBundleWithoutScriptHasNoUninstaller() {
         XCTAssertNil(AppUninstaller.bundledScriptURL(in: Bundle(for: Self.self)))
     }

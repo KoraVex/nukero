@@ -21,6 +21,11 @@ private final class RecordingCommandRunner: CommandRunner, @unchecked Sendable {
 
     func run(_ path: String, _ args: [String], timeout: TimeInterval) -> CommandOutput {
         calls.append(Call(path: path, args: args, timeout: timeout))
+        if path == "/usr/sbin/networksetup", args.first == "-getdnsservers",
+           let write = calls.last(where: { $0.path == path && $0.args.first == "-setdnsservers" && $0.args[1] == args[1] }) {
+            return CommandOutput(status: 0, stdout: write.args[2] == "Empty"
+                ? "There aren't any DNS Servers set on \(args[1])." : write.args.dropFirst(2).joined(separator: "\n"))
+        }
         if let handler {
             if (path as NSString).lastPathComponent == "sudo", args.count >= 2, args[0] == "-n" {
                 return handler(args[1], Array(args.dropFirst(2)), timeout)
@@ -282,6 +287,13 @@ final class LifecycleCoreTests: XCTestCase {
         XCTAssertTrue(out.stdout.contains("Direct internet access restored"))
     }
 
+    func testOffFailsWhenDNSCannotBeVerified() throws {
+        let (out, _, _) = try runOffHelper(dnsBackupUnwritable: true)
+        XCTAssertNotEqual(out.exitCode, 0)
+        XCTAssertFalse(out.stdout.contains("Direct internet access restored"))
+        XCTAssertTrue(out.stderr.contains("DNS"))
+    }
+
     func testOffRequiresRoot() throws {
         let dir = try makeTempDir()
         let out = LifecycleController.turnOff(paths: NukeroPaths.under(root: dir.path), isRoot: false)
@@ -522,6 +534,32 @@ final class LifecycleCoreTests: XCTestCase {
         let parsed = try JSONValue.parse(string: out.stdout)
         XCTAssertEqual(parsed["status"], .string("skipped"))
         XCTAssertEqual(parsed["message"], .string("Protection is not active"))
+    }
+
+    func testDNSFailurePreventsSuccessForEnableSyncAndPause() throws {
+        let dir = try makeTempDir()
+        let paths = NukeroPaths.under(root: dir.path)
+        try writeSampleStore(paths: paths)
+        try DesiredState.write(.on, paths: paths)
+        let runner = defaultOnRunner(paths: paths)
+        let normal = runner.handler
+        runner.handler = { path, args, timeout in
+            if args.first == "-getdnsservers" { return CommandOutput(status: 1, stdout: "") }
+            if args == ["print", "system/com.nukero.netwatch"] {
+                return CommandOutput(status: 0, stdout: "state = running\npid = 555\n")
+            }
+            return normal?(path, args, timeout) ?? CommandOutput(status: 1, stdout: "")
+        }
+        let on = LifecycleController.turnOn(force: true, paths: paths, runner: runner,
+            prober: StubProber(), isRoot: true, portChecker: { _, _, _ in true }, sleepFn: { _ in })
+        XCTAssertNotEqual(on.exitCode, 0)
+        XCTAssertTrue(on.stderr.contains("DNS"))
+        XCTAssertNotEqual(LifecycleController.dnsSync(paths: paths, runner: runner, isRoot: true).exitCode, 0)
+        let pause = LifecycleController.pause(seconds: 300, paths: paths, runner: runner,
+            prober: StubProber(), isRoot: true, portChecker: { _, _, _ in true }, sleepFn: { _ in })
+        XCTAssertNotEqual(pause.exitCode, 0)
+        XCTAssertTrue(pause.stderr.contains("DNS"))
+        XCTAssertFalse(PauseStateStore.isCaptivePauseActive(paths: paths))
     }
 
     func testDnsSyncSucceedsWhenProtectionActive() throws {

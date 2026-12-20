@@ -418,3 +418,106 @@ nukero_stage_backend_payload() {
 
     nukero_compute_backend_hash "${repo_root}" > "${dest_dir}/backend.sha256"
 }
+
+# Install probes run before the installed revision is committed. Never print command output
+# on failure: it can contain service environment variables or network configuration.
+nukero_bounded() {
+    local seconds="$1" pid deadline
+    shift
+    "$@" &
+    pid=$!
+    deadline=$((SECONDS + seconds))
+    while kill -0 "$pid" 2>/dev/null; do
+        if (( SECONDS >= deadline )); then
+            kill -KILL "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+            return 124
+        fi
+        sleep 0.05
+    done
+    wait "$pid"
+}
+
+nukero_install_step() {
+    local stage="$1"
+    shift
+    nukero_bounded "$@" >/dev/null 2>&1 || {
+        echo "[!] Installation failed: $stage" >&2
+        return 1
+    }
+}
+
+nukero_service_state() {
+    local state rc=0
+    state="$(launchctl print "system/$1" 2>/dev/null)" || rc=$?
+    if [[ "$2" == running ]]; then
+        [[ "$rc" == 0 && "$state" == *"state = running"* ]]
+    else
+        [[ "$rc" == 113 || ( "$rc" == 0 && "$state" != *"state = running"* ) ]]
+    fi
+}
+
+# RunAtLoad can already have started the job. A second forced restart races
+# launchd and interrupts a working tunnel. The readiness gate checks both jobs.
+nukero_start_if_needed() {
+    local label="$1"
+    if nukero_bounded 4 nukero_service_state "$label" running; then return 0; fi
+    nukero_install_step "kickstart $label" 10 launchctl kickstart "system/$label"
+}
+
+nukero_mode_ready() {
+    local mode="$1" engine="$2" other="$3" rules info main tunnel group
+    nukero_service_state com.nukero.netwatch running || return 1
+    nukero_service_state "$other" stopped || return 1
+    rules="$(pfctl -a nukero -s rules)" || return 1
+    if [[ "$mode" != on ]]; then
+        nukero_service_state "$engine" stopped || return 1
+        nukero_service_state com.nukero.singbox stopped || return 1
+        if [[ "$mode" == off ]]; then
+            [[ -z "$rules" ]] || return 1
+            return 0
+        fi
+        [[ "$mode" == pause ]] || return 1
+    fi
+    info="$(pfctl -s info)" || return 1
+    main="$(pfctl -sr)" || return 1
+    [[ "$info" == *"Status: Enabled"* ]] || return 1
+    grep -Eq '^anchor "nukero"( |$)' <<<"$main" || return 1
+    if [[ "$mode" == pause ]]; then
+        for group in 888 889 890; do
+            grep -Eq "^block .*out quick all group (= )?$group$" <<<"$rules" || return 1
+        done
+        grep -q '^pass out quick all' <<<"$rules" || return 1
+        return 0
+    fi
+    grep -qx 'block return out quick all' <<<"$rules" || return 1
+    nukero_service_state "$engine" running || return 1
+    nukero_service_state com.nukero.singbox running || return 1
+    tunnel="$(ifconfig utun99)" || return 1
+    [[ "$tunnel" == *"<UP,"* ]] || return 1
+    nc -z -G 1 127.0.0.1 18088 && nc -z -G 1 127.0.0.1 18089
+}
+
+nukero_wait_ready() {
+    local mode="$1" engine="$2" other="$3" cli="$4" attempts="${5:-10}" timeout="${6:-4}"
+    local i response
+    nukero_install_step CLI 5 "$cli" --version || return 1
+    for ((i=0; i<attempts; i++)); do
+        if nukero_bounded "$timeout" nukero_mode_ready "$mode" "$engine" "$other" >/dev/null 2>&1; then
+            if [[ "$mode" == on ]]; then
+                if ! response="$(nukero_bounded 30 "$cli" dns-sync 2>/dev/null)" ||
+                    ! grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"' <<<"$response"; then
+                    echo "[!] Installation failed: dns-sync" >&2
+                    return 1
+                fi
+            fi
+            # A job can exit immediately after launchd reports its first PID.
+            sleep 0.5
+            nukero_install_step readiness "$timeout" nukero_mode_ready "$mode" "$engine" "$other"
+            return $?
+        fi
+        sleep 0.3
+    done
+    echo "[!] Installation failed: readiness ($mode)" >&2
+    return 1
+}

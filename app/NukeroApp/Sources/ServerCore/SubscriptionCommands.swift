@@ -10,8 +10,8 @@ import NukeroSchema
 public enum SubscriptionCommands {
     // MARK: - List (read-only, redacted)
 
-    public static func listSubscriptions(paths: NukeroPaths = .system) -> [JSONValue] {
-        let store = ServerStore.load(paths: paths, persistIfMigrated: false)
+    public static func listSubscriptions(paths: NukeroPaths = .system) throws -> [JSONValue] {
+        let store = try ServerStore.load(paths: paths)
         let subs = (store["subscriptions"]?.arrayValue ?? []).compactMap { $0.objectValue }
         let servers = (store["servers"]?.arrayValue ?? []).compactMap { $0.objectValue }
 
@@ -208,12 +208,14 @@ public enum SubscriptionCommands {
 
         do {
             return try StateLock.withLock(paths: paths) {
-                var store = ServerStore.load(paths: paths, prober: resolvedProber)
+                var store = try ServerStore.load(paths: paths)
                 var subs = store["subscriptions"]?.arrayValue ?? []
                 if subs.count >= SubscriptionParser.maxSubscriptions {
                     return .error("Maximum number of subscriptions (\(SubscriptionParser.maxSubscriptions)) reached")
                 }
                 var servers = store["servers"]?.arrayValue ?? []
+                subRecord["instanceId"] = .string(UUID().uuidString)
+                subRecord["revision"] = .int(1)
                 subs.append(.object(subRecord))
                 servers.append(contentsOf: importedProfiles.map(JSONValue.object))
                 store["subscriptions"] = .array(subs)
@@ -281,7 +283,7 @@ public enum SubscriptionCommands {
         let resolvedProber = prober ?? BypassProbeClient(paths: paths, runner: runner)
 
         // Read subscription URL without holding StateLock across the network request
-        let initialStore = ServerStore.load(paths: paths, persistIfMigrated: false, prober: resolvedProber)
+        guard let initialStore = try? ServerStore.load(paths: paths) else { return .error(ServerStore.readFailure) }
         let initialSubs = (initialStore["subscriptions"]?.arrayValue ?? []).compactMap { $0.objectValue }
         guard let existingSub = initialSubs.first(where: { $0["id"]?.stringValue == subId }),
               let storedURL = existingSub["url"]?.stringValue,
@@ -385,14 +387,20 @@ public enum SubscriptionCommands {
 
         do {
             return try StateLock.withLock(paths: paths) {
-                var store = ServerStore.load(paths: paths, prober: resolvedProber)
+                var store = try ServerStore.load(paths: paths)
                 var subs = store["subscriptions"]?.arrayValue ?? []
                 guard let subIdx = subs.firstIndex(where: { $0.objectValue?["id"]?.stringValue == subId }),
                       var subObj = subs[subIdx].objectValue else {
                     return .error("Subscription '\(subId)' was deleted concurrently")
                 }
 
+                // Includes instance, revision, URL, User-Agent and address decisions. Legacy
+                // records have revision zero until their first successful update.
+                guard subObj == existingSub else {
+                    return .error("Subscription changed during refresh. Stale response discarded.")
+                }
                 let activeId = store["activeId"]?.stringValue ?? ""
+                let entryId = RelayEndpointResolver.findServerById(store: store, serverId: activeId)?["relayServerId"]?.stringValue
                 let allServers = (store["servers"]?.arrayValue ?? []).compactMap { $0.objectValue }
 
                 // Collect IDs referenced as entry relays by any server
@@ -448,7 +456,7 @@ public enum SubscriptionCommands {
                         fresh.removeValue(forKey: "orphaned")
                         fresh.removeValue(forKey: orphanedFromKey)
 
-                        if existingId == activeId && connectionParamsDiffer(existing, fresh) {
+                        if (existingId == activeId || existingId == entryId) && connectionParamsDiffer(existing, fresh) {
                             activeServerChanged = true
                         }
                         updatedSubServers.append(fresh)
@@ -532,34 +540,33 @@ public enum SubscriptionCommands {
                 }
                 let currentURL = subObj["url"]?.stringValue ?? validatedURL.absoluteString
                 recordAddressProposals(parsedSub, into: &subObj, currentURL: currentURL)
+                try advanceRevision(&subObj)
                 subs[subIdx] = .object(subObj)
 
                 store["subscriptions"] = .array(subs)
                 store["servers"] = .array(finalServers.map(JSONValue.object))
-                // Never modify preferredId during subscription refresh
-                try ServerStore.save(store, paths: paths)
-
-                var reactivated = false
-                var needsReconnect = false
+                // Persist the pending version before replacing profiles. A failed marker write
+                // aborts the refresh. A crash between writes can only cause an extra reconnect.
                 if activeServerChanged && !activeId.isEmpty {
-                    if background {
-                        // Background refresh never drops a live session: signal UI to reconnect when ready.
-                        try? AtomicFile.write(Data("1\n".utf8), to: paths.needsReconnectPath, mode: 0o644)
-                        needsReconnect = true
-                    } else {
-                        let actRes = ServerActivator.activate(
-                            serverId: activeId,
-                            paths: paths,
-                            runner: runner,
-                            prober: resolvedProber
-                        )
-                        if !actRes.ok {
-                            return .error("Subscription saved, but re-applying active server failed: \(actRes.message)")
-                        }
-                        try? FileManager.default.removeItem(atPath: paths.needsReconnectPath)
-                        reactivated = true
-                    }
+                    let revision = UUID().uuidString
+                    try AtomicFile.writeText(revision + "\n", to: paths.needsReconnectPath, mode: 0o600)
+                    store["pendingConfigRevision"] = .string(revision)
                 }
+                try ServerStore.save(store, paths: paths)
+                var reactivated = false
+                if activeServerChanged && !activeId.isEmpty && !background {
+                    let actRes = ServerActivator.activate(
+                        serverId: activeId,
+                        paths: paths,
+                        runner: runner,
+                        prober: resolvedProber
+                    )
+                    if !actRes.ok {
+                        return .error("Subscription saved, but re-applying active server failed: \(actRes.message)")
+                    }
+                    reactivated = true
+                }
+                let needsReconnect = ServerStore.needsReconnect(try ServerStore.load(paths: paths), paths: paths)
 
                 return .ok(.object([
                     "status": .string("ok"),
@@ -594,7 +601,7 @@ public enum SubscriptionCommands {
 
         do {
             return try StateLock.withLock(paths: paths) {
-                var store = ServerStore.load(paths: paths)
+                var store = try ServerStore.load(paths: paths)
                 var subs = store["subscriptions"]?.arrayValue ?? []
                 guard let subIdx = subs.firstIndex(where: { $0.objectValue?["id"]?.stringValue == subId }) else {
                     return .error("Subscription '\(subId)' not found")
@@ -714,7 +721,7 @@ public enum SubscriptionCommands {
     ) -> ServerCommands.CommandOutput {
         do {
             return try StateLock.withLock(paths: paths) {
-                var store = ServerStore.load(paths: paths)
+                var store = try ServerStore.load(paths: paths)
                 var subs = store["subscriptions"]?.arrayValue ?? []
                 guard let idx = subs.firstIndex(where: { $0.objectValue?["id"]?.stringValue == subId }),
                       var sub = subs[idx].objectValue else {
@@ -739,6 +746,7 @@ public enum SubscriptionCommands {
                     }
                     sub.removeValue(forKey: AddressKeys.pendingFallbackURL)
                 }
+                try advanceRevision(&sub)
                 subs[idx] = .object(sub)
                 store["subscriptions"] = .array(subs)
                 try ServerStore.save(store, paths: paths)
@@ -756,6 +764,13 @@ public enum SubscriptionCommands {
         if let v = ui.total { obj["total"] = .int(v) }
         if let v = ui.expire { obj["expire"] = .int(v) }
         return .object(obj)
+    }
+
+    private static func advanceRevision(_ sub: inout [String: JSONValue]) throws {
+        let revision = sub["revision"]?.int64Value ?? 0
+        guard revision >= 0, revision < Int64.max else { throw ServerCoreError.message("Invalid subscription revision") }
+        if sub["instanceId"] == nil { sub["instanceId"] = .string(UUID().uuidString) }
+        sub["revision"] = .int(revision + 1)
     }
 
     private static func connectionParamsDiffer(

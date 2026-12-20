@@ -147,24 +147,16 @@ public struct DashboardView: View {
 
     private var statusTint: Color {
         vm.isProtectionActive ? VGTokens.Colors.statusProtected
-            : ((vm.isPauseActive || vm.isTunnelRecovering) ? VGTokens.Colors.statusWarning : VGTokens.Colors.statusDanger)
+            : ((vm.presentation.unconfirmed || vm.isPauseActive || vm.isTunnelRecovering) ? VGTokens.Colors.statusWarning : VGTokens.Colors.statusDanger)
     }
 
     private var heroCard: some View {
-        let isPaused = vm.isPauseActive
-        let heroIcon = vm.isProtectionActive
+        let isPaused = vm.presentation == .paused
+        let heroIcon = vm.presentation.unconfirmed ? "questionmark.circle.fill" : vm.isProtectionActive
             ? "checkmark.shield.fill"
             : (isPaused ? "pause.circle.fill" : (vm.isTunnelRecovering ? "exclamationmark.shield.fill" : "shield.slash.fill"))
-        let heroTitle = vm.isProtectionActive
-            ? L("Защита Nukero активна")
-            : (isPaused ? L("Пауза для Wi-Fi (Captive Portal)") : (vm.isTunnelRecovering ? L("PF Kill-Switch активен") : L("Защита Nukero отключена")))
-        let heroSubtitle = vm.isProtectionActive
-            ? L("Туннель работает. Трафик идёт по вашим правилам.")
-            : (isPaused
-                ? L("Временный режим авторизации Wi-Fi. Песочница GID 888 заблокирована; защита восстановится автоматически.")
-                : (vm.isTunnelRecovering
-                    ? L("PF Kill-Switch активен — туннель восстанавливается. Прямые утечки заблокированы.")
-                    : L("Трафик идёт напрямую. Сетевой фильтр отключён.")))
+        let heroTitle = vm.presentation.title
+        let heroSubtitle = vm.protectionDetail
 
         return VGCard(padding: VGTokens.Spacing.cardPadding, accentBorder: statusTint) {
             VStack(alignment: .leading, spacing: VGPrimitives.Space.s14) {
@@ -215,7 +207,7 @@ public struct DashboardView: View {
                         fireImpactBurst: true,
                         scale: 0.85
                     )
-                    .disabled(vm.isTogglingPower || vm.isTogglingPause)
+                    .disabled(vm.presentation.unconfirmed || vm.isTogglingPause)
                 }
 
                 if vm.isTogglingPower {

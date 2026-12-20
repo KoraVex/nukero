@@ -151,7 +151,7 @@ final class Phase2SubscriptionExportTests: XCTestCase {
         XCTAssertTrue(prober.lastHeaders.contains(where: { $0.0 == "X-HWID" }))
         let subId = try XCTUnwrap(imp.payload["subscriptionId"]?.stringValue)
 
-        var store = ServerStore.load(paths: paths, prober: prober)
+        var store = try ServerStore.load(paths: paths)
         let alphaId = try XCTUnwrap(store["servers"]?.arrayValue?.first?.objectValue?["id"]?.stringValue)
         store["activeId"] = .string(alphaId)
         try ServerStore.save(store, paths: paths)
@@ -165,13 +165,22 @@ final class Phase2SubscriptionExportTests: XCTestCase {
         XCTAssertEqual(bg1.payload["needsReconnect"]?.boolValue, true)
         XCTAssertTrue(FileManager.default.fileExists(atPath: paths.needsReconnectPath))
 
+        try FileManager.default.removeItem(atPath: paths.needsReconnectPath) // reboot
+
         // Background refresh where Alpha disappears -> Alpha marked orphaned and kept active
         prober.fetchResult = .success(SubscriptionFetchResult(statusCode: 200, headers: [:], body: link2))
         let bg2 = SubscriptionCommands.refreshSubscription(
             rawInput: #"{"id":"\#(subId)"}"#, background: true, paths: paths, prober: prober
         )
         XCTAssertFalse(bg2.isError)
-        let list = ServerCommands.listServers(paths: paths, prober: prober)
+        XCTAssertEqual(bg2.payload["needsReconnect"]?.boolValue, true)
+        let pending = try ServerStore.load(paths: paths)
+        let revision = try XCTUnwrap(pending["pendingConfigRevision"])
+        try ServerStore.confirmApplied(pending, paths: paths)
+        let applied = try ServerStore.load(paths: paths)
+        XCTAssertNil(applied["pendingConfigRevision"])
+        XCTAssertEqual(applied["appliedConfigRevision"], revision)
+        let list = try ServerCommands.listServers(paths: paths, prober: prober)
         let alphaView = list.first(where: { $0["id"]?.stringValue == alphaId })
         XCTAssertEqual(alphaView?["orphaned"]?.boolValue, true)
         XCTAssertEqual(alphaView?["isActive"]?.boolValue, true)

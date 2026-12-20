@@ -187,7 +187,8 @@ final class TLSVerificationTests: XCTestCase {
             .encodeData(pretty: true, sortedKeys: false)
             .write(to: URL(fileURLWithPath: paths.serversFilePath))
 
-        let store = ServerStore.load(paths: paths)
+        try ServerStore.migrate(paths: paths)
+        let store = try ServerStore.load(paths: paths)
         let migrated = try XCTUnwrap(store["servers"]?.arrayValue?.first?.objectValue)
         XCTAssertNil(tls(migrated)?["allowInsecure"])
         XCTAssertNil(migrated["allowInsecure"])
@@ -195,12 +196,12 @@ final class TLSVerificationTests: XCTestCase {
 
         let onDisk = try Data(contentsOf: URL(fileURLWithPath: paths.serversFilePath))
         XCTAssertFalse(String(decoding: onDisk, as: UTF8.self).contains("\"allowInsecure\" : true"), "migration is persisted")
-        _ = ServerStore.load(paths: paths)
+        try ServerStore.migrate(paths: paths)
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: paths.serversFilePath)), onDisk, "idempotent: no rewrite")
-        let reloaded = try XCTUnwrap(ServerStore.load(paths: paths)["servers"]?.arrayValue?.first?.objectValue)
+        let reloaded = try XCTUnwrap(try ServerStore.load(paths: paths)["servers"]?.arrayValue?.first?.objectValue)
         XCTAssertEqual(reloaded["tlsInsecureIgnored"]?.boolValue, true, "the flag is the only record left and must stick")
 
-        let listed = ServerCommands.listServers(paths: paths).first
+        let listed = try ServerCommands.listServers(paths: paths).first
         XCTAssertEqual(listed?["tlsInsecureIgnored"]?.boolValue, true)
         XCTAssertNil(listed?["allowInsecure"])
     }

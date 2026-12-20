@@ -1,0 +1,82 @@
+"""Exercise installer gates with isolated commands and files, without launchd or PF."""
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+COMMON = ROOT / "scripts/backend-common.sh"
+INSTALL = (ROOT / "install.sh").read_text()
+
+
+class InstallReadiness(unittest.TestCase):
+    def simulate(self, failure="", mode="on"):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(["/bin/bash", "-c", r'''
+set -euo pipefail
+source "$1"
+cd "$2"
+failure=$3
+mode=$4
+echo "$mode" > desired
+launchctl() {
+    [[ "$failure" != "$1" ]] || return 1
+    if [[ "$1" == kickstart ]]; then
+        [[ "$failure" != already && "$2" != -k ]] || return 1
+        touch started
+    fi
+    if [[ "$1" == print ]]; then
+        [[ "$failure" != hang ]] || /bin/sleep 3
+        [[ "$2" != system/com.nukero.awg ]] || return 113
+        [[ "$2" == system/com.nukero.netwatch || "$mode" == on ]] || return 113
+        if [[ "$failure" == crash && "$2" == system/com.nukero.singbox ]]; then
+            [[ ! -e seen ]] || return 113
+            touch seen
+        fi
+        if [[ "$failure" == kickstart && ! -f started ]]; then echo 'state = waiting'; return 0; fi
+        echo 'state = running'
+    fi
+}
+nc() { [[ "$failure" != port ]]; }
+ifconfig() { echo 'utun99: flags=8051<UP,POINTOPOINT,RUNNING>'; }
+pfctl() {
+    case "$*" in
+        '-s info') echo 'Status: Enabled' ;;
+        '-sr') echo 'anchor "nukero" all' ;;
+        '-a nukero -s rules')
+            if [[ "$mode" == on ]]; then echo 'block return out quick all'; fi ;;
+    esac
+}
+cli() {
+    if [[ "$1" == dns-sync && "$failure" == dns ]]; then return 1; fi
+    echo '{"status":"ok"}'
+}
+nukero_install_step bootstrap 1 launchctl bootstrap system test
+nukero_start_if_needed com.nukero.xray
+nukero_wait_ready "$mode" com.nukero.xray com.nukero.awg cli 2 1
+test "$(cat desired)" = "$mode"
+''', "test", str(COMMON), tmp, failure, mode], capture_output=True, text=True, timeout=8)
+            return result
+
+    def test_bootstrap_running_job_is_not_killed_again(self):
+        result = self.simulate("already")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("launchctl kickstart -k", INSTALL)
+
+    def test_success_and_retry(self):
+        for mode in ("on", "off"):
+            result = self.simulate(mode=mode)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_failures_are_bounded_and_name_the_step(self):
+        for failure in ("bootstrap", "kickstart", "dns", "port", "hang", "crash"):
+            with self.subTest(failure=failure):
+                result = self.simulate(failure)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(failure if failure in ("bootstrap", "kickstart", "dns") else "readiness", result.stderr)
+
+    def test_hash_published_only_after_verification(self):
+        self.assertIn("backend.pending", INSTALL)
+        self.assertLess(INSTALL.index("backend.pending"), INSTALL.index('mv -f "${NETWATCH_TMP}"'))
+        self.assertLess(INSTALL.index("nukero_wait_ready"), INSTALL.index('mv -f "${HASH_TMP}"'))
+        self.assertIn("backend.pending", (ROOT / "update.sh").read_text())

@@ -175,7 +175,8 @@ public struct BackupSheet: View {
                 let archive = String(decoding: try Data(contentsOf: url), as: UTF8.self)
                 let result = try await NukeroService.shared.restoreBackup(archive: archive, password: pwd)
                 for profile in result.ruleProfiles {
-                    _ = try? RuleProfilesStore.shared.saveCustom(profile)
+                    do { try RuleProfilesStore.shared.saveCustom(profile) }
+                    catch { throw NukeroError.commandFailed(L("Системные данные восстановлены. Часть профилей правил не сохранена.")) }
                 }
                 password = ""
                 await vm.loadServers()

@@ -127,7 +127,7 @@ final class Phase5BackupTests: XCTestCase {
         XCTAssertEqual(restored.payload["serverCount"]?.intValue, 1)
         XCTAssertEqual(restored.payload["reactivated"]?.boolValue, true)
 
-        let loaded = ServerStore.load(paths: paths2, persistIfMigrated: false, prober: MockPhase5Prober())
+        let loaded = try ServerStore.load(paths: paths2)
         XCTAssertEqual(loaded["servers"]?.arrayValue?.count, 1)
 
         // Every Xray profile went through `xray run -test`, and the active server was re-applied:
@@ -202,6 +202,8 @@ final class Phase5BackupTests: XCTestCase {
         try ServerStore.save(["servers": .array([.object(original)]), "activeId": original["id"]!], paths: paths)
         let before = try Data(contentsOf: URL(fileURLWithPath: paths.serversFilePath))
 
+        let metadata = Data("previous metadata".utf8)
+        try AtomicFile.write(metadata, to: paths.activeServerMetaPath, mode: 0o600)
         let incoming = try vlessProfile()
         let rules: JSONValue = .object(["apps": .array([]), "domains": .array([]), "presets": .object([:])])
         // sing-box check fails -> applyRulesLocked throws -> previous servers.json must come back.
@@ -218,5 +220,57 @@ final class Phase5BackupTests: XCTestCase {
         XCTAssertTrue("\(out.payload)".contains("rolled back"), "\(out.payload)")
         let after = try Data(contentsOf: URL(fileURLWithPath: paths.serversFilePath))
         XCTAssertEqual(before, after)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: paths.activeServerMetaPath)), metadata)
+    }
+}
+
+extension Phase5BackupTests {
+    func testExportRefusesUnreadableRulesAndOversizedArchives() throws {
+        let request = #"{"password":"test-password"}"#
+        try AtomicFile.writeText("{", to: paths.rulesFilePath, mode: 0o600)
+        XCTAssertTrue(BackupArchive.exportBackup(rawInput: request, paths: paths).isError)
+        try FileManager.default.removeItem(atPath: paths.rulesFilePath)
+        let store: [String: JSONValue] = ["servers": .array([]), "padding": .string(String(repeating: "x", count: 2_500_000))]
+        try ServerStore.save(store, paths: paths)
+        XCTAssertTrue(BackupArchive.exportBackup(rawInput: request, paths: paths).isError)
+    }
+
+    func testArchiveByteBoundaryIncludesEscaping() {
+        for offset in [-1, 0, 1] {
+            let text = String(repeating: "a", count: BackupLimits.archive + offset)
+            XCTAssertEqual(BackupLimits.accepts(text, password: "password"), offset <= 0)
+        }
+        XCTAssertFalse(BackupLimits.accepts(String(repeating: "\"", count: BackupLimits.archive), password: "password"))
+    }
+
+    func testInvalidEnvelopeCostsAndLengthsAreRejected() throws {
+        let payload = JSONValue.object([:])
+        XCTAssertThrowsError(try BackupArchive.seal(payload: payload, password: "test-password", iterations: 1_200_001))
+        let archive = try BackupArchive.seal(payload: payload, password: "test-password")
+        var env = try XCTUnwrap(JSONValue.parse(string: archive).objectValue)
+        for value in [JSONValue.double(600000.5), .bool(true), .int(599999), .int(1200001), .int(4294967296), .int(Int64.max)] {
+            env["iterations"] = value
+            let raw = String(decoding: try JSONValue.object(env).encodeData(), as: UTF8.self)
+            XCTAssertThrowsError(try BackupArchive.open(archiveString: raw, password: "test-password")) { error in
+                guard case BackupArchive.BackupError.invalidArchive = error else { return XCTFail("unexpected error: \(error)") }
+            }
+        }
+    }
+}
+
+extension Phase5BackupTests {
+    func testRecoveryRequiresExplicitConsentAndKeepsOriginalPrivate() throws {
+        let damaged = Data("invalid".utf8)
+        try AtomicFile.write(damaged, to: paths.serversFilePath, mode: 0o600)
+        try DesiredState.write(.off, paths: paths)
+        let request = try sealedRestoreRequest(store: ["servers": .array([])])
+        XCTAssertTrue(BackupArchive.restoreBackup(rawInput: request, paths: paths, runner: Phase5Runner()).isError)
+        let recovery = "{\"recoverDamagedStore\":true," + request.dropFirst()
+        XCTAssertFalse(BackupArchive.restoreBackup(rawInput: recovery, paths: paths, runner: Phase5Runner()).isError)
+        let fm = FileManager.default
+        let name = try XCTUnwrap(fm.contentsOfDirectory(atPath: paths.etcDir).first { $0.hasPrefix("restore-") })
+        let copy = URL(fileURLWithPath: paths.etcDir).appendingPathComponent(name).appendingPathComponent("servers.json")
+        XCTAssertEqual(try Data(contentsOf: copy), damaged)
+        XCTAssertEqual(try fm.attributesOfItem(atPath: copy.path)[.posixPermissions] as? Int, 0o600)
     }
 }

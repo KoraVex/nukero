@@ -2,8 +2,7 @@ import Foundation
 
 /// macOS network-service DNS while protection is on: point active physical services at the managed
 /// resolver (so mDNSResponder goes through utun99 → sing-box hijack-dns), keep the user's originals
-/// in a backup file, and put them back on `off`. The single owner of this logic; the Python CLI
-/// calls it through `nukero-netwatch sysnet dns …` under its state lock.
+/// in a backup file, and put them back on `off`. Callers serialize mutations under the state lock.
 public struct SystemDNS {
     public struct Outcome: Equatable {
         public let ok: Bool
@@ -103,35 +102,44 @@ public struct SystemDNS {
 
     // MARK: System access
 
-    func services(activeOnly: Bool) -> [String] {
+    func services(activeOnly: Bool) -> [String]? {
         var active: Set<String>?
         if activeOnly {
             let res = runner.run(Self.ifconfig, [], timeout: 3)
-            if res.succeeded, !res.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                active = Self.activeEnInterfaces(ifconfigOutput: res.stdout)
-            }
+            guard res.succeeded, !res.stdout.isEmpty else { return nil }
+            active = Self.activeEnInterfaces(ifconfigOutput: res.stdout)
         }
         let res = runner.run(Self.networksetup, ["-listnetworkserviceorder"], timeout: 5)
-        guard res.succeeded else { return [] }
+        guard res.succeeded, !res.stdout.isEmpty else { return nil }
         return Self.hardwareServices(serviceOrderOutput: res.stdout, activeDevices: active)
     }
 
-    func currentDNS(_ service: String) -> [String] {
+    func currentDNS(_ service: String) -> [String]? {
         let res = runner.run(Self.networksetup, ["-getdnsservers", service], timeout: 5)
-        return res.succeeded ? Self.dnsServers(getOutput: res.stdout) : []
+        guard res.succeeded else { return nil }
+        let text = res.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text == "There aren't any DNS Servers set on \(service)." { return [] }
+        let servers = Self.dnsServers(getOutput: text)
+        return !servers.isEmpty && servers.allSatisfy(Self.validAddress) ? servers : nil
+    }
+
+    private static func validAddress(_ value: String) -> Bool {
+        var ipv4 = in_addr()
+        var ipv6 = in6_addr()
+        return !value.utf8.contains(0) && (inet_pton(AF_INET, value, &ipv4) == 1 || inet_pton(AF_INET6, value, &ipv6) == 1)
     }
 
     func setDNS(_ service: String, _ servers: [String]) -> Bool {
         runner.run(Self.networksetup, ["-setdnsservers", service] + (servers.isEmpty ? ["Empty"] : servers), timeout: 10).succeeded
     }
 
-    func readBackup() -> [String: [String]] {
-        guard let data = FileManager.default.contents(atPath: backupPath),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
-        var backup: [String: [String]] = [:]
-        for (service, value) in object {
-            backup[service] = (value as? [Any])?.compactMap { $0 as? String } ?? []
-        }
+    func readBackup() -> [String: [String]]? {
+        var info = stat()
+        guard lstat(backupPath, &info) == 0 else { return errno == ENOENT ? [:] : nil }
+        guard info.st_mode & S_IFMT == S_IFREG,
+              let data = try? Data(contentsOf: URL(fileURLWithPath: backupPath)),
+              let backup = try? JSONDecoder().decode([String: [String]].self, from: data),
+              backup.allSatisfy({ !$0.key.isEmpty && $0.value.allSatisfy(Self.validAddress) }) else { return nil }
         return backup
     }
 
@@ -148,55 +156,77 @@ public struct SystemDNS {
         _ = runner.run(Self.killall, ["-HUP", "mDNSResponder"], timeout: 10)
     }
 
-    /// Back up originals (never overwriting a backup, never saving our own resolver) and point
-    /// every active hardware service at the managed resolver.
+    private func failure(_ message: String, changed: [String] = []) -> Outcome {
+        Outcome(ok: false, message: message, changedServices: changed)
+    }
+
+    private func managed(_ servers: [String]) -> Bool {
+        servers == [managedServer] || servers == [Self.tunDNSServer]
+    }
+
+    /// Snapshot every original before the first mutation. A retry preserves the first snapshot.
     public func sync() -> Outcome {
-        var backup = readBackup()
-        var backupDirty = false
+        guard var backup = readBackup() else { return failure("Failed reading DNS backup") }
+        guard let services = services(activeOnly: true) else { return failure("Failed listing DNS services") }
+        var pending: [String] = []
+        let saved = backup
+        for service in services {
+            guard let current = currentDNS(service) else { return failure("Failed reading DNS settings") }
+            if backup[service] == nil, !managed(current) { backup[service] = current }
+            if current != [managedServer] { pending.append(service) }
+        }
+        if backup != saved || !FileManager.default.fileExists(atPath: backupPath) {
+            do { try writeBackup(backup) }
+            catch { return failure("Failed saving DNS backup") }
+        }
         var updated: [String] = []
-        for service in services(activeOnly: true) {
-            let current = currentDNS(service)
-            if backup[service] == nil, current != [managedServer], current != [Self.tunDNSServer] {
-                backup[service] = current
-                backupDirty = true
+        var failed = false
+        for service in pending {
+            guard setDNS(service, [managedServer]), currentDNS(service) == [managedServer] else {
+                failed = true
+                continue
             }
-            if current != [managedServer], setDNS(service, [managedServer]) {
-                updated.append(service)
-            }
+            updated.append(service)
         }
-        if backupDirty || !FileManager.default.fileExists(atPath: backupPath) {
-            do {
-                try writeBackup(backup)
-            } catch {
-                return Outcome(ok: false, message: "Failed saving DNS backup: \(error)", changedServices: updated)
-            }
-        }
-        if !updated.isEmpty { flushCache() }
+        if !pending.isEmpty { flushCache() }
+        if failed { return failure("Failed applying or verifying DNS settings", changed: updated) }
         let list = updated.isEmpty ? "all services up to date" : updated.joined(separator: ", ")
         return Outcome(ok: true, message: "Synced DNS (\(managedServer)) on: \(list)", changedServices: updated)
     }
 
-    /// Put the backed-up servers back (services without a backup that still point at us go to
-    /// DHCP), then delete the backup.
+    /// Only undo settings still owned by Nukero. Keep unreadable or unverified entries for retry.
     public func restore() -> Outcome {
-        let backup = readBackup()
-        var targets: [String] = []
-        for service in backup.keys.sorted() + services(activeOnly: false) where !targets.contains(service) {
-            targets.append(service)
-        }
+        guard let backup = readBackup() else { return failure("Failed reading DNS backup") }
+        let listed = services(activeOnly: false)
+        var failed = listed == nil
+        var remaining = backup
         var restored: [String] = []
-        for service in targets {
-            let current = currentDNS(service)
-            if let original = backup[service] {
-                if current != original, setDNS(service, original) { restored.append(service) }
-            } else if current == [managedServer] || current == [Self.tunDNSServer] {
-                if setDNS(service, []) { restored.append(service) }
+        var attempted = false
+        for service in Set(backup.keys).union(listed ?? []).sorted() {
+            guard let current = currentDNS(service) else {
+                failed = true
+                continue
             }
+            let original = backup[service] ?? []
+            if managed(current), current != original {
+                attempted = true
+                guard setDNS(service, original), currentDNS(service) == original else {
+                    failed = true
+                    remaining[service] = original
+                    continue
+                }
+                restored.append(service)
+            }
+            remaining.removeValue(forKey: service)
         }
-        if FileManager.default.fileExists(atPath: backupPath) {
-            unlink(backupPath)
+        if attempted { flushCache() }
+        if remaining.isEmpty {
+            if unlink(backupPath) != 0 && errno != ENOENT { failed = true }
+        } else if remaining != backup {
+            do { try writeBackup(remaining) }
+            catch { failed = true }
         }
-        if !restored.isEmpty { flushCache() }
+        if failed { return failure("DNS restoration incomplete. Retry turning protection off.", changed: restored) }
         let list = restored.isEmpty ? "none needed" : restored.joined(separator: ", ")
         return Outcome(ok: true, message: "Restored DNS on: \(list)", changedServices: restored)
     }

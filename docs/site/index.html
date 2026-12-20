@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Nukero — Fail-Closed VPN Kill-Switch for macOS</title>
-  <meta name="description" content="Fail-Closed PF Kill-Switch, sing-box TUN, Xray-core &amp; AmneziaWG 3.1 for macOS Apple Silicon.">
+  <title>Nukero — macOS VPN client · Public beta</title>
+  <meta name="description" content="Public beta with a PF kill switch, sing-box TUN, Xray-core &amp; AmneziaWG 3.1 for macOS Apple Silicon.">
   <style>
     :root {
       color-scheme: light dark;
@@ -265,16 +265,8 @@
     </header>
 
     <section class="hero">
-      <h1 data-ru="Защита от утечек IP/DNS и «моргания» VPN на macOS"
-          data-en="Fail-Closed VPN Kill-Switch &amp; Leak Protection for macOS">
-        Защита от утечек IP/DNS и «моргания» VPN на macOS
-      </h1>
-      <p class="lead"
-         data-ru="Ядро macOS Packet Filter, sing-box TUN, Xray-core и AmneziaWG 3.1 в нативном Swift-приложении. Без утечек при пробуждении и смене Wi-Fi, без встроенного Python и сторонних зависимостей."
-         data-en="macOS Packet Filter, sing-box TUN, Xray-core, and AmneziaWG 3.1 in a native Swift app. Zero leaks on wake or Wi-Fi roaming, no bundled Python, no external dependencies.">
-        Ядро macOS Packet Filter, sing-box TUN, Xray-core и AmneziaWG 3.1 в нативном Swift-приложении. Без утечек при пробуждении и смене Wi-Fi, без встроенного Python и сторонних зависимостей.
-      </p>
-
+      <h1 data-ru="VPN-клиент для macOS с kill switch · публичная бета" data-en="macOS VPN client with a kill switch · public beta">VPN-клиент для macOS с kill switch · публичная бета</h1>
+      <p class="lead" data-ru="Пока фильтр PF активен, при обрыве туннеля он блокирует трафик, назначенный VPN. Исключения и пауза допускают прямые подключения. DNS управляется отдельно. Публичный IPv6 не поддерживается." data-en="While PF is active, it blocks VPN-routed traffic if the tunnel drops. Exceptions and pauses can allow direct connections. DNS follows separate rules. Public IPv6 is unsupported.">Пока фильтр PF активен, при обрыве туннеля он блокирует трафик, назначенный VPN. Исключения и пауза допускают прямые подключения. DNS управляется отдельно. Публичный IPv6 не поддерживается.</p>
       <div class="cta-row">
         <a class="btn-primary" id="download-btn"
            href="https://github.com/KoraVex/nukero/releases/latest/download/Nukero-macos-arm64.zip"
@@ -289,31 +281,12 @@
         </span>
       </div>
 
-      <div class="install-box">
-        <div class="install-head">
-          <span data-ru="Установка в 1 команду (без sudo)"
-                data-en="One-command install (no sudo)">Установка в 1 команду (без sudo)</span>
-        </div>
-        <div class="cmd-row">
-          <pre id="install-cmd">curl -fsSL https://github.com/KoraVex/nukero/releases/latest/download/install-app.sh | bash</pre>
-          <button class="copy-btn" id="copy-btn" type="button"
-                  data-ru="Скопировать" data-en="Copy">Скопировать</button>
-        </div>
-        <p class="install-note"
-           data-ru="Скрипт скачивает последний релиз с GitHub, проверяет контрольную сумму SHA-256 и подпись Ed25519, переносит Nukero.app в «Программы» и снимает карантин Gatekeeper."
-           data-en="The script downloads the latest GitHub Release, verifies its SHA-256 checksum and Ed25519 signature, installs Nukero.app into /Applications, and clears Gatekeeper quarantine.">
-          Скрипт скачивает последний релиз с GitHub, проверяет контрольную сумму SHA-256 и подпись Ed25519, переносит Nukero.app в «Программы» и снимает карантин Gatekeeper.
-        </p>
-      </div>
     </section>
 
     <section class="grid">
       <div class="card">
         <h2 data-ru="Fail-Closed PF Kill-Switch" data-en="Fail-Closed PF Kill-Switch">Fail-Closed PF Kill-Switch</h2>
-        <p data-ru="Весь трафик мимо utun99 и адреса вашего сервера блокируется ядром macOS. AirDrop, Continuity и Xcode ↔ iPhone продолжают работать."
-           data-en="All traffic outside utun99 and your pinned relay is blocked by the macOS kernel. AirDrop, Continuity, and Xcode ↔ iPhone keep working.">
-          Весь трафик мимо utun99 и адреса вашего сервера блокируется ядром macOS. AirDrop, Continuity и Xcode ↔ iPhone продолжают работать.
-        </p>
+        <p data-ru="Правила PF ограничивают выход в сеть. Работа AirDrop и Xcode зависит от конфигурации устройств." data-en="PF restricts outbound traffic. AirDrop and Xcode compatibility depends on device setup.">Правила PF ограничивают выход в сеть. Работа AirDrop и Xcode зависит от конфигурации устройств.</p>
       </div>
       <div class="card">
         <h2 data-ru="Xray и AmneziaWG 3.1" data-en="Xray &amp; AmneziaWG 3.1">Xray и AmneziaWG 3.1</h2>
@@ -331,29 +304,14 @@
       </div>
       <div class="card">
         <h2 data-ru="Нативный Swift без Python" data-en="Native Swift, Zero Python">Нативный Swift без Python</h2>
-        <p data-ru="CLI, сетевой страж и GUI собраны в нативные Mach-O бинарники под Apple Silicon. Никакой телеметрии, аналитики или сторонних CDN."
-           data-en="CLI, network watchdog, and GUI are compiled to native Apple Silicon binaries. Zero telemetry, zero analytics, zero third-party CDNs.">
-          CLI, сетевой страж и GUI собраны в нативные Mach-O бинарники под Apple Silicon. Никакой телеметрии, аналитики или сторонних CDN.
-        </p>
+        <p data-ru="Готовое приложение работает без инструментов разработчика. Автоотчёты отключены по умолчанию." data-en="The installed app runs without developer tools. Automatic reports are off by default.">Готовое приложение работает без инструментов разработчика. Автоотчёты отключены по умолчанию.</p>
       </div>
     </section>
 
     <section class="manual-box">
-      <h2 data-ru="Ручная установка из ZIP-архива" data-en="Manual installation from ZIP">Ручная установка из ZIP-архива</h2>
-      <ol>
-        <li data-ru="Скачайте Nukero-macos-arm64.zip, распакуйте и перетащите Nukero.app в папку «Программы»."
-            data-en="Download Nukero-macos-arm64.zip, extract it, and drag Nukero.app into /Applications.">
-          Скачайте Nukero-macos-arm64.zip, распакуйте и перетащите Nukero.app в папку «Программы».
-        </li>
-        <li data-ru="Так как сборка подписана ad-hoc (без Apple Developer ID), при первом запуске откройте Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть»."
-            data-en="Because the build is ad-hoc signed (no Apple Developer ID), on first launch open System Settings → Privacy &amp; Security → Open Anyway.">
-          Так как сборка подписана ad-hoc (без Apple Developer ID), при первом запуске откройте Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть».
-        </li>
-        <li data-ru="В приложении подтвердите установку системной защиты через Touch ID и добавьте сервер."
-            data-en="Inside the app, confirm system protection setup via Touch ID and add your server.">
-          В приложении подтвердите установку системной защиты через Touch ID и добавьте сервер.
-        </li>
-      </ol>
+      <h2 data-ru="Проверка ZIP" data-en="Verify the ZIP">Проверка ZIP</h2>
+      <p data-ru="Скачайте также .sha256 и .sig. Проверьте SHA-256 и Ed25519 доверенным скриптом через Swift (Command Line Tools). При блокировке Gatekeeper остановитесь. Для установки нужны права администратора, для сборки из исходников — Git и SDK macOS." data-en="Download the matching .sha256 and .sig. Verify SHA-256 and Ed25519 using a reviewed script and Swift (Command Line Tools). Stop if Gatekeeper blocks launch. Setup needs admin access. Source builds need Git and the macOS SDK.">Скачайте также .sha256 и .sig. Проверьте SHA-256 и Ed25519 доверенным скриптом через Swift (Command Line Tools). При блокировке Gatekeeper остановитесь. Для установки нужны права администратора, для сборки из исходников — Git и SDK macOS.</p>
+      <a href="https://github.com/KoraVex/nukero/releases/latest">GitHub Releases</a> · <a href="https://github.com/KoraVex/nukero#readme">README</a>
     </section>
 
     <footer>
@@ -370,8 +328,6 @@
     (function () {
       var lang = (navigator.language || "ru").toLowerCase().indexOf("ru") === 0 ? "ru" : "en";
       var toggle = document.getElementById("lang-toggle");
-      var copyBtn = document.getElementById("copy-btn");
-      var cmdEl = document.getElementById("install-cmd");
       var badge = document.getElementById("version-badge");
 
       function applyLang(next) {
@@ -388,21 +344,9 @@
         applyLang(lang === "ru" ? "en" : "ru");
       });
 
-      copyBtn.addEventListener("click", function () {
-        var text = cmdEl.textContent || "";
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(function () {
-            copyBtn.textContent = lang === "ru" ? "Скопировано" : "Copied";
-            setTimeout(function () {
-              copyBtn.textContent = copyBtn.getAttribute("data-" + lang);
-            }, 1800);
-          });
-        }
-      });
-
       applyLang(lang);
 
-      // Optional: fetch latest tag to display version and pin the installer URL; silent fallback on error/rate-limit.
+      // Optional: fetch latest tag to display version and pin the ZIP URL; silent fallback on error/rate-limit.
       if (window.fetch) {
         fetch("https://api.github.com/repos/KoraVex/nukero/releases/latest", {
           headers: { Accept: "application/vnd.github+json" }
@@ -411,9 +355,9 @@
           .then(function (data) {
             if (!data || !data.tag_name || !/^v[0-9]+\.[0-9]+\.[0-9]+/.test(data.tag_name)) return;
             badge.textContent = data.tag_name + " · macOS 14+ arm64";
-            cmdEl.textContent =
-              "curl -fsSL https://github.com/KoraVex/nukero/releases/download/" +
-              data.tag_name + "/install-app.sh | bash";
+            document.getElementById("download-btn").href =
+              "https://github.com/KoraVex/nukero/releases/download/" +
+              encodeURIComponent(data.tag_name) + "/Nukero-macos-arm64.zip";
           })
           .catch(function () {});
       }

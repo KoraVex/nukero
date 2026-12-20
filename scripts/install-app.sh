@@ -20,7 +20,7 @@ Usage: install-app.sh [OPTIONS]
 
 Options:
   --tag <vX.Y.Z>      Install a specific release tag instead of latest
-  --skip-signature    Skip Ed25519 signature verification (NOT recommended; relies only on GitHub TLS)
+  --verify-only       Verify local ZIP, .sha256 and .sig in the current directory and exit
   --no-open           Do not launch Nukero.app after installation
   -h, --help          Show this help message
 EOF
@@ -39,7 +39,7 @@ Install Command Line Tools first:
   xcode-select --install
 
 Then re-run this installer.
-(If you explicitly accept relying only on GitHub TLS without signature verification, pass --skip-signature.)
+
 EOF
         return 1
     fi
@@ -113,9 +113,18 @@ resolve_latest_tag() {
     printf '%s\n' "${tag}"
 }
 
+verify_archive() {
+    local dir="$1" asset=Nukero-macos-arm64.zip
+    (cd "$dir" && shasum -a 256 "$asset" | cmp - "$asset.sha256") || {
+        echo "ERROR: SHA-256 mismatch or invalid digest file." >&2
+        return 1
+    }
+    verify_ed25519_signature "$dir/$asset" "$dir/$asset.sig"
+}
+
 main() {
     local requested_tag=""
-    local skip_signature=0
+    local verify_only=0
     local no_open=0
 
     while [[ $# -gt 0 ]]; do
@@ -128,8 +137,8 @@ main() {
                 requested_tag="v${2#v}"
                 shift 2
                 ;;
-            --skip-signature)
-                skip_signature=1
+            --verify-only)
+                verify_only=1
                 shift
                 ;;
             --no-open)
@@ -147,6 +156,11 @@ main() {
                 ;;
         esac
     done
+
+    if (( verify_only )); then
+        verify_archive "$PWD"
+        return
+    fi
 
     local os_name arch macos_ver macos_major
     os_name="$(uname -s)"
@@ -196,15 +210,7 @@ main() {
     curl --proto '=https' --tlsv1.2 --fail --location --retry 3 -sS \
         -o "${tmpdir}/${asset_name}.sig" "${base_url}/${asset_name}.sig"
 
-    echo "Verifying SHA-256 checksum..."
-    (cd "${tmpdir}" && shasum -a 256 -c "${asset_name}.sha256")
-
-    if (( skip_signature == 1 )); then
-        echo "WARNING: --skip-signature set. Skipping Ed25519 signature check; trust relies ONLY on GitHub TLS (.sha256 is hosted alongside the archive and does not prove authenticity)." >&2
-    else
-        echo "Verifying Ed25519 signature..."
-        verify_ed25519_signature "${tmpdir}/${asset_name}" "${tmpdir}/${asset_name}.sig"
-    fi
+    verify_archive "${tmpdir}"
 
     echo "Extracting Nukero.app..."
     local extract_dir="${tmpdir}/extracted"
@@ -256,7 +262,6 @@ main() {
         rm -rf "${backup_app}"
     fi
 
-    xattr -dr com.apple.quarantine "${NUKERO_APP_DEST}" 2>/dev/null || true
 
     echo "Nukero ${tag} installed to ${NUKERO_APP_DEST}."
     if (( no_open == 0 )); then

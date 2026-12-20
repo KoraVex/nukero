@@ -37,17 +37,17 @@ final class StaleActivationTests: XCTestCase {
         return String(decoding: try JSONValue.object(obj).encodeData(), as: UTF8.self)
     }
 
-    private func current() -> ActivationExpectation {
-        let store = ServerStore.load(paths: paths)
+    private func current() throws -> ActivationExpectation {
+        let store = try ServerStore.load(paths: paths)
         return ServerCommands.currentActivationState(paths: paths, store: store)
     }
 
-    private func storedActiveId() -> String? {
-        ServerStore.load(paths: paths)["activeId"]?.stringValue
+    private func storedActiveId() throws -> String? {
+        try ServerStore.load(paths: paths)["activeId"]?.stringValue
     }
 
     func testCurrentStateReadsEveryField() throws {
-        let c = current()
+        let c = try current()
         XCTAssertEqual(c.activeServerId, "a")
         XCTAssertEqual(c.preferredServerId, "a")
         XCTAssertTrue(c.desiredStateOn)
@@ -57,17 +57,17 @@ final class StaleActivationTests: XCTestCase {
         try AtomicFile.writeText("off\n", to: paths.desiredStatePath, mode: 0o644)
         try AtomicFile.writeText("tok", to: paths.pauseTokenFile, mode: 0o600)
         try AtomicFile.writeText("{\"enabled\": false, \"failback\": true, \"generation\": 1}\n", to: paths.failoverSettingsPath, mode: 0o644)
-        let after = current()
+        let after = try current()
         XCTAssertFalse(after.desiredStateOn)
         XCTAssertTrue(after.captivePauseActive)
         XCTAssertFalse(after.failoverEnabled)
         XCTAssertEqual(after.settingsGeneration, 1)
         try AtomicFile.writeText("{\"enabled\": true, \"failback\": true, \"generation\": 2}\n", to: paths.failoverSettingsPath, mode: 0o644)
-        XCTAssertEqual(current().settingsGeneration, 2, "off -> on is still a change")
+        XCTAssertEqual(try current().settingsGeneration, 2, "off -> on is still a change")
     }
 
     func testEveryFieldMismatchMakesTheActivationStaleAndChangesNothing() throws {
-        let base = current()
+        let base = try current()
         var cases: [(String, ActivationExpectation)] = []
         var m = base; m.activeServerId = "b"; cases.append(("active", m))
         m = base; m.preferredServerId = "b"; cases.append(("preferred", m))
@@ -80,12 +80,12 @@ final class StaleActivationTests: XCTestCase {
                                                     runner: BoundedProcess(), pollIntervalSec: 0)
             XCTAssertEqual(out.exitCode, ServerCommands.staleActivationExitCode, name)
             XCTAssertEqual(out.payload["status"]?.stringValue, "stale", name)
-            XCTAssertEqual(storedActiveId(), "a", "\(name): the stale request must not switch anything")
+            XCTAssertEqual(try storedActiveId(), "a", "\(name): the stale request must not switch anything")
         }
     }
 
     func testExpectationIsRejectedForManualOrigin() throws {
-        let out = ServerCommands.activateServer(rawInput: try request(current(), origin: "user"), fromStdin: true,
+        let out = ServerCommands.activateServer(rawInput: try request(try current(), origin: "user"), fromStdin: true,
                                                 paths: paths, runner: BoundedProcess(), pollIntervalSec: 0)
         XCTAssertTrue(out.isError)
         XCTAssertNotEqual(out.exitCode, ServerCommands.staleActivationExitCode)
@@ -95,7 +95,7 @@ final class StaleActivationTests: XCTestCase {
         let plain = try ServerCommands.parseActivationRequestFull(rawInput: #"{"id":"b","origin":"failover"}"#, fromStdin: true)
         XCTAssertNil(plain.expect)
         XCTAssertEqual(plain.origin, "failover")
-        let withExpect = try ServerCommands.parseActivationRequestFull(rawInput: try request(current()), fromStdin: true)
-        XCTAssertEqual(withExpect.expect, current())
+        let withExpect = try ServerCommands.parseActivationRequestFull(rawInput: try request(try current()), fromStdin: true)
+        XCTAssertEqual(withExpect.expect, try current())
     }
 }

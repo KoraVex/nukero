@@ -74,9 +74,11 @@ public enum DiagnosticsSupportReport {
         for server in input.servers {
             serverIndex += 1
             let alias = "<server-\(serverIndex)>"
+            registerServerAddress(server.name, alias: alias)
             registerServerAddress(server.host, alias: alias)
             registerServerAddress(server.sni, alias: alias)
         }
+        registerServerAddress(input.status.activeServerName, alias: "<server>")
         if let relayIp = input.status.relayIp, !relayIp.isEmpty {
             let alias = serverAliases.first?.alias ?? "<server-1>"
             registerServerAddress(relayIp, alias: alias)
@@ -195,18 +197,26 @@ public enum DiagnosticsSupportReport {
 
         // 2. Mask every server host / address / resolved IP with `<server-N>`
         for entry in serverAliases {
-            output = output.replacingOccurrences(of: entry.literal, with: entry.alias)
+            output = output.replacingOccurrences(of: entry.literal, with: entry.alias, options: [.literal, .caseInsensitive])
         }
 
         // 3. Mask local physical interface RFC1918 IPs and SSIDs
-        if let localInetRegex {
+        guard let localInetRegex, let ssidRegex else { return "# Nukero Support Report" }
+        do {
             let range = NSRange(location: 0, length: (output as NSString).length)
             output = localInetRegex.stringByReplacingMatches(in: output, options: [], range: range, withTemplate: "inet <local-ip>")
         }
-        if let ssidRegex {
+        do {
             let range = NSRange(location: 0, length: (output as NSString).length)
             output = ssidRegex.stringByReplacingMatches(in: output, options: [], range: range, withTemplate: "$1<redacted-ssid>")
         }
+
+        // DNS and peer addresses also occur without an "inet" prefix.
+        output = output.replacingOccurrences(
+            of: #"\b(?:10|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.(?:\d{1,3}\.){1,2}\d{1,3}\b"#,
+            with: "<local-ip>", options: .regularExpression)
+        output = output.replacingOccurrences(
+            of: #"(?i)/Users/[^/\r\n]+"#, with: "~", options: .regularExpression)
 
         // 4. Final pass: any remaining public IPv4/IPv6 literal, wherever it came from
         return PublicIPMasker.mask(output)

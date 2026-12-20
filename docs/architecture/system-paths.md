@@ -29,6 +29,10 @@
 | Динамические правила | `/usr/local/etc/nukero/rules.json` | `root:wheel 644` | Правила приложений/доменов |
 | Конфиг LAN allowlist | `/usr/local/etc/nukero/lan_allow.json` | `root:wheel 644` | Опциональный список RFC1918 хостов для `GID 888` |
 | Таблица PF для `GID 888` | `/usr/local/etc/nukero/gid888_lan_allow.txt` | `root:wheel 644` | Runtime IP-список для `pfctl` и `nukero-exec` (0 Б при выкл.) |
+| Установка не завершена | `/usr/local/etc/nukero/backend.pending` | `root:wheel 644` | Остаётся до успешной проверки служб и записи хеша |
+| Повторное подключение | `/var/run/nukero/needs_reconnect` | `root:wheel 600` | Временный маркер для совместимости. Ревизия хранится в servers.json |
+| Снимок восстановления | `/usr/local/etc/nukero/restore-<UUID>/` | каталог 700, файлы 600 | Остаётся после неполного отката или явного восстановления повреждённых данных |
+| Замена приложения | `/Applications/.Nukero.update.<uid>/` | каталог пользователя 700 | Журнал операции и предыдущая копия приложения |
 | Хеш бэкенда | `/usr/local/etc/nukero/backend.sha256` | `root:wheel 644` | Эталон для `update.sh` и `GitHubReleaseUpdater` |
 | Хеш Xray | `/usr/local/etc/nukero/xray.sha256` | `root:wheel 644` | Создаётся, только когда `install.sh` нашёл источник `xray` (`third_party/` или Homebrew). Эталон исходного бинарника `xray` для обновления `/usr/local/libexec/nukero-xray` |
 | Хеш AmneziaWG | `/usr/local/etc/nukero/awg.sha256` | `root:wheel 644` | Эталон установленного `nukero-awg` для обновления из бандла |

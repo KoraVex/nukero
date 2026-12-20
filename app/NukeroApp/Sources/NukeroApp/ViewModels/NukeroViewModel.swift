@@ -31,11 +31,13 @@ public final class NukeroViewModel {
     /// Feedback sheet, opened from the sidebar or the rating prompt on the dashboard (ADR 0009).
     public var showingFeedbackSheet: Bool = false
     @ObservationIgnored private var lastTunnelNotificationAt: Date = .distantPast
+    var lastSuccessfulStatusAt: Date?
+    @ObservationIgnored var statusRequest: UInt64 = 0
     public var statusError: String? = nil
 
-    public var isProtectionActive: Bool { protectionState.isProtectionActive }
+    public var isProtectionActive: Bool { presentation == .active }
     public var isKillSwitchArmed: Bool { protectionState.isKillSwitchArmed }
-    public var isTunnelRecovering: Bool { protectionState.isTunnelRecovering }
+    public var isTunnelRecovering: Bool { presentation == .recovering }
     public var isTogglingPower: Bool { protectionState.isTogglingPower }
     public var isResolvingExitIP: Bool { protectionState.isResolvingExitIP }
 

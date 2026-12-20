@@ -57,7 +57,7 @@ class TestSecureLogBackups(unittest.TestCase):
         with open(os.path.join(PROJECT_ROOT, "install.sh"), encoding="utf-8") as f:
             text = f.read()
         self.assertIn("nukero_secure_log_backups /var/log", text)
-        self.assertLess(text.index("nukero_secure_log_backups /var/log"), text.index("chmod 640 /var/log/nukero*.log"))
+        self.assertLess(text.index("nukero_secure_log_backups /var/log"), text.index("chmod 640 /var/log/nukero{,-netwatch,-singbox,-xray,-awg}.log"))
 
 
 class TestNetwatchRotation(unittest.TestCase):

@@ -130,10 +130,13 @@ public enum ServerActivator {
         storePath: String? = nil,
         runner: CommandRunner = BoundedProcess(),
         prober: BypassProbing? = nil,
-        pollIntervalSec: TimeInterval = 0.5
+        pollIntervalSec: TimeInterval = 0.5,
+        preparingStartup: Bool = false
     ) -> ActivationResult {
         let resolvedProber = prober ?? BypassProbeClient(paths: paths, runner: runner)
-        var store = ServerStore.load(paths: paths, storePath: storePath, prober: resolvedProber)
+        guard var store = try? ServerStore.load(paths: paths, storePath: storePath) else {
+            return ActivationResult(ok: false, message: ServerStore.readFailure)
+        }
         var servers = store["servers"]?.arrayValue ?? []
 
         guard let serverIdx = servers.firstIndex(where: { $0.objectValue?["id"]?.stringValue == serverId }),
@@ -285,7 +288,7 @@ public enum ServerActivator {
         let serverName = server["name"]?.stringValue ?? "Unnamed"
 
         // Offline activation: update configs & active_server.json without kickstarting daemons
-        if !vpnActive {
+        if !vpnActive || preparingStartup {
             do {
                 let portRange = RelayEndpointResolver.extractPortRange(from: servers[egressIdx].objectValue ?? server)
                 let egRes = PFEgress.apply(ips: resolvedIPs, port: String(port), udpPortRange: portRange, file: paths.pfEgressFile, load: false, runner: runner)
@@ -296,7 +299,7 @@ public enum ServerActivator {
                 try AtomicFile.write(updatedSBData, to: paths.singboxConfPath, mode: 0o600)
                 store["activeId"] = .string(serverId)
                 try ServerStore.save(store, paths: paths, storePath: storePath)
-                try? FileManager.default.removeItem(atPath: paths.needsReconnectPath)
+                if !preparingStartup { try ServerStore.confirmApplied(store, paths: paths) }
                 return ActivationResult(ok: true, message: "Server '\(serverName)' activated (VPN is currently off)")
             } catch {
                 return ActivationResult(ok: false, message: "Failed saving offline server configuration: \(error)")
@@ -420,7 +423,7 @@ public enum ServerActivator {
                 backupPath: paths.dnsBackupPath
             )
             dns.flushCache()
-            try? FileManager.default.removeItem(atPath: paths.needsReconnectPath)
+            try ServerStore.confirmApplied(store, paths: paths)
             return ActivationResult(ok: true, message: "Server '\(serverName)' successfully activated")
         } catch {
             let outcome = rollback()

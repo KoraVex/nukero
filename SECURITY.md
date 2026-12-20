@@ -20,3 +20,7 @@ Feedback is processed by Google Apps Script, recorded in a spreadsheet and forwa
 - **Triple-GID Isolation**: `GID 888` (sandbox), `GID 889` (upstream engine: Xray or AmneziaWG), `GID 890` (`sing-box` TUN & bypass probes).
 - **Exact-Match `sudoers`**: `/etc/sudoers.d/nukero` allows only fixed commands with zero wildcards and validates with `visudo -cf`.
 - **Signed Releases**: GitHub Release archives (`Nukero-macos-arm64.zip`) are verified by both **SHA-256** and **Ed25519** signatures (`.sig`) inside `scripts/install-app.sh` and `GitHubReleaseUpdater`.
+
+### Manual downloads
+
+Use the ZIP, .sha256 and .sig from one release. Inspect the installer and compare it and its public keys against a trusted checkout before execution. A curl-to-shell pipeline runs downloaded code before verification. In the download directory run `bash install-app.sh --verify-only` with the reviewed script from this branch. It requires Swift and Apple Command Line Tools. The native app does not require developer tools. Source builds require Git, Swift and the macOS SDK. An ad hoc signature cannot establish publisher identity. Stop if verification fails or macOS refuses to open the app.

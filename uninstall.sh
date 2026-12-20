@@ -3,6 +3,8 @@
 # uninstall.sh - Clean uninstaller for Nukero on macOS
 # ==============================================================================
 set -euo pipefail
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 C_RESET="\033[0m"
 C_BOLD="\033[1m"
@@ -56,32 +58,51 @@ if [[ -f "/var/run/nukero/pause_watcher.pid" ]]; then
     fi
 fi
 
-# 0. Restore system DNS if backup exists
+# 0. Recovery must succeed while the CLI, DNS backup and PF helper still exist.
+recovery_failed() {
+    echo "[!] Uninstall stopped: $1. Recovery files retained. Retry after restoring the network." >&2
+    exit 1
+}
 echo -e "${C_BOLD}[1/7] Restoring system DNS settings (if managed)...${C_RESET}"
 if [[ -x "/usr/local/bin/nukero" ]]; then
-    /usr/local/bin/nukero off >/dev/null 2>&1 || true
+    /usr/local/bin/nukero off >/dev/null 2>&1 || recovery_failed "off / DNS"
 fi
+[[ ! -e /usr/local/etc/nukero/dns_backup.json && ! -L /usr/local/etc/nukero/dns_backup.json ]] || recovery_failed "DNS backup still pending"
+[[ ! -e /var/run/nukero/pf.token ]] || recovery_failed "PF token still active"
 
 # 1. Unload and remove LaunchDaemons & LaunchAgent
 echo -e "${C_BOLD}[2/7] Stopping and removing LaunchDaemons & LaunchAgent...${C_RESET}"
 launchctl bootout system/com.nukero.xray 2>/dev/null || true
 launchctl unload /Library/LaunchDaemons/com.nukero.xray.plist 2>/dev/null || true
-rm -f /Library/LaunchDaemons/com.nukero.xray.plist
-
 launchctl bootout system/com.nukero.awg 2>/dev/null || true
 launchctl unload /Library/LaunchDaemons/com.nukero.awg.plist 2>/dev/null || true
-rm -f /Library/LaunchDaemons/com.nukero.awg.plist
-
 launchctl bootout system/com.nukero.singbox 2>/dev/null || true
 launchctl unload /Library/LaunchDaemons/com.nukero.singbox.plist 2>/dev/null || true
-rm -f /Library/LaunchDaemons/com.nukero.singbox.plist
-
 launchctl bootout system/com.nukero.pf 2>/dev/null || true
 launchctl unload /Library/LaunchDaemons/com.nukero.pf.plist 2>/dev/null || true
-rm -f /Library/LaunchDaemons/com.nukero.pf.plist
-
 launchctl bootout system/com.nukero.netwatch 2>/dev/null || true
 launchctl unload /Library/LaunchDaemons/com.nukero.netwatch.plist 2>/dev/null || true
+
+for label in xray awg singbox pf netwatch; do
+    rc=0
+    launchctl print "system/com.nukero.$label" >/dev/null 2>&1 || rc=$?
+    [[ "$rc" == 113 ]] || recovery_failed "launchd $label"
+done
+for process in nukero-xray nukero-awg nukero-singbox nukero-netwatch; do
+    rc=0
+    pgrep -x "$process" >/dev/null 2>&1 || rc=$?
+    [[ "$rc" == 1 ]] || recovery_failed "$process"
+done
+for anchor in nukero nukero/egress; do
+    rules="$(pfctl -a "$anchor" -s rules 2>/dev/null)" || recovery_failed "PF inspection"
+    [[ -z "$rules" ]] || recovery_failed "PF rules still loaded"
+done
+"$SCRIPT_DIR/src/pf/nukero-pf-boot.sh" unlink || recovery_failed "PF configuration"
+
+rm -f /Library/LaunchDaemons/com.nukero.xray.plist
+rm -f /Library/LaunchDaemons/com.nukero.awg.plist
+rm -f /Library/LaunchDaemons/com.nukero.singbox.plist
+rm -f /Library/LaunchDaemons/com.nukero.pf.plist
 rm -f /Library/LaunchDaemons/com.nukero.netwatch.plist
 
 rm -f /usr/local/libexec/nukero-pf-boot.sh
@@ -104,34 +125,11 @@ if [[ -n "${TARGET_HOME}" && "${TARGET_USER}" != "root" && -f "${TARGET_HOME}/Li
 fi
 echo -e "    ${C_GREEN}✓ LaunchDaemons stopped and removed${C_RESET}"
 
-# 2. Flush and remove PF anchor
-echo -e "${C_BOLD}[3/7] Flushing Packet Filter anchors 'nukero/egress' & 'nukero'...${C_RESET}"
-pfctl -a "nukero/egress" -F all 2>/dev/null || true
-pfctl -a nukero -F all 2>/dev/null || true
+# PF was verified and unlinked before any recovery tool was removed.
 rm -f /etc/pf.anchors/nukero
 rm -f /etc/pf.anchors/nukero-captive
 rm -rf /var/run/nukero
 rm -rf /var/db/nukero
-echo -e "    ${C_GREEN}✓ PF anchors flushed and removed${C_RESET}"
-
-# 3. Clean nukero anchor lines from /etc/pf.conf (never overwrite with stale .bak)
-echo -e "${C_BOLD}[4/7] Cleaning nukero anchor from /etc/pf.conf...${C_RESET}"
-PF_CONF="/etc/pf.conf"
-if [[ -f "${PF_CONF}" ]]; then
-    PF_CONF_TMP="$(mktemp "${PF_CONF}.uninstall.XXXXXX")"
-    awk 'tolower($0) !~ /nukero/ { print }' "${PF_CONF}" > "${PF_CONF_TMP}"
-    if pfctl -n -f "${PF_CONF_TMP}" &>/dev/null; then
-        chmod 644 "${PF_CONF_TMP}"
-        chown root:wheel "${PF_CONF_TMP}" 2>/dev/null || true
-        mv -f "${PF_CONF_TMP}" "${PF_CONF}"
-        echo -e "    ${C_GREEN}✓ Cleaned nukero lines from ${PF_CONF}${C_RESET}"
-    else
-        rm -f "${PF_CONF_TMP}"
-        echo -e "    ${C_YELLOW}[!] Warning: pfctl syntax check failed on cleaned ${PF_CONF}; leaving ${PF_CONF} untouched${C_RESET}" >&2
-    fi
-fi
-rm -f "${PF_CONF}.nukero.bak"
-pfctl -f /etc/pf.conf 2>/dev/null || true
 
 # 4. Backup servers.json if present, then remove binaries, configs, logs and app
 echo -e "${C_BOLD}[5/7] Removing installed binaries, configs, and logs...${C_RESET}"

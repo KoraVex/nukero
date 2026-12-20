@@ -189,6 +189,17 @@ final class DiagnosticsCoreTests: XCTestCase {
         XCTAssertEqual(decoded.netwatchActive, true)
         XCTAssertEqual(decoded.captivePauseActive, false)
         XCTAssertEqual(decoded.singboxRunning.gid, "890")
+        let healthy = runner.handler
+        for missing in [["utun99"], ["-sr"]] {
+            runner.handler = { path, args, timeout in
+                if args == missing { return CommandOutput(status: 1, stdout: "") }
+                return healthy?(path, args, timeout) ?? CommandOutput(status: 1, stdout: "")
+            }
+            let degraded = StatusReporter.collect(fast: true, includeHumanText: false, paths: paths,
+                runner: runner, prober: StubDiagProber(), isRoot: true, now: 1_700_000_000,
+                portChecker: { _, _, _ in true })
+            XCTAssertFalse(degraded.isProtectionOn)
+        }
     }
 
     func testStatusReporterOffWithCaptivePause() throws {

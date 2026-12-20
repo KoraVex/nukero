@@ -29,7 +29,7 @@ struct BackendSyncBanner: View {
                 ) {
                     Task {
                         let ok = await releaseUpdater.installBundledBackendWithTouchID()
-                        vm.showToast(ok ? L("Системные компоненты обновлены") : L("Не удалось обновить бэкенд"), isError: !ok)
+                        vm.showToast(ok ? L("Системные компоненты обновлены") : (releaseUpdater.backendInstallError ?? L("Не удалось обновить бэкенд")), isError: !ok)
                     }
                 }
                 .disabled(releaseUpdater.isSyncingBackend)

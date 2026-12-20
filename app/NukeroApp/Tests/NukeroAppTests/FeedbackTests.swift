@@ -385,3 +385,24 @@ final class FeedbackTests: XCTestCase {
         XCTAssertTrue(service.pendingCrashes.isEmpty, "a sent crash is never offered again")
     }
 }
+
+extension FeedbackTests {
+    @MainActor
+    func testLostReplyRetainsEventIdentity() async throws {
+        var received = [FeedbackRecord]()
+        let (service, _) = makeService(clock: Date.init) { request in
+            received.append(try JSONDecoder().decode(FeedbackRecord.self, from: XCTUnwrap(request.httpBody)))
+            if received.count == 1 { throw URLError(.timedOut) }
+            return Self.ok(request)
+        }
+        let first = service.makeFeedbackRecord(rating: 1, comment: "", replyTo: "", diagnostics: nil)
+        do { try await service.sendFeedback(first); XCTFail() } catch is URLError {}
+        try await service.sendFeedback(first)
+        try await service.sendFeedback(rating: 5, comment: "", replyTo: "", diagnostics: nil)
+        XCTAssertEqual(received.count, 3)
+        XCTAssertEqual(received.first, first)
+        XCTAssertEqual(received[1], first)
+        XCTAssertNotEqual(received[2].eventId, first.eventId)
+        XCTAssertEqual(received[2].installId, first.installId)
+    }
+}

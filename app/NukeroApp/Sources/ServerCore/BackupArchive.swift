@@ -46,8 +46,8 @@ public enum BackupArchive {
         guard password.utf8.count >= minPasswordLength else {
             throw BackupError.weakPassword
         }
-        guard iterations >= minIterations else {
-            throw BackupError.invalidArchive("KDF iterations (\(iterations)) below minimum \(minIterations)")
+        guard (minIterations...BackupLimits.maximumIterations).contains(iterations) else {
+            throw BackupError.invalidArchive("KDF iterations (\(iterations)) outside supported range")
         }
         let passData = Data(password.utf8)
         var derived = [UInt8](repeating: 0, count: 32)
@@ -106,12 +106,17 @@ public enum BackupArchive {
             "sealed": .string(combined.base64EncodedString()),
         ])
         let data = try envelope.encodeData(pretty: true, sortedKeys: true)
-        return String(decoding: data, as: UTF8.self)
+        let archive = String(decoding: data, as: UTF8.self)
+        guard BackupLimits.accepts(archive, password: password) else {
+            throw BackupError.invalidArchive("archive exceeds restore limits")
+        }
+        return archive
     }
 
     /// Decrypts and authenticates a `.nukero-backup` JSON string.
     public static func open(archiveString: String, password: String) throws -> JSONValue {
-        guard let parsed = try? JSONValue.parse(string: archiveString),
+        guard BackupLimits.accepts(archiveString, password: password),
+              let parsed = try? JSONValue.parse(string: archiveString),
               let env = parsed.objectValue else {
             throw BackupError.invalidArchive("not a JSON object")
         }
@@ -124,16 +129,17 @@ public enum BackupArchive {
         guard env["kdf"]?.stringValue == "pbkdf2-hmac-sha256",
               env["cipher"]?.stringValue == "aes-256-gcm",
               let rawIter = env["iterations"]?.intValue,
-              rawIter >= Int(minIterations),
+              let iterations = UInt32(exactly: rawIter),
+              (minIterations...BackupLimits.maximumIterations).contains(iterations),
               let saltB64 = env["salt"]?.stringValue,
               let salt = Data(base64Encoded: saltB64),
-              salt.count >= 16,
+              (16...64).contains(salt.count),
               let sealedB64 = env["sealed"]?.stringValue,
-              let combined = Data(base64Encoded: sealedB64) else {
+              let combined = Data(base64Encoded: sealedB64), combined.count >= 28 else {
             throw BackupError.invalidArchive("missing or malformed KDF/cipher fields")
         }
 
-        let key = try deriveKey(password: password, salt: salt, iterations: UInt32(rawIter))
+        let key = try deriveKey(password: password, salt: salt, iterations: iterations)
         let plaintext: Data
         do {
             let box = try AES.GCM.SealedBox(combined: combined)
@@ -160,8 +166,22 @@ public enum BackupArchive {
             return .error("Expected JSON object with 'password' field")
         }
 
-        let store = ServerStore.load(paths: paths, persistIfMigrated: false)
-        let (rules, _) = SingBoxBuilder.readRules(paths: paths, createIfMissing: false)
+        guard rawInput.utf8.count <= BackupLimits.exportRequest else { return .error("Export request too large") }
+        let store: [String: JSONValue], rules: JSONValue
+        do {
+            (store, rules) = try StateLock.withLock(paths: paths) {
+                let snapshot = try ServerStore.load(paths: paths)
+                let data = try ServerStore.existingData(paths.rulesFilePath)
+                let value = try data.map { try JSONValue.parse(data: $0) } ?? DomainRules.defaultRulesJSON()
+                guard value["apps"] != nil, value["domains"] != nil else {
+                    throw BackupError.invalidArchive("invalid rules")
+                }
+                return (snapshot, value)
+            }
+        } catch { return .error("Cannot export server store or rules") }
+        guard (store["servers"]?.arrayValue?.count ?? 0) <= BackupLimits.servers else {
+            return .error("Too many servers to restore")
+        }
         var payloadObj: [String: JSONValue] = [
             "createdAt": .int(Int64(Date().timeIntervalSince1970)),
             "appVersion": .string(NukeroVersion.current),
@@ -174,17 +194,18 @@ public enum BackupArchive {
 
         do {
             let archive = try seal(payload: .object(payloadObj), password: password)
-            return .ok(.object([
-                "status": .string("ok"),
-                "archive": .string(archive),
-            ]))
+            let response = JSONValue.object(["status": .string("ok"), "archive": .string(archive)])
+            guard try response.encodeData().count + 1 <= BackupLimits.response else {
+                return .error("Export response too large")
+            }
+            return .ok(response)
         } catch {
             return .error("\(error)")
         }
     }
 
     /// Upper bound on servers accepted from a backup (subscriptions are capped at 200 each).
-    public static let maxRestoredServers = 2000
+    public static let maxRestoredServers = BackupLimits.servers
 
     /// Resolves nothing: restore validation must never touch the network.
     struct OfflineProber: BypassProbing {
@@ -202,7 +223,11 @@ public enum BackupArchive {
         paths: NukeroPaths = .system,
         runner: CommandRunner = BoundedProcess()
     ) throws {
-        let servers = try (storeObj["servers"]?.arrayValue ?? []).map { item -> [String: JSONValue] in
+        guard let records = storeObj["servers"]?.arrayValue,
+              storeObj["subscriptions"] == nil || storeObj["subscriptions"]?.arrayValue != nil else {
+            throw BackupError.invalidServerInBackup("invalid server or subscription list")
+        }
+        let servers = try records.map { item -> [String: JSONValue] in
             guard let obj = item.objectValue else {
                 throw BackupError.invalidServerInBackup("server entry is not an object")
             }
@@ -340,6 +365,7 @@ public enum BackupArchive {
             return .error("Expected JSON object with 'password' and 'archive' fields")
         }
 
+        guard rawInput.utf8.count <= BackupLimits.restoreRequest else { return .error("Restore request too large") }
         let payload: JSONValue
         do {
             payload = try open(archiveString: archive, password: password)
@@ -348,7 +374,7 @@ public enum BackupArchive {
         }
 
         guard let payloadObj = payload.objectValue,
-              let storeObj = payloadObj["serverStore"]?.objectValue else {
+              var storeObj = payloadObj["serverStore"]?.objectValue else {
             return .error("Backup archive is missing serverStore")
         }
 
@@ -370,6 +396,16 @@ public enum BackupArchive {
             }
         }
 
+        // An imported subscription is a new instance even when the archive reuses its ID.
+        if let subscriptions = storeObj["subscriptions"]?.arrayValue {
+            storeObj["subscriptions"] = .array(subscriptions.map { entry in
+                var obj = entry.objectValue ?? [:]
+                obj["instanceId"] = .string(UUID().uuidString)
+                return .object(obj)
+            })
+        }
+        storeObj.removeValue(forKey: "pendingConfigRevision")
+        storeObj.removeValue(forKey: "appliedConfigRevision")
         let serverCount = (storeObj["servers"]?.arrayValue ?? []).count
         let subscriptionCount = (storeObj["subscriptions"]?.arrayValue ?? []).count
         let resolvedProber = prober ?? BypassProbeClient(paths: paths, runner: runner)
@@ -377,35 +413,67 @@ public enum BackupArchive {
         do {
             return try StateLock.withLock(paths: paths) {
                 let fm = FileManager.default
-                let prevStoreData = fm.contents(atPath: paths.serversFilePath)
-                let prevRulesData = fm.contents(atPath: paths.rulesFilePath)
-                let prevActiveId = ServerStore.load(paths: paths, persistIfMigrated: false, prober: resolvedProber)["activeId"]?.stringValue ?? ""
-
-                func reapply(rules: JSONValue?, activeId: String) throws {
-                    if let rules {
-                        try SingBoxBuilder.applyRulesLocked(rules, paths: paths, runner: runner, prober: resolvedProber)
+                var recovering = false
+                let previous: [String: JSONValue]
+                do {
+                    previous = try ServerStore.load(paths: paths)
+                } catch {
+                    // A read failure must never authorize replacing an inaccessible file.
+                    guard reqObj["recoverDamagedStore"] == .bool(true),
+                          DesiredState.read(paths: paths) == .off,
+                          try ServerStore.existingData(paths.serversFilePath) != nil else {
+                        return .error("Cannot read servers.json. For explicit recovery turn VPN off and restore a verified archive with recoverDamagedStore=true.")
                     }
-                    if !activeId.isEmpty {
-                        let res = ServerActivator.activate(serverId: activeId, paths: paths, runner: runner, prober: resolvedProber)
+                    recovering = true
+                    previous = [:]
+                }
+                let active = previous["activeId"]?.stringValue ?? ""
+                let snapshot = try RestoreSnapshot(paths: paths)
+                var retainSnapshot = recovering
+                defer { if !retainSnapshot { try? fm.removeItem(at: snapshot.directory) } }
+                let wasOnline = DesiredState.read(paths: paths) == .on
+                    && !PauseStateStore.isCaptivePauseActive(paths: paths)
+                    && DaemonStatusReader.getSingboxProcessStatus(runner: runner).running
+                if wasOnline && (storeObj["activeId"]?.stringValue ?? "").isEmpty {
+                    return .error("Turn off VPN before restoring an archive without an active server")
+                }
+                var changedRules = false
+                var runtimeFailures: [String] = []
+                do {
+                    try ServerStore.save(storeObj, paths: paths)
+                    if try ServerStore.existingData(paths.needsReconnectPath) != nil {
+                        try fm.removeItem(atPath: paths.needsReconnectPath)
+                    }
+                    if let rulesVal {
+                        changedRules = true
+                        try SingBoxBuilder.applyRulesLocked(rulesVal, paths: paths, runner: runner, prober: resolvedProber)
+                    }
+                    if let id = storeObj["activeId"]?.stringValue, !id.isEmpty {
+                        let res = ServerActivator.activate(serverId: id, paths: paths, runner: runner, prober: resolvedProber)
                         if !res.ok {
+                            if case .recovering(let steps) = res.rollback { runtimeFailures = steps }
                             throw ServerCoreError.message(res.message)
                         }
                     }
-                }
-
-                do {
-                    try ServerStore.save(storeObj, paths: paths)
-                    try reapply(rules: rulesVal, activeId: storeObj["activeId"]?.stringValue ?? "")
                 } catch {
-                    // Roll back to the previous on-disk state and re-apply it (best effort).
-                    if let prevStoreData {
-                        try? AtomicFile.write(prevStoreData, to: paths.serversFilePath, mode: 0o600)
-                    } else {
-                        try? fm.removeItem(atPath: paths.serversFilePath)
+                    var failed = snapshot.rollback() + runtimeFailures
+                    if wasOnline && changedRules {
+                        if !active.isEmpty && failed.isEmpty {
+                            let restored = ServerActivator.activate(serverId: active, paths: paths, runner: runner, prober: resolvedProber)
+                            let tunnel = DaemonStatusReader.getUtunStatus(runner: runner)
+                            if !restored.ok || !DaemonStatusReader.getSingboxProcessStatus(runner: runner).running
+                                || !tunnel.active || tunnel.interface != "utun99" || tunnel.ip != "172.19.0.1" {
+                                failed.append("active connection")
+                            }
+                            failed += snapshot.rollback()
+                        } else { failed.append("active connection") }
                     }
-                    let prevRules = prevRulesData.flatMap { try? JSONValue.parse(data: $0) }
-                    try? reapply(rules: rulesVal == nil ? nil : prevRules, activeId: prevActiveId)
-                    return .error("Restore failed and was rolled back: \(error)")
+                    if !failed.isEmpty {
+                        retainSnapshot = true
+                        let sections = Set(failed).sorted().joined(separator: ", ")
+                        return .error("Restore failed. Rollback incomplete: \(sections). Recovery files: \(snapshot.directory.lastPathComponent). GUI profiles unchanged.")
+                    }
+                    return .error("Restore failed and was rolled back. Servers, subscriptions, rules and GUI profiles unchanged.")
                 }
 
                 var out: [String: JSONValue] = [
@@ -414,6 +482,7 @@ public enum BackupArchive {
                     "subscriptionCount": .int(Int64(subscriptionCount)),
                     "reactivated": .bool(!(storeObj["activeId"]?.stringValue ?? "").isEmpty),
                 ]
+                if recovering { out["recoveryDirectory"] = .string(snapshot.directory.lastPathComponent) }
                 if let profiles = payloadObj["ruleProfiles"] {
                     out["ruleProfiles"] = profiles
                 }

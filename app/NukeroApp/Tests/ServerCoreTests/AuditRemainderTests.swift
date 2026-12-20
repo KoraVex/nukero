@@ -167,12 +167,12 @@ final class AuditRemainderTests: XCTestCase {
         XCTAssertFalse(out.isError, "\(out.payload)")
     }
 
-    private func servers() -> [[String: JSONValue]] {
-        (ServerStore.load(paths: paths)["servers"]?.arrayValue ?? []).compactMap { $0.objectValue }
+    private func servers() throws -> [[String: JSONValue]] {
+        (try ServerStore.load(paths: paths)["servers"]?.arrayValue ?? []).compactMap { $0.objectValue }
     }
 
     private func setActive(_ id: String) throws {
-        var store = ServerStore.load(paths: paths)
+        var store = try ServerStore.load(paths: paths)
         store["activeId"] = .string(id)
         try ServerStore.save(store, paths: paths)
     }
@@ -180,18 +180,18 @@ final class AuditRemainderTests: XCTestCase {
     func testOrphanIsReadoptedWhenItReturns() throws {
         let prober = RecordingProber(body: "")
         let subId = try importSub("\(alpha)\n\(beta)", prober: prober)
-        let alphaId = try XCTUnwrap(servers().first { $0["name"]?.stringValue == "Alpha" }?["id"]?.stringValue)
+        let alphaId = try XCTUnwrap(try servers().first { $0["name"]?.stringValue == "Alpha" }?["id"]?.stringValue)
         try setActive(alphaId)
 
         refresh(subId, beta, prober: prober)
-        var a = try XCTUnwrap(servers().first { $0["id"]?.stringValue == alphaId })
+        var a = try XCTUnwrap(try servers().first { $0["id"]?.stringValue == alphaId })
         XCTAssertEqual(a["orphaned"]?.boolValue, true)
         XCTAssertNil(a["subscriptionId"])
         XCTAssertEqual(a[SubscriptionCommands.orphanedFromKey]?.stringValue, subId)
 
         refresh(subId, "\(alpha)\n\(beta)", prober: prober)
-        XCTAssertEqual(servers().count, 2, "a returning server must not be duplicated next to its orphan")
-        a = try XCTUnwrap(servers().first { $0["id"]?.stringValue == alphaId })
+        XCTAssertEqual(try servers().count, 2, "a returning server must not be duplicated next to its orphan")
+        a = try XCTUnwrap(try servers().first { $0["id"]?.stringValue == alphaId })
         XCTAssertNil(a["orphaned"])
         XCTAssertNil(a[SubscriptionCommands.orphanedFromKey])
         XCTAssertEqual(a["subscriptionId"]?.stringValue, subId)
@@ -200,31 +200,31 @@ final class AuditRemainderTests: XCTestCase {
     func testOrphanIsRemovedOnceItStopsProtectingASession() throws {
         let prober = RecordingProber(body: "")
         let subId = try importSub("\(alpha)\n\(beta)", prober: prober)
-        let all = servers()
+        let all = try servers()
         let alphaId = try XCTUnwrap(all.first { $0["name"]?.stringValue == "Alpha" }?["id"]?.stringValue)
         let betaId = try XCTUnwrap(all.first { $0["name"]?.stringValue == "Beta" }?["id"]?.stringValue)
         try setActive(alphaId)
         refresh(subId, beta, prober: prober)
-        XCTAssertEqual(servers().count, 2)
+        XCTAssertEqual(try servers().count, 2)
 
         try setActive(betaId)
         refresh(subId, beta, prober: prober)
-        XCTAssertEqual(servers().map { $0["id"]?.stringValue }, [betaId])
+        XCTAssertEqual(try servers().map { $0["id"]?.stringValue }, [betaId])
     }
 
     func testDeletingSubscriptionClearsOrphanFlag() throws {
         let prober = RecordingProber(body: "")
         let subId = try importSub("\(alpha)\n\(beta)", prober: prober)
-        let alphaId = try XCTUnwrap(servers().first { $0["name"]?.stringValue == "Alpha" }?["id"]?.stringValue)
+        let alphaId = try XCTUnwrap(try servers().first { $0["name"]?.stringValue == "Alpha" }?["id"]?.stringValue)
         try setActive(alphaId)
         refresh(subId, beta, prober: prober)
 
         let del = SubscriptionCommands.deleteSubscription(rawInput: #"{"id":"\#(subId)"}"#, paths: paths)
         XCTAssertFalse(del.isError)
-        let kept = try XCTUnwrap(servers().first { $0["id"]?.stringValue == alphaId })
+        let kept = try XCTUnwrap(try servers().first { $0["id"]?.stringValue == alphaId })
         XCTAssertNil(kept["orphaned"])
         XCTAssertNil(kept[SubscriptionCommands.orphanedFromKey])
-        XCTAssertEqual(ServerCommands.listServers(paths: paths).first?["orphaned"]?.boolValue, false)
+        XCTAssertEqual(try ServerCommands.listServers(paths: paths).first?["orphaned"]?.boolValue, false)
     }
 
     // MARK: - Anti-DPI (finalmask)
@@ -277,8 +277,8 @@ final class AuditRemainderTests: XCTestCase {
     func testSetAntiDpiPersistsAndSurvivesSubscriptionRefresh() throws {
         let prober = RecordingProber(body: "")
         let subId = try importSub("\(alpha)\n\(beta)", prober: prober)
-        let alphaId = try XCTUnwrap(servers().first { $0["name"]?.stringValue == "Alpha" }?["id"]?.stringValue)
-        let betaId = try XCTUnwrap(servers().first { $0["name"]?.stringValue == "Beta" }?["id"]?.stringValue)
+        let alphaId = try XCTUnwrap(try servers().first { $0["name"]?.stringValue == "Alpha" }?["id"]?.stringValue)
+        let betaId = try XCTUnwrap(try servers().first { $0["name"]?.stringValue == "Beta" }?["id"]?.stringValue)
         try setActive(betaId) // Alpha is not live: no daemon reconnect in a unit test
         prober.reachableBySuffix = ["antidpi-candidate": true, "antidpi-baseline": true]
 
@@ -289,13 +289,13 @@ final class AuditRemainderTests: XCTestCase {
         )
         XCTAssertFalse(out.isError, "\(out.payload)")
         XCTAssertEqual(out.payload["activated"]?.boolValue, false)
-        let listed = ServerCommands.listServers(paths: paths).first { $0["id"]?.stringValue == alphaId }
+        let listed = try ServerCommands.listServers(paths: paths).first { $0["id"]?.stringValue == alphaId }
         XCTAssertEqual(listed?["antiDpi"]?["tlsFragment"]?["packets"]?.stringValue, "tlshello")
 
         // Provider changes SNI: the user's fragment must be re-applied, not dropped.
         let changed = alpha.replacingOccurrences(of: "sni=a.example.com", with: "sni=z.example.com")
         refresh(subId, "\(changed)\n\(beta)", prober: prober)
-        let refreshed = try XCTUnwrap(servers().first { $0["id"]?.stringValue == alphaId })
+        let refreshed = try XCTUnwrap(try servers().first { $0["id"]?.stringValue == alphaId })
         XCTAssertEqual(AntiDPI.info(for: refreshed).tlsFragment, .recommended)
         XCTAssertEqual(refreshed["sni"]?.stringValue, "z.example.com")
     }
@@ -313,8 +313,8 @@ final class AuditRemainderTests: XCTestCase {
 
     private func twoServers(_ prober: RecordingProber) throws -> (alpha: String, beta: String) {
         _ = try importSub("\(alpha)\n\(beta)", prober: prober)
-        let a = try XCTUnwrap(servers().first { $0["name"]?.stringValue == "Alpha" }?["id"]?.stringValue)
-        let b = try XCTUnwrap(servers().first { $0["name"]?.stringValue == "Beta" }?["id"]?.stringValue)
+        let a = try XCTUnwrap(try servers().first { $0["name"]?.stringValue == "Alpha" }?["id"]?.stringValue)
+        let b = try XCTUnwrap(try servers().first { $0["name"]?.stringValue == "Beta" }?["id"]?.stringValue)
         try setActive(b)
         return (a, b)
     }
@@ -341,12 +341,12 @@ final class AuditRemainderTests: XCTestCase {
         let prober = RecordingProber(body: "")
         let ids = try twoServers(prober)
         prober.reachableBySuffix = ["antidpi-candidate": false, "antidpi-baseline": true]
-        let before = servers().first { $0["id"]?.stringValue == ids.alpha }
+        let before = try servers().first { $0["id"]?.stringValue == ids.alpha }
 
         let out = try setAntiDpi(ids.alpha, ["tlsFragment": fragment], prober: prober)
         XCTAssertTrue(out.isError)
         XCTAssertTrue("\(out.payload)".contains("does not answer with these anti-DPI settings"), "\(out.payload)")
-        XCTAssertEqual(servers().first { $0["id"]?.stringValue == ids.alpha }, before)
+        XCTAssertEqual(try servers().first { $0["id"]?.stringValue == ids.alpha }, before)
 
         // Both probes ran in the same batch, as ephemeral Xray outbounds; only the candidate carries the mask.
         let batch = try XCTUnwrap(prober.pingedBatches.last)
@@ -366,19 +366,19 @@ final class AuditRemainderTests: XCTestCase {
         XCTAssertFalse(out.isError)
         XCTAssertEqual(out.payload["status"]?.stringValue, "unverified")
         XCTAssertNotNil(out.payload["reason"]?.stringValue)
-        XCTAssertNil(AntiDPI.info(for: try XCTUnwrap(servers().first { $0["id"]?.stringValue == ids.alpha })).tlsFragment)
+        XCTAssertNil(AntiDPI.info(for: try XCTUnwrap(try servers().first { $0["id"]?.stringValue == ids.alpha })).tlsFragment)
 
         let pings = prober.pingedBatches.count
         let forced = try setAntiDpi(ids.alpha, ["tlsFragment": fragment], force: true, prober: prober)
         XCTAssertEqual(forced.payload["status"]?.stringValue, "ok", "\(forced.payload)")
         XCTAssertEqual(prober.pingedBatches.count, pings, "force skips the probe")
-        XCTAssertEqual(AntiDPI.info(for: try XCTUnwrap(servers().first { $0["id"]?.stringValue == ids.alpha })).tlsFragment, .recommended)
+        XCTAssertEqual(AntiDPI.info(for: try XCTUnwrap(try servers().first { $0["id"]?.stringValue == ids.alpha })).tlsFragment, .recommended)
 
         // The way back is never gated: turning the mask off works offline, without probing.
         let off = try setAntiDpi(ids.alpha, ["tlsFragment": .null], prober: prober)
         XCTAssertEqual(off.payload["status"]?.stringValue, "ok", "\(off.payload)")
         XCTAssertEqual(prober.pingedBatches.count, pings)
-        XCTAssertNil(AntiDPI.info(for: try XCTUnwrap(servers().first { $0["id"]?.stringValue == ids.alpha })).tlsFragment)
+        XCTAssertNil(AntiDPI.info(for: try XCTUnwrap(try servers().first { $0["id"]?.stringValue == ids.alpha })).tlsFragment)
     }
 
     func testForceMustBeABoolean() throws {

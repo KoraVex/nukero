@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-export PATH="/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
 
 RUN_DIR="/var/run/nukero"
 TOKEN_FILE="${RUN_DIR}/pf.token"
@@ -22,7 +22,7 @@ for arg in "$@"; do
     case "${arg}" in
         --no-dns-sync) SKIP_DNS_SYNC=1 ;;
         --pf-locked) PF_LOCKED=1 ;;
-        on|off|flush|stop|captive) ACTION="${arg}" ;;
+        on|off|flush|stop|captive|unlink) ACTION="${arg}" ;;
     esac
 done
 
@@ -79,6 +79,87 @@ if [[ "${PF_LOCKED}" -eq 0 ]]; then
     exit 0
 fi
 
+# The caller holds pf-boot.lock. Preserve all unrelated anchors, including similarly named ones.
+nukero_edit_pf() (
+    set -euo pipefail
+    local conf="$1" action="$2" saved expected loaded inode
+    [[ -f "$conf" && ! -L "$conf" ]] || exit 1
+    saved="$(mktemp "$conf.saved.XXXXXX")"
+    staged="$(mktemp "$conf.staged.XXXXXX")"
+    trap 'rm -f "$staged"' EXIT
+    cp -p "$conf" "$saved"
+    cp -p "$saved" "$staged"
+    awk -v mode="$action" '
+    BEGIN {
+        begin = "# BEGIN Nukero managed anchor"
+        endmark = "# END Nukero managed anchor"
+        jump = "anchor \"nukero\""
+        load = "load anchor \"nukero\" from \"/etc/pf.anchors/nukero\""
+    }
+    function insert_block() {
+        print begin; print jump; print load; print endmark
+        inserted = 1
+    }
+    { lines[NR] = $0 }
+    END {
+        for (i=1; i<=NR; ++i) {
+            if (lines[i] == begin && lines[i+1] == jump && lines[i+2] == load && lines[i+3] == endmark) {
+                i += 3; continue
+            }
+            if (lines[i] == "# Nukero anti-leak anchor" && lines[i+1] == jump && lines[i+2] == load) {
+                i += 2; continue
+            }
+            # Refuse ambiguous ownership instead of duplicating or deleting a custom rule.
+            if (lines[i] == begin || lines[i] == endmark || lines[i] == jump || lines[i] == load) exit 2
+            if (mode == "link" && !inserted && lines[i] ~ /^anchor "com\.apple\/\*"/) insert_block()
+            print lines[i]
+        }
+        if (mode == "link" && !inserted) insert_block()
+    }' "$saved" > "$staged" || { rm -f "$saved"; exit 1; }
+
+    matches_loaded() {
+        loaded="$(pfctl -sr)" || return 1
+        if grep -Eq '^anchor "nukero"( |$)' <<<"$loaded"; then
+            [[ "$action" == link ]]
+        else
+            [[ "$action" == unlink ]]
+        fi
+    }
+    if cmp -s "$saved" "$staged" && matches_loaded; then
+        rm -f "$saved"
+        exit 0
+    fi
+    if ! pfctl -n -f "$staged" >/dev/null 2>&1 || ! cmp -s "$conf" "$saved"; then
+        rm -f "$saved"
+        exit 1
+    fi
+    expected="$(shasum -a 256 < "$staged")"
+    inode="$(stat -f %i "$staged")"
+    mv -f "$staged" "$conf"
+    if pfctl -f "$conf" >/dev/null 2>&1 && matches_loaded; then
+        rm -f "$saved"
+        exit 0
+    fi
+    # Another tool may have edited pf.conf during the reload. Never roll back its changes.
+    if [[ "$(stat -f %i "$conf")" == "$inode" && "$(shasum -a 256 < "$conf")" == "$expected" ]]; then
+        mv -f "$saved" "$conf"
+        pfctl -f "$conf" >/dev/null 2>&1 || echo "PF rollback reload failed" >&2
+        if [[ "$action" == unlink ]]; then
+            # Reloading the previous file can re-populate the now disarmed anchor.
+            pfctl -a nukero -F all >/dev/null 2>&1 || echo "PF anchor cleanup failed" >&2
+        fi
+    else
+        echo "PF changed concurrently. Previous configuration saved at $saved" >&2
+    fi
+    exit 1
+)
+# End PF editor
+
+if [[ "$ACTION" == unlink ]]; then
+    nukero_edit_pf /etc/pf.conf unlink
+    exit 0
+fi
+
 if [[ "${ACTION}" == "off" || "${ACTION}" == "flush" || "${ACTION}" == "stop" ]]; then
     log "Flushing Nukero PF anchor rules (Kill-Switch OFF)..."
     # Flush anchors STRICTLY BEFORE releasing PF token so block rules never remain active under another service's PF token
@@ -87,7 +168,7 @@ if [[ "${ACTION}" == "off" || "${ACTION}" == "flush" || "${ACTION}" == "stop" ]]
     if [[ -f "${TOKEN_FILE}" ]]; then
         TOKEN=$(tr -d '[:space:]' < "${TOKEN_FILE}" 2>/dev/null || true)
         if [[ -n "${TOKEN}" ]]; then
-            pfctl -X "${TOKEN}" 2>/dev/null || true
+            pfctl -X "${TOKEN}" 2>/dev/null || { log "PF token release failed"; exit 1; }
         fi
         rm -f "${TOKEN_FILE}"
     fi
@@ -121,54 +202,8 @@ else
     fi
 fi
 
-# 2. Self-healing check: ensure anchor is in /etc/pf.conf strictly before anchor "com.apple/*"
-PF_CONF="/etc/pf.conf"
-if [[ -f "${PF_CONF}" ]]; then
-    NEEDS_REORDER=$(awk '
-        /^anchor "nukero"/ { vg_line = NR }
-        /^anchor "com\.apple\/\*"/ { apple_line = NR }
-        END {
-            if (vg_line == 0 || apple_line == 0 || vg_line > apple_line) print "1";
-            else print "0";
-        }
-    ' "${PF_CONF}")
-
-    if [[ "${NEEDS_REORDER}" == "1" ]]; then
-        log "Restoring and re-ordering anchor in ${PF_CONF}..."
-        PF_CONF_TMP="$(mktemp "${PF_CONF}.XXXXXX")"
-        awk '
-        tolower($0) ~ /nukero/ { next }
-        /^anchor "com\.apple\/\*"/ && !inserted {
-            print "# Nukero anti-leak anchor"
-            print "anchor \"nukero\""
-            print "load anchor \"nukero\" from \"/etc/pf.anchors/nukero\""
-            print ""
-            inserted = 1
-        }
-        { print }
-        END {
-            if (!inserted) {
-                print ""
-                print "# Nukero anti-leak anchor"
-                print "anchor \"nukero\""
-                print "load anchor \"nukero\" from \"/etc/pf.anchors/nukero\""
-            }
-        }
-        ' "${PF_CONF}" > "${PF_CONF_TMP}"
-        if ! PF_CHECK_OUT="$(pfctl -n -f "${PF_CONF_TMP}" 2>&1)"; then
-            log "Error: regenerated ${PF_CONF} failed pfctl -n (${PF_CHECK_OUT}); original left untouched."
-            rm -f "${PF_CONF_TMP}"
-            exit 1
-        fi
-        chmod 644 "${PF_CONF_TMP}"
-        mv "${PF_CONF_TMP}" "${PF_CONF}"
-        if ! PF_LOAD_OUT="$(pfctl -f "${PF_CONF}" 2>&1)"; then
-            log "Error: pfctl -f ${PF_CONF} failed: ${PF_LOAD_OUT}"
-            exit 1
-        fi
-        log "Reloaded ${PF_CONF}"
-    fi
-fi
+# 2. Ensure the kernel evaluates our anchor before Apple's wildcard.
+nukero_edit_pf /etc/pf.conf link
 
 if [[ "${ACTION}" == "captive" ]]; then
     # Flush Xray egress sub-anchor so GID 889 cannot send outbound traffic during Captive Portal

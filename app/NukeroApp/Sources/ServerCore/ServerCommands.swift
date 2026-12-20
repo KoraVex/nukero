@@ -37,8 +37,8 @@ public enum ServerCommands {
     public static func listServers(
         paths: NukeroPaths = .system,
         prober: BypassProbing? = nil
-    ) -> [JSONValue] {
-        let store = ServerStore.load(paths: paths, persistIfMigrated: false, prober: prober)
+    ) throws -> [JSONValue] {
+        let store = try ServerStore.load(paths: paths)
         let activeId = store["activeId"]?.stringValue ?? ""
         let servers = (store["servers"]?.arrayValue ?? []).compactMap { $0.objectValue }
         var byId: [String: [String: JSONValue]] = [:]
@@ -152,7 +152,7 @@ public enum ServerCommands {
         var activeId = ""
         do {
             try StateLock.withLock(timeout: 15.0, paths: paths) {
-                var store = ServerStore.load(paths: paths, prober: prober)
+                var store = try ServerStore.load(paths: paths)
                 var servers = store["servers"]?.arrayValue ?? []
                 servers.append(.object(parsed.profile))
                 store["servers"] = .array(servers)
@@ -270,8 +270,8 @@ public enum ServerCommands {
         origin: String,
         previousActive: String,
         paths: NukeroPaths = .system
-    ) {
-        var store = ServerStore.load(paths: paths)
+    ) throws {
+        var store = try ServerStore.load(paths: paths)
         let ids = Set((store["servers"]?.arrayValue ?? []).compactMap { $0.objectValue?["id"]?.stringValue })
         let current = store["preferredId"]?.stringValue
 
@@ -288,7 +288,7 @@ public enum ServerCommands {
 
         if current != wanted {
             store["preferredId"] = .string(wanted)
-            try? ServerStore.save(store, paths: paths)
+            try ServerStore.save(store, paths: paths)
         }
     }
 
@@ -314,7 +314,7 @@ public enum ServerCommands {
         var staleField: String?
         do {
             try StateLock.withLock(timeout: 15.0, paths: paths) {
-                let store = ServerStore.load(paths: paths, prober: prober)
+                let store = try ServerStore.load(paths: paths)
                 let exists = (store["servers"]?.arrayValue ?? []).contains { $0.objectValue?["id"]?.stringValue == serverId }
                 guard exists else {
                     throw ServerCoreError.message("Server ID '\(serverId)' not found in servers.json")
@@ -333,7 +333,7 @@ public enum ServerCommands {
                     pollIntervalSec: pollIntervalSec
                 )
                 if result.ok {
-                    recordActivationPreference(serverId: serverId, origin: origin, previousActive: previousActive, paths: paths)
+                    try recordActivationPreference(serverId: serverId, origin: origin, previousActive: previousActive, paths: paths)
                 }
             }
         } catch {
@@ -376,7 +376,7 @@ public enum ServerCommands {
         var outcome: CommandOutput? = nil
         do {
             try StateLock.withLock(timeout: 15.0, paths: paths) {
-                var store = ServerStore.load(paths: paths, prober: prober)
+                var store = try ServerStore.load(paths: paths)
                 let activeId = store["activeId"]?.stringValue ?? ""
                 if serverId == activeId {
                     outcome = .error("Cannot delete server \(serverId): server is currently active!")
@@ -436,9 +436,7 @@ public enum ServerCommands {
         do {
             try StateLock.withLock(timeout: 15.0, paths: paths) {
                 let fm = FileManager.default
-                var store: [String: JSONValue]? = fm.fileExists(atPath: paths.serversFilePath)
-                    ? ServerStore.load(paths: paths, prober: resolvedProber)
-                    : nil
+                var store: [String: JSONValue]? = try ServerStore.load(paths: paths)
 
                 var activeSrv: [String: JSONValue]? = nil
                 var egressId: String? = nil
@@ -834,7 +832,7 @@ public enum ServerCommands {
         // OFF is never gated, so the way back is always open.
         var preflightFingerprint: JSONValue? = nil
         do {
-            let snapshot = ServerStore.load(paths: paths, persistIfMigrated: false, prober: prober)
+            guard let snapshot = try? ServerStore.load(paths: paths) else { return .error(ServerStore.readFailure) }
             let servers = snapshot["servers"]?.arrayValue ?? []
             if let current = servers.compactMap({ $0.objectValue }).first(where: { $0["id"]?.stringValue == serverId }) {
                 var candidateCfg = current["xrayConfig"]?.objectValue ?? [:]
@@ -876,7 +874,7 @@ public enum ServerCommands {
         var info: JSONValue = .null
         do {
             try StateLock.withLock(timeout: 15.0, paths: paths) {
-                var store = ServerStore.load(paths: paths, prober: prober)
+                var store = try ServerStore.load(paths: paths)
                 var servers = store["servers"]?.arrayValue ?? []
                 guard let idx = servers.firstIndex(where: { $0.objectValue?["id"]?.stringValue == serverId }),
                       let previous = servers[idx].objectValue else {
@@ -946,7 +944,7 @@ public enum ServerCommands {
                     pollIntervalSec: pollIntervalSec
                 )
                 if !act.ok {
-                    var rollbackStore = ServerStore.load(paths: paths, prober: prober)
+                    var rollbackStore = try ServerStore.load(paths: paths)
                     var rbServers = rollbackStore["servers"]?.arrayValue ?? []
                     if let rIdx = rbServers.firstIndex(where: { $0.objectValue?["id"]?.stringValue == serverId }) {
                         rbServers[rIdx] = .object(previous)
@@ -996,7 +994,7 @@ public enum ServerCommands {
         var notFound = false
         do {
             try StateLock.withLock(timeout: 15.0, paths: paths) {
-                var store = ServerStore.load(paths: paths, prober: prober)
+                var store = try ServerStore.load(paths: paths)
                 var servers = store["servers"]?.arrayValue ?? []
                 guard let idx = servers.firstIndex(where: { $0.objectValue?["id"]?.stringValue == serverId }),
                       var srv = servers[idx].objectValue else {
@@ -1063,7 +1061,7 @@ public enum ServerCommands {
 
         do {
             try StateLock.withLock(timeout: 15.0, paths: paths) {
-                var store = ServerStore.load(paths: paths, prober: prober)
+                var store = try ServerStore.load(paths: paths)
                 var servers = store["servers"]?.arrayValue ?? []
                 guard let idx = servers.firstIndex(where: { $0.objectValue?["id"]?.stringValue == serverId }),
                       let previous = servers[idx].objectValue else {
@@ -1123,7 +1121,7 @@ public enum ServerCommands {
                         pollIntervalSec: pollIntervalSec
                     )
                     if !act.ok {
-                        var rollbackStore = ServerStore.load(paths: paths, prober: prober)
+                        var rollbackStore = try ServerStore.load(paths: paths)
                         var rbServers = rollbackStore["servers"]?.arrayValue ?? []
                         for i in rbServers.indices where rbServers[i].objectValue?["id"]?.stringValue == serverId {
                             rbServers[i] = .object(previous)
@@ -1184,7 +1182,7 @@ public enum ServerCommands {
 
         do {
             try StateLock.withLock(timeout: 15.0, paths: paths) {
-                var store = ServerStore.load(paths: paths, prober: prober)
+                var store = try ServerStore.load(paths: paths)
                 var servers = store["servers"]?.arrayValue ?? []
                 guard let idx = servers.firstIndex(where: { $0.objectValue?["id"]?.stringValue == serverId }),
                       var server = servers[idx].objectValue else {
@@ -1261,7 +1259,7 @@ public enum ServerCommands {
                         pollIntervalSec: pollIntervalSec
                     )
                     if !act.ok {
-                        var rollbackStore = ServerStore.load(paths: paths, prober: prober)
+                        var rollbackStore = try ServerStore.load(paths: paths)
                         var rbServers = rollbackStore["servers"]?.arrayValue ?? []
                         if let rIdx = rbServers.firstIndex(where: { $0.objectValue?["id"]?.stringValue == serverId }),
                            var restored = rbServers[rIdx].objectValue {
@@ -1345,7 +1343,7 @@ public enum ServerCommands {
         var actResult = ServerActivator.ActivationResult(ok: false, message: "Activation failed")
         do {
             try StateLock.withLock(timeout: 15.0, paths: paths) {
-                var store = ServerStore.load(paths: paths, prober: prober)
+                var store = try ServerStore.load(paths: paths)
                 var servers = store["servers"]?.arrayValue ?? []
                 if let idx = servers.firstIndex(where: { item in
                     guard let s = item.objectValue else { return false }
@@ -1408,7 +1406,7 @@ public enum ServerCommands {
               !targetId.isEmpty else {
             return .error("Expected JSON object with 'id' field")
         }
-        let store = ServerStore.load(paths: paths, persistIfMigrated: false)
+        guard let store = try? ServerStore.load(paths: paths) else { return .error(ServerStore.readFailure) }
         guard let server = RelayEndpointResolver.findServerById(store: store, serverId: targetId) else {
             return .error("Server '\(targetId)' not found")
         }
@@ -1473,7 +1471,7 @@ public enum ServerCommands {
         runner: CommandRunner = BoundedProcess(),
         prober: BypassProbing? = nil
     ) -> (ok: Bool, status: String) {
-        let store = ServerStore.load(paths: paths, persistIfMigrated: false, prober: prober)
+        guard let store = try? ServerStore.load(paths: paths) else { return (false, ServerStore.readFailure) }
         let activeId = store["activeId"]?.stringValue ?? ""
         let server = RelayEndpointResolver.findServerById(store: store, serverId: activeId) ?? [:]
         let (ips, _) = RelayEndpointResolver.getActiveRelayEndpoint(paths: paths, prober: prober)
