@@ -17,7 +17,7 @@
   - `NukeroSchema` (модели, `JSONValue`, `NukeroPaths`, `RoutingDefaults`, `SecretRedactor`) → `CoreRuntime` (`StateLock`, `AtomicFile`, `BoundedProcess`, `BoundedStdin`, `LogRotation`, `DesiredState`, `Launchctl`);
   - `SysNetCore` (`SystemDNS`, `PFEgress`, `PFControl`), `BypassProbeCore` (клиент к `nukero-gid890-exec` + `nukero-probe`, RFC 1035, IDNA, TCP RTT, `MDNSCodec`), `NetWatchCore` (чистые решения failover и captive-паузы);
   - `StateCore` (`PauseStateStore`, `DaemonStatusReader`, `UpstreamEngineRegistry`, `RelayEndpointResolver`, `IPProbes`, `NetworkConflicts`);
-  - `RoutingCore` (`DomainRules`, `SingBoxBuilder`, `Explain`), `LanCore` (`LanAllowStore`, `LanDiscovery`), `ServerCore` (+ `CZlib`: парсеры URI/AWG/`vpn://`, `XrayConfigBuilder`, `AWGConfigBuilder`, `ServerStore`, `ServerActivator`);
+  - `RoutingCore` (`DomainRules.explain`, `SingBoxBuilder`, `IPRules`), `LanCore` (`LanAllowStore`, `LanDiscovery`), `ServerCore` (+ `CZlib`: парсеры URI/AWG/`vpn://`, `XrayConfigBuilder`, `AWGConfig`, `ServerStore`, `ServerActivator`);
   - `LifecycleCore` (`on`/`off`/`pause`/`resume-if-expired`/`dns-sync`), `SandboxCore` (`run`/`shell`/`watch`), `DiagnosticsCore` (`StatusReporter`, `LogTailer`, 16-точечный `AuditRunner`).
 
 ## Хранилище, резервные копии и восстановление
