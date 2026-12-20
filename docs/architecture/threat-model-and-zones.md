@@ -1,15 +1,20 @@
 # Модель угроз и зоны Triple-GID
 
 ## Проблема «моргания» VPN (VPN Blinking & Silent Leaks)
-При использовании обычных GUI-клиентов на macOS во время реконнекта, засыпания или смены `Wi-Fi ↔ модем` возникают короткие провалы маршрута:
-1. **Сброс дефолтного маршрута**: `configd`/`networkd` немедленно отправляет пакеты на физический интерфейс (`en0`, `en5`).
-2. **Утечки DNS через `mDNSResponder`**: нативные приложения резолвят домены через Mach IPC к `_mdnsresponder`. Если DHCP выдал локальный DNS роутера (RFC1918), а `auto_route` исключил частные сети, DNS-запросы уходят на роутер в обход `utun99`.
-3. **Утечка IPv6 (Happy Eyeballs, RFC 8305)**: при наличии IPv6 на интерфейсе браузеры и `URLSession` предпочитают IPv6 мимо IPv4-туннеля.
-4. **QUIC и прямой UDP**: UDP `443` (HTTP/3) и не-TCP/UDP протоколы обходят HTTP/SOCKS-прокси.
+При переподключении, выходе из сна или смене сети системный маршрут может измениться до восстановления туннеля. Для модели угроз важны четыре случая.
+
+1. Приложение отправляет пакет через физический интерфейс, когда маршрут через туннель недоступен.
+2. Системный резолвер обращается к DNS-серверу локального роутера, который выдал DHCP.
+3. Приложение выбирает публичный IPv6-адрес, доступный вне IPv4-туннеля.
+4. Приложение использует UDP или другой транспорт в обход настроенного HTTP-прокси.
 
 ## Принцип Fail-Closed
-- Любой исходящий пакет, не направленный в `lo0`, `utun99`, разрешённую локальную сеть или динамический sub-anchor `nukero/egress` (`<ip>:<port>` для `GID 889`), сбрасывается ядром XNU PF (`block return out quick`).
-- Внешний IPv6 и plain DNS (порт `53`) к `<lan_networks>` блокируются на уровне PF.
+
+При активном основном [профиле PF](packet-filter.md) последняя пара правил блокирует оставшийся исходящий трафик. Ранее в цепочке есть разрешения для локального обмена, туннеля, DHCP, multicast и broadcast. Доступ движка с GID 889 к внешней сети ограничен адресами и портами входного сервера. Для GID 890 разрешён исходящий IPv4 по TCP и UDP. Именно через эту группу работают прямые маршруты sing-box и служебные сетевые проверки.
+
+Для обычных приложений PF блокирует прямой публичный IPv6 и обращения к локальным DNS по TCP и UDP на портах 53 и 853. Правило для GID 890 срабатывает раньше этой проверки. Выбор резолвера и маршрута запроса описан в [правилах DNS](routing-and-dns.md).
+
+При выключенной защите или паузе для входа в Wi-Fi обычные приложения могут выходить в сеть напрямую. Если PF отключён извне, до восстановления правил возможен перерыв в защите. Сценарии сна и смены сети проверяются отдельно для каждого выпуска.
 
 ---
 
@@ -21,7 +26,7 @@
 │ macOS Приложения (LaunchServices, Dock, Spotlight, CLI)                 │
 │ Claude.app, Cursor.app, Codex.app, Chrome, zsh, Git, etc.              │
 └───────────────────────────────────┬────────────────────────────────────┘
-                                    │ (Шлюз по умолчанию: utun99)
+                                    │ (Пример для раздельной маршрутизации через utun99)
                                     ▼
 ┌────────────────────────────────────────────────────────────────────────┐
 │ ЗОНА 3: Headless sing-box TUN Daemon (GID 890: nukero-tun, root)     │
@@ -41,7 +46,7 @@
                    │   │ ЗОНА 2: движок Xray-core ИЛИ AmneziaWG (GID 889)            │
                    │   │ • Вход: SOCKS5 (18088) и HTTP (18089) строго lo0 (127.0.0.1)│
                    │   │ • Xray: VLESS Reality (Vision), TLS (TCP/xhttp/WS/gRPC)     │
-                   │   │ • nukero-awg: AmneziaWG 3.1 (UDP), userspace netstack     │
+                   │   │ • nukero-awg: AmneziaWG / WireGuard (UDP), userspace netstack     │
                    │   │ • Выход: ТОЛЬКО sub-anchor nukero/egress (<ip>:<port>)    │
                    │   │ • Правила: proxy и block (freedom/direct исключены)         │
                    │   └───────────────────────┬─────────────────────────────────────┘
@@ -51,9 +56,9 @@
 │ ЯДРО macOS XNU PF (/etc/pf.anchors/nukero + nukero/egress)        │
 │ • GID 888 (nukero-exec): lo0 + <gid888_lan_allow> (без :53/:853) + block │
 │ • GID 889 (_nukero_proxy): lo0:18088/18089 + anchor "egress" + drop  │
-│ • GID 890 (sing-box & bypass workers): pass out quick inet group 890   │
+│ • GID 890 (sing-box & bypass workers): pass out inet TCP/UDP   │
 │ • lo0 & utun99: pass quick all                                         │
-│ • <lan_networks> port 53: block return out quick proto {tcp, udp}      │
+│ • <lan_networks> ports 53, 853: block return out quick proto {tcp, udp}      │
 │ • LAN IPv4 + DHCP + mDNS + link-local IPv6 (fe80<->fe80, без DNS)      │
 │ • ULA IPv6 fd00::/8<->fd00::/8 (Xcode/CoreDevice), без DNS             │
 │ • Kill-Switch: block return out quick inet6 all + block return out all │

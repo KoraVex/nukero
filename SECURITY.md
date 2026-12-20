@@ -10,7 +10,9 @@ The project was renamed from VPNGuard to Nukero before its first public release 
 
 **Please do not report security vulnerabilities through public GitHub issues.**
 
-Use the feedback form in Nukero to request a private follow-up. Include a reply address, the affected version and a brief description of the impact. Leave diagnostics off. Wait for a reply before sharing reproduction details.
+[Report a vulnerability privately through GitHub](https://github.com/KoraVex/nukero/security/advisories/new). Include the affected version, macOS version, impact and steps to reproduce using dummy data. Remove credentials, subscription URLs, real server addresses and personal information from any attachments.
+
+If you cannot use GitHub, use the feedback form in Nukero to request a private follow-up. Include a reply address, the affected version and a brief description of the impact. Leave diagnostics off. Wait for a reply before sharing reproduction details.
 
 Feedback is processed by Google Apps Script, recorded in a spreadsheet and forwarded by email. Keep exploit details, raw logs, server addresses, subscription links, credentials and keys out of the form. Never post these in a public issue.
 

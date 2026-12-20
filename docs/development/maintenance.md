@@ -4,6 +4,8 @@
 
 ## Еженедельная проверка
 
+Просмотреть [предупреждения Dependabot](https://github.com/KoraVex/nukero/security/dependabot) и [приватные отчёты об уязвимостях](https://github.com/KoraVex/nukero/security/advisories) с правами сопровождающего. Исправления безопасности Dependabot может предложить вне еженедельного расписания обновлений версий. Проверить изменения зависимостей и результаты CI до слияния.
+
 ```bash
 scripts/check-updates.sh
 ```

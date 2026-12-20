@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a Security Vulnerability
-    url: https://github.com/KoraVex/nukero/blob/main/SECURITY.md#reporting-a-vulnerability
-    about: Learn how to request a private follow-up without posting sensitive details.
+    url: https://github.com/KoraVex/nukero/security/advisories/new
+    about: Send a private vulnerability report to the maintainers. Use dummy data and remove secrets.
   - name: Landing Page & Quick Install
     url: https://koravex.github.io/nukero/
     about: Download the release ZIP and review verification instructions for Apple Silicon.
