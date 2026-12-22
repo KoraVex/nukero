@@ -47,7 +47,7 @@ The 1.6.0 ZIP requires macOS 15. For macOS 14, use 1.6.1 or later.
 ### What you get
 
 - **Protection during outages.** Packet Filter rules remain active when the app is closed. With protection enabled and no pause, a background service normally checks PF every 15 seconds. Recovery can take longer. If PF is disabled externally, direct traffic may escape before recovery.
-- **Every popular protocol in one app.** VLESS Reality, Trojan, VMess, Shadowsocks, Hysteria 2 (Xray engine) and WireGuard / AmneziaWG 3.1 (own engine). Add a server with a link, a `vpn://` key, a `.conf` file, a QR code or a subscription URL.
+- **Popular protocols in one app.** VLESS Reality, Trojan, VMess, Shadowsocks, Hysteria 2 (Xray engine) and WireGuard / AmneziaWG 3.1 (own engine). Add a server with a link, a `vpn://` key, a `.conf` file, a QR code or a subscription URL.
 - **Failover.** When enabled, the background service tries to repair the connection and can switch to an available backup even when the window is closed.
 - **Split tunneling.** The initial rules enable direct routing for Russian services and VPN routing for AI services and UDP. Profiles and custom rules can change these decisions.
 - Local rules accommodate AirDrop, Continuity and Xcode. Compatibility depends on your devices and macOS version.

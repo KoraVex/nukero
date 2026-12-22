@@ -23,7 +23,7 @@
 | Конфиг `Xray` | `/usr/local/etc/nukero/xray.json` | `root:nukero-proxy 640` | Upstream релей |
 | Конфиг AmneziaWG | `/usr/local/etc/nukero/awg.json` | `root:nukero-proxy 640` | Ключи и маскировка AmneziaWG, listen только loopback, IPv4-endpoint |
 | Статус AmneziaWG | `/var/db/nukero/awg/status.json` | `_nukero_proxy:nukero-proxy` (`755` каталог, `644` файл) | Рукопожатие, RTT и счётчики для `status`, `server ping` и активации |
-| Профили серверов | `/usr/local/etc/nukero/servers.json` | `root:wheel 600` | Хранилище профилей серверов (VLESS, Trojan, VMess, Shadowsocks, WireGuard, AmneziaWG) |
+| Профили серверов | `/usr/local/etc/nukero/servers.json` | `root:wheel 600` | Хранилище профилей серверов (VLESS, Trojan, VMess, Shadowsocks, Hysteria 2, SOCKS5/HTTP, WireGuard, AmneziaWG) |
 | Метаданные сервера | `/usr/local/etc/nukero/active_server.json` | `root:wheel 644` | Не-секретное имя/ID/хост и `engine` (`xray`/`awg`) |
 | Бэкап системного DNS | `/usr/local/etc/nukero/dns_backup.json` | `root:wheel 644` | Исходные DNS до `nukero on` |
 | Динамические правила | `/usr/local/etc/nukero/rules.json` | `root:wheel 644` | Правила приложений/доменов |

@@ -14,7 +14,7 @@ body:
     attributes:
       label: Nukero version
       description: See Settings → About or run `plutil -extract CFBundleShortVersionString raw /Applications/Nukero.app/Contents/Info.plist`
-      placeholder: "e.g. 1.0.0"
+      placeholder: "e.g. 1.7.1"
     validations:
       required: true
 
