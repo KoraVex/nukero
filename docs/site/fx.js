@@ -523,9 +523,16 @@
 
   // The second download button drives the verified download above and repeats its status.
   const main = $("download-btn"), two = $("download-2"), status = $("download-status"), status2 = $("status-2");
+  let seen = "";
   two.addEventListener("click", () => main.click());
   new MutationObserver(() => {
     two.disabled = main.disabled;
-    status2.textContent = status.dataset.state === "ready" ? "" : status.textContent;
-  }).observe(document.querySelector(".hero-copy"), {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["disabled", "data-state"]});
+    const state = status.dataset.state, amount = $("download-amount");
+    status2.textContent = state === "ready" ? "" : status.textContent + (amount.hidden ? "" : " " + amount.textContent);
+    if (state === "done" && seen === "loading") {
+      const b = box($("download-progress"));
+      fx.burst(b.cx, b.cy, 46, DAY, 13, .34); fx.shards(b.cx, b.cy, 8, 220, 5, DAY, "#CF2674"); fx.word("pon", b.cx + 34, b.y - 14, 104, -.12);
+    }
+    seen = state;
+  }).observe(document.querySelector(".hero-copy"), {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["disabled", "data-state", "hidden"]});
 })();

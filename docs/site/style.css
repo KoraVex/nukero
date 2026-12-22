@@ -92,6 +92,12 @@ h1 .hit { color: var(--seal); }
 .facts { font-size: 15px; line-height: 1.45; font-weight: 800; }
 .status { margin-top: 20px; font-size: 15px; color: var(--dim); max-width: 34em; }
 .status[data-state="error"] { color: var(--red); font-weight: 800; }
+.dl { display: flex; align-items: center; gap: 16px; margin-top: 20px; min-height: 64px; }
+.dl .status { margin-top: 0; }
+.amount { font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; }
+/* A dashed frame that fills with ink from below; --p comes from the download script. */
+.ink-seal { --p: 0%; flex: none; width: 60px; height: 60px; border: 2px dashed var(--soft); border-radius: 10px; }
+.ink-seal svg { display: block; width: 64px; height: 64px; margin: -4px; transform: rotate(-6deg); clip-path: inset(calc(100% - var(--p)) -10% -10% -10%); }
 .again { display: inline-block; margin-top: 8px; font-weight: 800; }
 
 .focus { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
