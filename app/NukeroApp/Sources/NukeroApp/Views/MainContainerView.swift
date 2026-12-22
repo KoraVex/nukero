@@ -126,6 +126,9 @@ public struct MainContainerView: View {
             .sakugaSheet(item: $pendingRulesLink) { item in
                 RuleProfileImportSheet(vm: vm, initialInput: item.link)
             }
+            .onReceive(NotificationCenter.default.publisher(for: AppRelauncher.dismissUpdateSheet)) { _ in
+                showingUpdateSheet = false
+            }
             .sakugaSheet(isPresented: $showingUpdateSheet) {
                 AppUpdateSheetView(vm: vm)
             }

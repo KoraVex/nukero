@@ -45,9 +45,20 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    // The updater flushes before starting its short-lived monitor. Waiting on
+    // MainActor tasks inside AppKit's nested termination loop can deadlock.
+    @MainActor private static var updateExit = false
+
+    @MainActor static func terminateAfterUpdateFlush() {
+        updateExit = true
+        defer { updateExit = false }
+        NSApp.terminate(nil)
+    }
+
     @MainActor private var terminationID: UUID?
 
     @MainActor public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if Self.updateExit { return .terminateNow }
         guard terminationID == nil else { return .terminateLater }
         let id = UUID()
         terminationID = id

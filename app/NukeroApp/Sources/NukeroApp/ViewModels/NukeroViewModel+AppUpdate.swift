@@ -67,8 +67,12 @@ extension NukeroViewModel {
             updateLogOutput = output
             if output.contains("NUKERO_RELAUNCH_SCHEDULED") {
                 showToast(L("Обновление собрано. Перезапуск Nukero..."), isError: false)
-                try? await Task.sleep(nanoseconds: 400_000_000)
-                NSApp.terminate(nil)
+                guard await AppRelauncher.prepareForUpdate() else {
+                    isUpdatingApp = false
+                    showToast(L("Не удалось запустить замену приложения: %@", "Nukero.app"), isError: true)
+                    return
+                }
+                AppDelegate.terminateAfterUpdateFlush()
             } else if output.contains("NUKERO_UP_TO_DATE") {
                 isUpdatingApp = false
                 GitHubReleaseUpdater.shared.checkBundledBackendSync()

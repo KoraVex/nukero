@@ -669,6 +669,11 @@ public final class GitHubReleaseUpdater {
 
             // 4. Atomic replacement with backup & bounded 10s PID wait, relaunch without -n
             installStage = .relaunching
+            guard await AppRelauncher.prepareForUpdate() else {
+                installStage = .failed(L("Не удалось запустить замену приложения: %@", "Nukero.app"))
+                try? FileManager.default.removeItem(atPath: applicationsStaging)
+                return
+            }
             if !replaceAndRelaunch(stagedAppPath: applicationsStaging) {
                 try? FileManager.default.removeItem(atPath: applicationsStaging)
             }
@@ -895,6 +900,16 @@ public final class GitHubReleaseUpdater {
         proc.standardInput = FileHandle.nullDevice
         proc.standardOutput = logHandle ?? FileHandle.nullDevice
         proc.standardError = logHandle ?? FileHandle.nullDevice
+        // If AppKit vetoes quitting, the monitor rolls back after its parent wait.
+        // Never leave the surviving UI stuck on "relaunching".
+        proc.terminationHandler = { [weak self] process in
+            guard process.terminationStatus != 0 else { return }
+            Task { @MainActor [weak self] in
+                guard let self, self.installStage == .relaunching else { return }
+                try? transaction.rollback(id: id)
+                self.installStage = .failed(L("Не удалось запустить замену приложения: %@", "Nukero.app"))
+            }
+        }
 
         do {
             try proc.run()
@@ -905,9 +920,7 @@ public final class GitHubReleaseUpdater {
         }
 
         if terminateOnSuccess {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                NSApp.terminate(nil)
-            }
+            AppDelegate.terminateAfterUpdateFlush()
         }
         return true
     }

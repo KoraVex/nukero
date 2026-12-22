@@ -322,7 +322,7 @@ if [[ "${NEEDS_FRONTEND_UPDATE}" -eq 1 ]]; then
             }
             trap relaunch_cleanup EXIT
 
-            # Wait up to 10s for graceful exit, then SIGTERM (3s), then SIGKILL (0.5s)
+            # A cancelled quit must preserve the current app and any unsaved history.
             for _ in $(seq 1 50); do
                 if ! kill -0 "${OLD_PID}" 2>/dev/null; then
                     break
@@ -330,17 +330,8 @@ if [[ "${NEEDS_FRONTEND_UPDATE}" -eq 1 ]]; then
                 sleep 0.2
             done
             if kill -0 "${OLD_PID}" 2>/dev/null; then
-                kill -TERM "${OLD_PID}" 2>/dev/null || true
-                for _ in $(seq 1 15); do
-                    if ! kill -0 "${OLD_PID}" 2>/dev/null; then
-                        break
-                    fi
-                    sleep 0.2
-                done
-            fi
-            if kill -0 "${OLD_PID}" 2>/dev/null; then
-                kill -KILL "${OLD_PID}" 2>/dev/null || true
-                sleep 0.5
+                echo "Nukero did not quit. Keeping the current application." >&2
+                exit 1
             fi
 
             rm -rf "${NEW_APP}" "${BACKUP_APP}"
