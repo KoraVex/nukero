@@ -3,321 +3,277 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Nukero — macOS VPN client · Public beta</title>
-  <meta name="description" content="Public beta with a PF kill switch, sing-box TUN, Xray-core &amp; AmneziaWG 3.1 for macOS Apple Silicon.">
-  <style>
-    :root {
-      color-scheme: light dark;
-      --bg: #f6f7f9;
-      --surface: #ffffff;
-      --surface-2: #eef1f5;
-      --border: #d5dce4;
-      --text: #111827;
-      --muted: #4b5563;
-      --accent: #0f766e;
-      --accent-hover: #0d5f59;
-      --accent-text: #ffffff;
-      --code-bg: #111827;
-      --code-text: #e5e7eb;
-      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0b1116;
-        --surface: #131c24;
-        --surface-2: #1a2631;
-        --border: #263645;
-        --text: #f3f4f6;
-        --muted: #9ca3af;
-        --accent: #14b8a6;
-        --accent-hover: #0d9488;
-        --accent-text: #042f2e;
-        --code-bg: #080d12;
-        --code-text: #d1fae5;
-        --shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.55;
-      -webkit-font-smoothing: antialiased;
-    }
-    .wrap {
-      max-width: 920px;
-      margin: 0 auto;
-      padding: 28px 20px 64px;
-    }
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      margin-bottom: 44px;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 700;
-      font-size: 19px;
-      letter-spacing: -0.02em;
-    }
-    .badge {
-      font-size: 12px;
-      font-weight: 600;
-      padding: 3px 9px;
-      border-radius: 999px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      color: var(--muted);
-    }
-    .nav-actions {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .lang-btn, .ghost-link {
-      font: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      padding: 6px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
-      text-decoration: none;
-      cursor: pointer;
-    }
-    .lang-btn:hover, .ghost-link:hover {
-      background: var(--surface-2);
-    }
-    .hero {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 36px 32px;
-      box-shadow: var(--shadow);
-      margin-bottom: 24px;
-    }
-    h1 {
-      margin: 0 0 12px;
-      font-size: clamp(28px, 4.5vw, 40px);
-      line-height: 1.15;
-      letter-spacing: -0.03em;
-    }
-    .lead {
-      margin: 0 0 24px;
-      font-size: 17px;
-      color: var(--muted);
-      max-width: 680px;
-    }
-    .cta-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 24px;
-    }
-    .btn-primary {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 13px 22px;
-      border-radius: 10px;
-      background: var(--accent);
-      color: var(--accent-text);
-      font-weight: 700;
-      font-size: 15px;
-      text-decoration: none;
-      transition: background 0.15s ease;
-    }
-    .btn-primary:hover { background: var(--accent-hover); }
-    .meta-note {
-      font-size: 13px;
-      color: var(--muted);
-    }
-    .btn-primary { border: 0; cursor: pointer; font-family: inherit; }
-    .btn-primary:disabled { opacity: .7; cursor: progress; }
-    #download-status { font-size: 14px; color: var(--muted); }
-    #download-status[data-state="error"] { color: var(--text); font-weight: 600; }
-    .manual-box a, #save-again { color: var(--accent); }
-    .manual-box p { font-size: 14px; margin-bottom: 0; }
-    .grid {
-      margin-top: 24px;
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-      gap: 16px;
-      margin: 24px 0;
-    }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 20px;
-      box-shadow: var(--shadow);
-    }
-    .card h2 {
-      margin: 0 0 8px;
-      font-size: 16px;
-      letter-spacing: -0.01em;
-    }
-    .card p {
-      margin: 0;
-      font-size: 14px;
-      color: var(--muted);
-    }
-    .manual-box {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 22px 24px;
-      margin-top: 24px;
-    }
-    .manual-box h2 {
-      margin: 0 0 10px;
-      font-size: 17px;
-    }
-    .manual-box ol {
-      margin: 0;
-      padding-left: 20px;
-      color: var(--muted);
-      font-size: 14px;
-    }
-    .manual-box li { margin-bottom: 6px; }
-    footer {
-      margin-top: 40px;
-      padding-top: 20px;
-      border-top: 1px solid var(--border);
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 12px;
-      font-size: 13px;
-      color: var(--muted);
-    }
-    footer a { color: var(--text); text-decoration: none; }
-    footer a:hover { text-decoration: underline; }
-    @media (max-width: 600px) {
-      .hero { padding: 24px 20px; }
-      .cmd-row { flex-direction: column; }
-      .copy-btn { padding: 10px 14px; }
-    }
-  </style>
+  <title>Nukero: VPN-клиент для Mac с kill switch</title>
+  <meta name="description" content="Бесплатный VPN-клиент для Mac на Apple Silicon. При обрыве туннеля фильтр macOS останавливает трафик, назначенный VPN. Публичная бета, открытый код.">
+  <meta name="theme-color" content="#F8F7FD">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Nukero: VPN упал, трафик стоит">
+  <meta property="og:description" content="Бесплатный VPN-клиент для Mac с kill switch. Публичная бета, открытый код.">
+  <meta property="og:url" content="https://koravex.github.io/nukero/">
+  <meta property="og:image" content="https://koravex.github.io/nukero/share.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/mplus-rounded-900-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/mplus-rounded-900-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <div class="brand">
-        <span>Nukero</span>
-        <span class="badge" id="version-badge">@RELEASE_TAG@ · macOS @MIN_MACOS@+</span>
-      </div>
-      <div class="nav-actions">
-        <a class="ghost-link" href="https://github.com/KoraVex/nukero">GitHub</a>
-        <button class="lang-btn" id="lang-toggle" type="button">EN</button>
-      </div>
-    </header>
+  <a class="skip" href="#main" data-ru="К содержанию" data-en="Skip to content" data-zh="跳到正文">К содержанию</a>
 
-    <section class="hero">
-      <h1 data-ru="VPN-клиент для macOS с kill switch · публичная бета" data-en="macOS VPN client with a kill switch · public beta">VPN-клиент для macOS с kill switch · публичная бета</h1>
-      <p class="lead" data-ru="Пока фильтр PF активен, при обрыве туннеля он блокирует трафик, назначенный VPN. Исключения и пауза допускают прямые подключения. DNS управляется отдельно. Публичный IPv6 не поддерживается." data-en="While PF is active, it blocks VPN-routed traffic if the tunnel drops. Exceptions and pauses can allow direct connections. DNS follows separate rules. Public IPv6 is unsupported.">Пока фильтр PF активен, при обрыве туннеля он блокирует трафик, назначенный VPN. Исключения и пауза допускают прямые подключения. DNS управляется отдельно. Публичный IPv6 не поддерживается.</p>
-      <div class="cta-row">
-        <button class="btn-primary" id="download-btn" type="button" disabled
-                data-ru="Скачать для Apple Silicon" data-en="Download for Apple Silicon">Скачать для Apple Silicon</button>
-        <span class="meta-note"
-              data-ru="Бесплатно · Открытый код (MIT) · macOS @MIN_MACOS@+ arm64"
-              data-en="Free · Open Source (MIT) · macOS @MIN_MACOS@+ arm64">
-          Бесплатно · Открытый код (MIT) · macOS @MIN_MACOS@+ arm64
-        </span>
-      </div>
+  <!-- The seal from app/NukeroApp/Design/AppIcon.svg, whole. fx.js cuts it into pieces. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <g id="seal">
+        <polygon points="254.0,250.2 310.0,260.5 366.0,248.8 422.0,256.9 478.0,248.2 534.0,250.5 590.0,261.0 646.0,249.9 702.0,256.0 758.0,253.4 813.3,254.0 813.9,310.0 809.7,366.0 818.6,422.0 808.3,478.0 810.3,534.0 807.3,590.0 810.7,646.0 812.7,702.0 819.6,758.0 814.0,812.3 758.0,808.6 702.0,810.6 646.0,820.9 590.0,807.9 534.0,815.7 478.0,812.3 422.0,816.3 366.0,811.7 310.0,816.7 254.0,814.0 256.1,758.0 259.6,702.0 255.1,646.0 249.0,590.0 247.9,534.0 260.2,478.0 253.8,422.0 249.7,366.0 260.2,310.0" fill="#1D1A4A"/>
+        <polygon points="232.0,228.2 288.0,238.5 344.0,226.8 400.0,234.9 456.0,226.2 512.0,228.5 568.0,239.0 624.0,227.9 680.0,234.0 736.0,231.4 791.3,232.0 791.9,288.0 787.7,344.0 796.6,400.0 786.3,456.0 788.3,512.0 785.3,568.0 788.7,624.0 790.7,680.0 797.6,736.0 792.0,790.3 736.0,786.6 680.0,788.6 624.0,798.9 568.0,785.9 512.0,793.7 456.0,790.3 400.0,794.3 344.0,789.7 288.0,794.7 232.0,792.0 234.1,736.0 237.6,680.0 233.1,624.0 227.0,568.0 225.9,512.0 238.2,456.0 231.8,400.0 227.7,344.0 238.2,288.0" fill="#CF2674" stroke="#1D1A4A" stroke-width="14" stroke-linejoin="miter"/>
+        <rect x="276" y="276" width="472" height="472" fill="none" stroke="#FFFFFF" stroke-width="12"/>
+        <path d="M556.7 502.1C558.9 542.5 564.0 583.8 579.5 621.6C546.8 669.4 499.1 703.3 439.3 723.5L441.1 727.0C509.0 716.7 559.7 695.6 599.3 657.8C614.8 680.1 635.4 699.0 661.6 715.4C666.4 718.4 669.0 719.7 671.5 719.7C675.4 719.7 678.0 715.8 681.4 709.4C688.7 696.0 703.8 679.7 718.8 671.9L718.8 667.2C682.7 655.6 653.5 641.0 629.8 621.2C648.3 595.0 663.8 562.7 677.5 523.6C691.3 518.4 695.2 514.6 695.2 509.8C695.2 505.1 690.5 499.9 674.5 486.6C660.4 475.0 652.2 470.7 648.3 470.7C644.9 470.7 638.9 474.1 622.9 494.4L556.3 494.4C559.7 472.0 561.9 449.2 563.6 426.4L704.2 426.4C711.5 426.4 714.1 425.1 714.1 420.0C714.1 416.1 712.0 412.2 693.5 396.3C678.0 383.0 673.7 380.4 668.5 380.4C664.6 380.4 659.5 385.1 636.3 418.7L564.0 418.7C565.3 399.8 566.2 379.1 566.6 357.6C579.9 353.7 582.5 351.2 582.5 346.0C582.5 337.8 563.6 332.7 512.9 326.2L509.4 329.2C513.3 334.4 514.6 341.7 514.6 367.9C514.6 385.1 514.1 401.9 513.7 418.2C503.4 418.2 492.6 417.8 482.3 417.4C480.2 414.8 477.6 412.2 474.6 408.8C463.8 397.2 456.5 392.9 453.9 392.9C449.2 392.9 446.2 396.3 424.3 429.0L423.4 429.0L423.4 357.2C437.6 352.4 440.6 349.0 440.6 343.4C440.6 337.0 424.3 331.4 374.0 325.8L371.0 328.8C374.8 335.7 376.1 344.3 376.1 368.8L376.1 429.0L375.3 429.0C346.0 429.0 330.1 427.7 312.9 425.6L316.8 440.2C332.7 438.0 346.9 436.7 375.3 436.7L376.1 436.7L376.1 522.3C367.9 524.9 359.8 527.5 352.0 529.6C336.6 533.9 324.5 536.9 311.2 539.5L310.3 543.8C316.4 558.9 322.4 575.2 329.2 588.5C330.5 591.5 334.0 592.8 336.6 592.8C338.7 592.8 342.1 590.7 343.9 589.8C355.1 583.4 365.8 576.9 376.1 570.5L376.1 655.2C376.1 670.2 372.2 674.1 357.6 675.4C344.3 676.7 332.7 676.7 315.9 676.2L315.9 681.0C351.2 692.1 355.5 699.9 358.1 717.5C359.4 727.0 359.8 728.7 371.4 728.7C397.6 728.7 427.3 709.8 427.3 683.1L423.9 542.9C448.8 525.3 471.1 506.4 496.1 484.0L493.5 479.7C469.4 490.5 446.2 499.5 423.4 507.2L423.4 436.7L484.5 436.7C490.9 436.7 493.1 435.4 493.1 431.1C493.1 429.9 492.6 429.0 491.8 427.7C498.7 427.3 506.0 426.8 513.3 426.8C510.3 487.9 502.5 540.8 492.2 579.1C474.6 643.1 450.5 685.7 412.7 723.1L415.2 727.0C472.9 692.6 508.1 650.9 533.5 588.1C542.1 566.2 549.8 537.8 555.0 502.1ZM626.8 502.1C620.8 534.3 611.8 562.7 599.3 588.1C589.4 575.2 582.1 560.1 576.1 545.1C570.5 531.3 567.0 516.7 563.6 502.1Z" fill="#FFFFFF"/>
+      </g>
+      <path id="glyph" d="M556.7 502.1C558.9 542.5 564.0 583.8 579.5 621.6C546.8 669.4 499.1 703.3 439.3 723.5L441.1 727.0C509.0 716.7 559.7 695.6 599.3 657.8C614.8 680.1 635.4 699.0 661.6 715.4C666.4 718.4 669.0 719.7 671.5 719.7C675.4 719.7 678.0 715.8 681.4 709.4C688.7 696.0 703.8 679.7 718.8 671.9L718.8 667.2C682.7 655.6 653.5 641.0 629.8 621.2C648.3 595.0 663.8 562.7 677.5 523.6C691.3 518.4 695.2 514.6 695.2 509.8C695.2 505.1 690.5 499.9 674.5 486.6C660.4 475.0 652.2 470.7 648.3 470.7C644.9 470.7 638.9 474.1 622.9 494.4L556.3 494.4C559.7 472.0 561.9 449.2 563.6 426.4L704.2 426.4C711.5 426.4 714.1 425.1 714.1 420.0C714.1 416.1 712.0 412.2 693.5 396.3C678.0 383.0 673.7 380.4 668.5 380.4C664.6 380.4 659.5 385.1 636.3 418.7L564.0 418.7C565.3 399.8 566.2 379.1 566.6 357.6C579.9 353.7 582.5 351.2 582.5 346.0C582.5 337.8 563.6 332.7 512.9 326.2L509.4 329.2C513.3 334.4 514.6 341.7 514.6 367.9C514.6 385.1 514.1 401.9 513.7 418.2C503.4 418.2 492.6 417.8 482.3 417.4C480.2 414.8 477.6 412.2 474.6 408.8C463.8 397.2 456.5 392.9 453.9 392.9C449.2 392.9 446.2 396.3 424.3 429.0L423.4 429.0L423.4 357.2C437.6 352.4 440.6 349.0 440.6 343.4C440.6 337.0 424.3 331.4 374.0 325.8L371.0 328.8C374.8 335.7 376.1 344.3 376.1 368.8L376.1 429.0L375.3 429.0C346.0 429.0 330.1 427.7 312.9 425.6L316.8 440.2C332.7 438.0 346.9 436.7 375.3 436.7L376.1 436.7L376.1 522.3C367.9 524.9 359.8 527.5 352.0 529.6C336.6 533.9 324.5 536.9 311.2 539.5L310.3 543.8C316.4 558.9 322.4 575.2 329.2 588.5C330.5 591.5 334.0 592.8 336.6 592.8C338.7 592.8 342.1 590.7 343.9 589.8C355.1 583.4 365.8 576.9 376.1 570.5L376.1 655.2C376.1 670.2 372.2 674.1 357.6 675.4C344.3 676.7 332.7 676.7 315.9 676.2L315.9 681.0C351.2 692.1 355.5 699.9 358.1 717.5C359.4 727.0 359.8 728.7 371.4 728.7C397.6 728.7 427.3 709.8 427.3 683.1L423.9 542.9C448.8 525.3 471.1 506.4 496.1 484.0L493.5 479.7C469.4 490.5 446.2 499.5 423.4 507.2L423.4 436.7L484.5 436.7C490.9 436.7 493.1 435.4 493.1 431.1C493.1 429.9 492.6 429.0 491.8 427.7C498.7 427.3 506.0 426.8 513.3 426.8C510.3 487.9 502.5 540.8 492.2 579.1C474.6 643.1 450.5 685.7 412.7 723.1L415.2 727.0C472.9 692.6 508.1 650.9 533.5 588.1C542.1 566.2 549.8 537.8 555.0 502.1ZM626.8 502.1C620.8 534.3 611.8 562.7 599.3 588.1C589.4 575.2 582.1 560.1 576.1 545.1C570.5 531.3 567.0 516.7 563.6 502.1Z"/>
+      <symbol id="tick" viewBox="0 0 16 16"><path d="M3 8.6 6.6 12 13 4.6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    </defs>
+  </svg>
 
-      <p id="download-status" role="status" aria-live="polite"></p>
-      <a id="save-again" hidden download="Nukero-macos-arm64.zip" data-ru="Сохранить проверенный ZIP ещё раз" data-en="Save verified ZIP again">Сохранить проверенный ZIP ещё раз</a>
-      <noscript>Для проверки ZIP включите JavaScript. Enable JavaScript to verify the ZIP.</noscript>
-    </section>
+  <header class="bar wrap">
+    <a class="brand" href="#main"><img src="icon.svg" width="44" height="44" alt=""><span>Nukero</span></a>
+    <nav class="bar-links">
+      <a href="#cut" class="wide" data-ru="Kill switch" data-en="Kill switch" data-zh="断网保护">Kill switch</a>
+      <a href="#panels" class="wide" data-ru="Возможности" data-en="Features" data-zh="功能">Возможности</a>
+      <a href="#install" class="wide" data-ru="Установка" data-en="Install" data-zh="安装">Установка</a>
+      <a href="https://github.com/KoraVex/nukero">GitHub</a>
+    </nav>
+    <div class="langs" role="group" aria-label="Язык · Language · 语言">
+      <button type="button" id="lang-ru" lang="ru" aria-label="Русский">RU</button>
+      <button type="button" id="lang-en" lang="en" aria-label="English">EN</button>
+      <button type="button" id="lang-zh" lang="zh-Hans" aria-label="简体中文">中</button>
+    </div>
+  </header>
 
-    <section class="manual-box" id="install">
-      <h2 data-ru="Установка без Терминала" data-en="Install without Terminal">Установка без Терминала</h2>
-      <ol>
-        <li data-ru="Откройте ZIP из «Загрузок», если Safari ещё не распаковал его. Перетащите Nukero в «Программы» и откройте оттуда." data-en="Open the ZIP in Downloads if Safari did not unpack it. Drag Nukero into Applications and open it there.">Откройте ZIP из «Загрузок», если Safari ещё не распаковал его. Перетащите Nukero в «Программы» и откройте оттуда.</li>
-        <li data-ru="У беты нет Developer ID и нотаризации Apple. Если macOS не может проверить разработчика и вы доверяете проверенной загрузке, откройте «Системные настройки» → «Конфиденциальность и безопасность» → «Всё равно открыть» для Nukero." data-en="This beta has no Developer ID or Apple notarization. If macOS cannot verify the developer and you trust the verified download, go to System Settings → Privacy &amp; Security → Open Anyway for Nukero.">У беты нет Developer ID и нотаризации Apple. Если macOS не может проверить разработчика и вы доверяете проверенной загрузке, откройте «Системные настройки» → «Конфиденциальность и безопасность» → «Всё равно открыть» для Nukero.</li>
-        <li data-ru="На шаге «1. Защита» нажмите «Установить (Touch ID)». Подтвердите установку паролем администратора или Touch ID. Добавьте свой сервер или подписку и включите защиту." data-en="In Nukero, choose “Install (Touch ID)”. Approve with an administrator password or Touch ID. Add your own server or subscription and turn on protection.">На шаге «1. Защита» нажмите «Установить (Touch ID)». Подтвердите установку паролем администратора или Touch ID. Добавьте свой сервер или подписку и включите защиту.</li>
-      </ol>
-      <p data-ru="При сообщении о повреждении или вредоносном ПО либо отсутствии кнопки остановитесь." data-en="Stop if macOS reports damage or malware, or the option is missing.">При сообщении о повреждении или вредоносном ПО либо отсутствии кнопки остановитесь.</p>
-      <a id="apple" href="https://support.apple.com/ru-ru/102445" data-ru="Справка Apple" data-en="Apple Support">Справка Apple</a> ·
-      <a href="https://github.com/KoraVex/nukero/releases/tag/@RELEASE_TAG@" data-ru="Об этом выпуске" data-en="Release notes">Об этом выпуске</a>
-    </section>
-
-    <section class="grid">
-      <div class="card">
-        <h2 data-ru="Fail-Closed PF Kill-Switch" data-en="Fail-Closed PF Kill-Switch">Fail-Closed PF Kill-Switch</h2>
-        <p data-ru="Правила PF ограничивают выход в сеть. Работа AirDrop и Xcode зависит от конфигурации устройств." data-en="PF restricts outbound traffic. AirDrop and Xcode compatibility depends on device setup.">Правила PF ограничивают выход в сеть. Работа AirDrop и Xcode зависит от конфигурации устройств.</p>
-      </div>
-      <div class="card">
-        <h2 data-ru="Xray и AmneziaWG 3.1" data-en="Xray &amp; AmneziaWG 3.1">Xray и AmneziaWG 3.1</h2>
-        <p data-ru="VLESS, Trojan, VMess, Shadowsocks, Hysteria 2, WireGuard, AmneziaWG, цепочки из двух серверов Xray и подписки. Один формат ввода: ссылка, файл или QR-код."
-           data-en="VLESS, Trojan, VMess, Shadowsocks, Hysteria 2, WireGuard, AmneziaWG, two-hop Xray chains, and subscriptions. Paste a link, drop a file, or scan a QR image.">
-          VLESS, Trojan, VMess, Shadowsocks, Hysteria 2, WireGuard, AmneziaWG, цепочки из двух серверов Xray и подписки. Один формат ввода: ссылка, файл или QR-код.
-        </p>
-      </div>
-      <div class="card">
-        <h2 data-ru="Автопереключение в фоне" data-en="Headless Auto-Failover">Автопереключение в фоне</h2>
-        <p data-ru="После пробуждения nukero-netwatch проверяет туннель. Если автопереключение включено и восстановление не помогло, служба ищет доступный запасной сервер даже при закрытом приложении."
-           data-en="On wake, nukero-netwatch checks the tunnel. With auto-failover enabled, it looks for a healthy backup if recovery fails, even when the app is closed.">
-          После пробуждения nukero-netwatch проверяет туннель. Если автопереключение включено и восстановление не помогло, служба ищет доступный запасной сервер даже при закрытом приложении.
-        </p>
-      </div>
-      <div class="card">
-        <h2 data-ru="Нативный Swift без Python" data-en="Native Swift, Zero Python">Нативный Swift без Python</h2>
-        <p data-ru="Готовое приложение работает без инструментов разработчика. Автоотчёты отключены по умолчанию." data-en="The installed app runs without developer tools. Automatic reports are off by default.">Готовое приложение работает без инструментов разработчика. Автоотчёты отключены по умолчанию.</p>
+  <main id="main">
+    <section class="hero" id="hero">
+      <svg class="focus" id="focus" aria-hidden="true"></svg>
+      <div class="tone" aria-hidden="true"></div>
+      <div class="wrap hero-in">
+        <div class="hero-copy">
+          <h1><span data-ru="VPN упал." data-en="VPN drops." data-zh="VPN 断开，">VPN упал.</span> <span class="hit" data-ru="Трафик стоит." data-en="Traffic stops." data-zh="流量即停。">Трафик стоит.</span></h1>
+          <p class="lead" data-ru="Nukero — бесплатный VPN-клиент для Mac. Если туннель обрывается, фильтр macOS останавливает весь трафик, назначенный VPN. Нужен свой сервер или подписка." data-en="Nukero is a free VPN client for Mac. If the tunnel breaks, the macOS packet filter stops all traffic routed to the VPN. Bring your own server or subscription." data-zh="Nukero 是一款免费的 Mac VPN 客户端。隧道一旦中断，macOS 数据包过滤器会拦下所有应走 VPN 的流量。需自备服务器或订阅。">Nukero — бесплатный VPN-клиент для Mac. Если туннель обрывается, фильтр macOS останавливает весь трафик, назначенный VPN. Нужен свой сервер или подписка.</p>
+          <div class="cta">
+            <button class="btn btn-main" id="download-btn" type="button" disabled data-ru="Скачать для Apple Silicon" data-en="Download for Apple Silicon" data-zh="下载 Apple Silicon 版">Скачать для Apple Silicon</button>
+            <p class="facts"><span data-ru="Публичная бета" data-en="Public beta" data-zh="公开测试版">Публичная бета</span> @RELEASE_TAG@<br>macOS @MIN_MACOS@+, <span data-ru="открытый код MIT" data-en="open source, MIT" data-zh="MIT 开源">открытый код MIT</span></p>
+          </div>
+          <p id="download-status" class="status" role="status" aria-live="polite"></p>
+          <a id="save-again" class="again" hidden download="Nukero-macos-arm64.zip" data-ru="Сохранить проверенный ZIP ещё раз" data-en="Save verified ZIP again" data-zh="再次保存已校验的 ZIP">Сохранить проверенный ZIP ещё раз</a>
+          <noscript><p class="status">Для проверки ZIP включите JavaScript. Enable JavaScript to verify the ZIP. 请启用 JavaScript 以校验 ZIP。</p></noscript>
+        </div>
+        <div class="hero-seal">
+          <button type="button" class="seal-btn" id="seal-btn" aria-label="Поставить печать заново" data-label-ru="Поставить печать заново" data-label-en="Stamp the seal again" data-label-zh="重新盖章">
+            <svg id="seal-svg" viewBox="150 150 724 724" aria-hidden="true">
+              <g id="drops"></g>
+              <g transform="rotate(-6 512 512)">
+                <g id="seal-move">
+                  <g id="seal-pieces"><use href="#seal"/></g>
+                  <polygon id="blade" points="168.4,832.7 501.1,500.3 855.6,191.3 522.9,523.7" fill="#FF5FA8" stroke="#1D1A4A" stroke-width="10" stroke-linejoin="round"/>
+                </g>
+              </g>
+            </svg>
+          </button>
+          <p class="hint"><span class="mouse" data-ru="Проведите по печати, и она рассечётся. Нажмите, чтобы поставить заново." data-en="Swipe across the seal to cut it. Click to stamp it again." data-zh="划过印章即可将其斩开，点击重新盖章。">Проведите по печати, и она рассечётся. Нажмите, чтобы поставить заново.</span><span class="touch" data-ru="Проведите по печати пальцем, и она рассечётся." data-en="Swipe across the seal to cut it." data-zh="用手指划过印章即可将其斩开。">Проведите по печати пальцем, и она рассечётся.</span></p>
+        </div>
       </div>
     </section>
 
-    <footer>
-      <span>Nukero · MIT License</span>
-      <span>
-        <a href="https://github.com/KoraVex/nukero/releases">Releases</a> ·
-        <a href="https://github.com/KoraVex/nukero/blob/main/CHANGELOG.md">Changelog</a> ·
-        <a href="https://github.com/KoraVex/nukero/blob/main/ARCHITECTURE.md">Architecture</a>
-      </span>
-    </footer>
-  </div>
+    <section class="night" id="cut">
+      <div class="wrap">
+        <div class="night-head">
+          <h2 data-ru="Перережьте туннель сами" data-en="Cut the tunnel yourself" data-zh="亲手切断隧道">Перережьте туннель сами</h2>
+          <button type="button" class="btn btn-pink" id="cut-btn"><span class="when-on" data-ru="Оборвать туннель" data-en="Cut the tunnel" data-zh="切断隧道">Оборвать туннель</span><span class="when-cut" data-ru="Восстановить туннель" data-en="Restore the tunnel" data-zh="恢复隧道">Восстановить туннель</span></button>
+        </div>
+        <div class="lanes" id="lanes">
+          <div class="lane" data-lane="leak">
+            <h3 data-ru="VPN без kill switch" data-en="VPN without a kill switch" data-zh="没有断网保护的 VPN">VPN без kill switch</h3>
+            <p class="lane-state" aria-live="polite"><span class="when-on" data-ru="Трафик идёт через туннель" data-en="Traffic goes through the tunnel" data-zh="流量经由隧道">Трафик идёт через туннель</span><span class="when-cut bad" data-ru="Трафик пошёл напрямую, сайты видят ваш IP" data-en="Traffic went direct, sites see your IP" data-zh="流量改为直连，网站能看到你的 IP">Трафик пошёл напрямую, сайты видят ваш IP</span></p>
+            <div class="track"><span class="end">Mac</span><canvas aria-hidden="true"></canvas><span class="end" data-ru="Сайты" data-en="Sites" data-zh="网站">Сайты</span></div>
+          </div>
+          <div class="lane" data-lane="stop">
+            <h3>Nukero</h3>
+            <p class="lane-state" aria-live="polite"><span class="when-on" data-ru="Трафик идёт через туннель" data-en="Traffic goes through the tunnel" data-zh="流量经由隧道">Трафик идёт через туннель</span><span class="when-cut good" data-ru="Трафик остановлен и ждёт туннель" data-en="Traffic is stopped, waiting for the tunnel" data-zh="流量已被拦下，等待隧道恢复">Трафик остановлен и ждёт туннель</span></p>
+            <div class="track"><span class="end">Mac</span><canvas aria-hidden="true"></canvas><span class="end" data-ru="Сайты" data-en="Sites" data-zh="网站">Сайты</span></div>
+          </div>
+        </div>
+        <div class="fine">
+          <p data-ru="Блокировку держит Packet Filter, фильтр самой macOS, поэтому она работает и при закрытом приложении. Если правила отключит другая программа, служба Nukero обычно замечает это за 15 секунд и возвращает их." data-en="Packet Filter, part of macOS itself, holds the block, so it works even when the app is closed. If another program turns the rules off, the Nukero service usually notices within 15 seconds and restores them." data-zh="拦截由 macOS 自带的 Packet Filter 执行，关闭应用后依然有效。如果其他程序关闭了规则，Nukero 服务通常会在 15 秒内发现并恢复。">Блокировку держит Packet Filter, фильтр самой macOS, поэтому она работает и при закрытом приложении. Если правила отключит другая программа, служба Nukero обычно замечает это за 15 секунд и возвращает их.</p>
+          <p data-ru="Напрямую по-прежнему ходит то, что вы разрешили сами: исключения и пауза для входа в Wi-Fi. DNS управляется отдельными правилами. Публичный IPv6 не поддерживается." data-en="What you allow yourself still goes direct: exceptions and the Wi-Fi sign-in pause. DNS follows separate rules. Public IPv6 is not supported." data-zh="你自己允许的流量仍会直连：例外规则和 Wi-Fi 登录暂停。DNS 由单独的规则管理。不支持公网 IPv6。">Напрямую по-прежнему ходит то, что вы разрешили сами: исключения и пауза для входа в Wi-Fi. DNS управляется отдельными правилами. Публичный IPv6 не поддерживается.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" id="panels">
+      <div class="wrap">
+        <h2 data-ru="Что умеет Nukero" data-en="What Nukero does" data-zh="Nukero 能做什么">Что умеет Nukero</h2>
+
+        <div class="strip strip-a">
+          <article class="panel w7" id="p-menu"><div class="ink"><div class="in">
+            <div class="say">
+              <h3 data-ru="Защита в строке меню" data-en="Protection in the menu bar" data-zh="菜单栏中的保护">Защита в строке меню</h3>
+              <p data-ru="Один переключатель, текущий сервер и выходной IP. Остальное в большом окне." data-en="One switch, the current server and the exit IP. The rest lives in the main window." data-zh="一个开关、当前服务器和出口 IP，其余都在主窗口里。">Один переключатель, текущий сервер и выходной IP. Остальное в большом окне.</p>
+            </div>
+            <div class="menu-ui is-on" id="menu-ui">
+              <div class="menu-row"><i class="dot"></i><b class="on-only" data-ru="Защита активна" data-en="Protection active" data-zh="保护已开启">Защита активна</b><b class="off-only" data-ru="Защита отключена" data-en="Protection off" data-zh="保护已关闭">Защита отключена</b>
+                <button type="button" class="toggle" id="toggle" role="switch" aria-checked="true" aria-label="Защита (пример)" data-label-ru="Защита (пример)" data-label-en="Protection (demo)" data-label-zh="保护（示例）"><i></i></button></div>
+              <div class="menu-card">
+                <div class="menu-server"><span class="cc">NL</span><span><b data-ru="Амстердам" data-en="Amsterdam" data-zh="阿姆斯特丹">Амстердам</b><small>VLESS Reality</small></span></div>
+                <div class="menu-ip"><span data-ru="Выходной IP" data-en="Exit IP" data-zh="出口 IP">Выходной IP</span><b class="on-only mono">203.0.113.24</b><b class="off-only" data-ru="нет сети" data-en="no network" data-zh="无网络">нет сети</b></div>
+              </div>
+            </div>
+          </div></div></article>
+
+          <article class="panel w5" id="p-add"><div class="ink"><div class="in">
+            <h3 data-ru="Любой сервер в одно поле" data-en="Any server, one field" data-zh="一个输入框，添加任何服务器">Любой сервер в одно поле</h3>
+            <p data-ru="Ссылка, ключ, файл .conf, QR-код или подписка. Nukero сам поймёт, что вы вставили." data-en="A link, a key, a .conf file, a QR code or a subscription. Nukero works out what you pasted." data-zh="链接、密钥、.conf 文件、二维码或订阅，Nukero 会自动识别。">Ссылка, ключ, файл .conf, QR-код или подписка. Nukero сам поймёт, что вы вставили.</p>
+            <div class="add-ui">
+              <div class="field"><code id="link">vless://…@example.com:443</code><span class="kind" id="kind">VLESS</span></div>
+              <div class="chips" id="chips" role="group" aria-label="Протоколы" data-label-ru="Протоколы" data-label-en="Protocols" data-label-zh="协议">
+                <button type="button" class="chip" aria-pressed="true" data-link="vless://…@example.com:443">VLESS</button>
+                <button type="button" class="chip" aria-pressed="false" data-link="[Interface] Jc = 4, S1 = 86…">AmneziaWG</button>
+                <button type="button" class="chip" aria-pressed="false" data-link="[Interface] PrivateKey = …">WireGuard</button>
+                <button type="button" class="chip" aria-pressed="false" data-link="hysteria2://…@example.com:443">Hysteria 2</button>
+                <button type="button" class="chip" aria-pressed="false" data-link="trojan://…@example.com:443">Trojan</button>
+                <button type="button" class="chip" aria-pressed="false" data-link="vmess://eyJ2IjoiMiIsInBz…">VMess</button>
+                <button type="button" class="chip" aria-pressed="false" data-link="ss://…@example.com:8388">Shadowsocks</button>
+              </div>
+            </div>
+          </div></div></article>
+        </div>
+
+        <div class="strip strip-b">
+          <article class="panel w5" id="p-fail"><div class="ink"><div class="in">
+            <h3 data-ru="Запасной сервер подхватит" data-en="A backup takes over" data-zh="备用服务器自动接管">Запасной сервер подхватит</h3>
+            <p data-ru="Если сервер молчит и восстановить связь не вышло, фоновая служба переходит на запасной. Окно Nukero может быть закрыто." data-en="If a server goes silent and recovery fails, a background service moves to a backup. The Nukero window can stay closed." data-zh="如果服务器无响应且恢复失败，后台服务会切换到备用服务器，无需打开 Nukero 窗口。">Если сервер молчит и восстановить связь не вышло, фоновая служба переходит на запасной. Окно Nukero может быть закрыто.</p>
+            <div class="fail-ui" id="fail-ui">
+              <div class="srv" data-s="0"><span class="cc">NL</span><b data-ru="Амстердам" data-en="Amsterdam" data-zh="阿姆斯特丹">Амстердам</b><span class="ms mono"></span></div>
+              <div class="srv" data-s="1"><span class="cc">FI</span><b data-ru="Хельсинки" data-en="Helsinki" data-zh="赫尔辛基">Хельсинки</b><span class="ms mono"></span></div>
+              <button type="button" class="btn btn-small" id="fail-btn" data-ru="Уронить сервер" data-en="Knock the server out" data-zh="让服务器掉线">Уронить сервер</button>
+            </div>
+          </div></div></article>
+
+          <article class="panel w7" id="p-apps"><div class="ink"><div class="in">
+            <div class="say">
+              <h3 data-ru="У каждой программы свой путь" data-en="Every app takes its own route" data-zh="每个应用各走各的路">У каждой программы свой путь</h3>
+              <p data-ru="Через туннель, напрямую или никуда. Для сайтов и доменов тоже есть правила." data-en="Through the tunnel, direct, or nowhere. Sites and domains have rules too." data-zh="走隧道、直连，或直接阻止。网站和域名同样可以设置规则。">Через туннель, напрямую или никуда. Для сайтов и доменов тоже есть правила.</p>
+            </div>
+            <div class="apps-ui" id="apps-ui">
+              <div class="app"><b>Safari</b><div class="seg" role="group" aria-label="Safari"><button type="button" data-route="vpn" aria-pressed="true" data-ru="Туннель" data-en="Tunnel" data-zh="隧道">Туннель</button><button type="button" data-route="direct" aria-pressed="false" data-ru="Напрямую" data-en="Direct" data-zh="直连">Напрямую</button><button type="button" data-route="block" aria-pressed="false" data-ru="Блок" data-en="Block" data-zh="阻止">Блок</button></div></div>
+              <div class="app"><b>Xcode</b><div class="seg" role="group" aria-label="Xcode"><button type="button" data-route="vpn" aria-pressed="false" data-ru="Туннель" data-en="Tunnel" data-zh="隧道">Туннель</button><button type="button" data-route="direct" aria-pressed="true" data-ru="Напрямую" data-en="Direct" data-zh="直连">Напрямую</button><button type="button" data-route="block" aria-pressed="false" data-ru="Блок" data-en="Block" data-zh="阻止">Блок</button></div></div>
+              <div class="app"><b>Steam</b><div class="seg" role="group" aria-label="Steam"><button type="button" data-route="vpn" aria-pressed="false" data-ru="Туннель" data-en="Tunnel" data-zh="隧道">Туннель</button><button type="button" data-route="direct" aria-pressed="false" data-ru="Напрямую" data-en="Direct" data-zh="直连">Напрямую</button><button type="button" data-route="block" aria-pressed="true" data-ru="Блок" data-en="Block" data-zh="阻止">Блок</button></div></div>
+            </div>
+          </div></div></article>
+        </div>
+
+        <div class="strip">
+          <article class="panel w12" id="p-check"><div class="ink"><div class="in check-in">
+            <div class="say">
+              <h3 data-ru="16 проверок на утечки" data-en="16 leak checks" data-zh="16 项泄露检查">16 проверок на утечки</h3>
+              <p data-ru="Nukero проверяет себя сам и объясняет результат простыми словами. Если данных не хватает, он так и скажет." data-en="Nukero tests itself and explains the result in plain words. If there is not enough data, it says so." data-zh="Nukero 会自检，并用通俗的语言说明结果。数据不足时，它也会如实告知。">Nukero проверяет себя сам и объясняет результат простыми словами. Если данных не хватает, он так и скажет.</p>
+              <button type="button" class="btn btn-small" id="check-btn" data-ru="Показать проверку" data-en="Play the check" data-zh="演示检查">Показать проверку</button>
+            </div>
+            <ul class="checks" id="checks">
+              <li><span class="stamp"><svg viewBox="215 215 594 594" aria-hidden="true"><use href="#seal"/></svg></span><span data-ru="Без VPN интернет закрыт" data-en="No internet without the VPN" data-zh="没有 VPN 就无法上网">Без VPN интернет закрыт</span></li>
+              <li><span class="stamp"><svg viewBox="215 215 594 594" aria-hidden="true"><use href="#seal"/></svg></span><span data-ru="Адреса сайтов не утекают" data-en="Site lookups don't leak" data-zh="网站地址不会泄露">Адреса сайтов не утекают</span></li>
+              <li><span class="stamp"><svg viewBox="215 215 594 594" aria-hidden="true"><use href="#seal"/></svg></span><span data-ru="Каждая часть работает в своей клетке" data-en="Each part runs in its own cage" data-zh="每个部分都在独立的隔离区运行">Каждая часть работает в своей клетке</span></li>
+              <li><span class="stamp"><svg viewBox="215 215 594 594" aria-hidden="true"><use href="#seal"/></svg></span><span data-ru="Сайты видят сервер, а не вас" data-en="Sites see the server, not you" data-zh="网站看到的是服务器，而不是你">Сайты видят сервер, а не вас</span></li>
+            </ul>
+          </div></div></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="install" id="install">
+      <div class="wrap install-in">
+        <h2 data-ru="Установка без Терминала" data-en="Install without Terminal" data-zh="无需终端即可安装">Установка без Терминала</h2>
+        <ol>
+          <li><h3 data-ru="Перетащите в «Программы»" data-en="Drag it to Applications" data-zh="拖入“应用程序”">Перетащите в «Программы»</h3><p data-ru="Откройте ZIP из «Загрузок», если Safari ещё не распаковал его. Перетащите Nukero в «Программы» и откройте оттуда." data-en="Open the ZIP in Downloads if Safari did not unpack it. Drag Nukero into Applications and open it there." data-zh="如果 Safari 尚未解压，请在“下载”中打开 ZIP。将 Nukero 拖入“应用程序”，并从那里打开。">Откройте ZIP из «Загрузок», если Safari ещё не распаковал его. Перетащите Nukero в «Программы» и откройте оттуда.</p></li>
+          <li><h3 data-ru="Разрешите запуск" data-en="Allow it to open" data-zh="允许打开">Разрешите запуск</h3><p data-ru="У беты нет Developer ID и нотаризации Apple. Если macOS не может проверить разработчика и вы доверяете проверенной загрузке, откройте «Системные настройки» → «Конфиденциальность и безопасность» → «Всё равно открыть» для Nukero." data-en="This beta has no Developer ID or Apple notarization. If macOS cannot verify the developer and you trust the verified download, go to System Settings → Privacy &amp; Security → Open Anyway for Nukero." data-zh="此测试版没有 Developer ID，也未经 Apple 公证。如果 macOS 无法验证开发者，而你信任这份已校验的下载，请前往“系统设置”→“隐私与安全性”，为 Nukero 选择“仍要打开”。">У беты нет Developer ID и нотаризации Apple. Если macOS не может проверить разработчика и вы доверяете проверенной загрузке, откройте «Системные настройки» → «Конфиденциальность и безопасность» → «Всё равно открыть» для Nukero.</p>
+            <p class="stop" data-ru="Если macOS сообщает о повреждении или вредоносном ПО либо кнопки нет, остановитесь." data-en="Stop if macOS reports damage or malware, or the option is missing." data-zh="如果 macOS 提示文件已损坏或含恶意软件，或没有该选项，请停止安装。">Если macOS сообщает о повреждении или вредоносном ПО либо кнопки нет, остановитесь.</p></li>
+          <li><h3 data-ru="Включите защиту" data-en="Turn on protection" data-zh="开启保护">Включите защиту</h3><p data-ru="На шаге «1. Защита» нажмите «Установить (Touch ID)» и подтвердите паролем администратора или Touch ID. Добавьте свой сервер или подписку и включите защиту." data-en="In Nukero, choose “Install (Touch ID)” and approve with an administrator password or Touch ID. Add your own server or subscription and turn on protection." data-zh="在 Nukero 中选择“安装（Touch ID）”，用管理员密码或 Touch ID 确认。添加你的服务器或订阅，然后开启保护。">На шаге «1. Защита» нажмите «Установить (Touch ID)» и подтвердите паролем администратора или Touch ID. Добавьте свой сервер или подписку и включите защиту.</p></li>
+        </ol>
+        <p class="links"><a id="apple" href="https://support.apple.com/ru-ru/102445" data-ru="Справка Apple" data-en="Apple Support" data-zh="Apple 支持">Справка Apple</a><a href="https://github.com/KoraVex/nukero/releases/tag/@RELEASE_TAG@" data-ru="Об этом выпуске" data-en="Release notes" data-zh="版本说明">Об этом выпуске</a></p>
+      </div>
+    </section>
+
+    <section class="end-seal" id="name">
+      <div class="end-face">
+        <div class="wrap end-in">
+          <div>
+            <p class="kana" lang="ja">抜けろ</p>
+            <h2 data-ru="Нукэро: «вырвись»" data-en="Nukero: “break through”" data-zh="Nukero：“突破出去”">Нукэро: «вырвись»</h2>
+            <p data-ru="Знак 抜 с нашей печати значит «вытащить, проскочить». Клинок на иконке рассекает его наискось." data-en="The character 抜 on our seal means “pull out, slip through”. The blade on the icon cuts it on the slant." data-zh="印章上的“抜”字意为“拔出、穿过”。图标上的刀锋将它斜向斩开。">Знак 抜 с нашей печати значит «вытащить, проскочить». Клинок на иконке рассекает его наискось.</p>
+            <button class="btn btn-paper" id="download-2" type="button" data-ru="Скачать для Apple Silicon" data-en="Download for Apple Silicon" data-zh="下载 Apple Silicon 版">Скачать для Apple Silicon</button>
+            <p class="status" id="status-2" aria-hidden="true"></p>
+          </div>
+          <svg class="end-glyph" viewBox="300 310 432 432" aria-hidden="true"><defs><clipPath id="gu"><polygon points="370,628 1966,-861 -763,-3786 -3688,-1056 -958,628"/></clipPath><clipPath id="gl"><polygon points="-942,1885 1982,-844 4712,2080 1787,4810"/></clipPath></defs><g class="gu"><g clip-path="url(#gu)"><use href="#glyph" fill="#fff"/></g></g><g class="gl"><g clip-path="url(#gl)"><use href="#glyph" fill="#fff"/></g></g></svg>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <span data-ru="Nukero, лицензия MIT" data-en="Nukero, MIT License" data-zh="Nukero，MIT 许可证">Nukero, лицензия MIT</span>
+    <nav>
+      <a href="https://github.com/KoraVex/nukero/releases" data-ru="Выпуски" data-en="Releases" data-zh="版本">Выпуски</a>
+      <a href="https://github.com/KoraVex/nukero/blob/main/CHANGELOG.md" data-ru="История изменений" data-en="Changelog" data-zh="更新日志">История изменений</a>
+      <a href="https://github.com/KoraVex/nukero/blob/main/ARCHITECTURE.md" data-ru="Архитектура" data-en="Architecture" data-zh="架构">Архитектура</a>
+      <a href="https://github.com/KoraVex/nukero/blob/main/SECURITY.md" data-ru="Безопасность" data-en="Security" data-zh="安全">Безопасность</a>
+    </nav>
+  </footer>
+  <canvas id="fx" aria-hidden="true"></canvas>
 
   <script>
     (function () {
-      var lang = (navigator.language || "ru").toLowerCase().indexOf("ru") === 0 ? "ru" : "en";
-      var toggle = document.getElementById("lang-toggle");
+      var langs = ["ru", "en", "zh"];
+      var lang = "en";
+      var saved = null;
+      try { saved = localStorage.getItem("lang"); } catch (e) { /* storage can be blocked */ }
+      var wanted = (saved || navigator.language || "ru").toLowerCase();
+      langs.forEach(function (l) { if (wanted.indexOf(l) === 0) lang = l; });
       var button = document.getElementById("download-btn");
       var status = document.getElementById("download-status");
       var save = document.getElementById("save-again");
+      var titles = {
+        ru: "Nukero: VPN-клиент для Mac с kill switch",
+        en: "Nukero: a Mac VPN client with a kill switch",
+        zh: "Nukero：带断网保护的 Mac VPN 客户端"
+      };
       var messages = {
-        ready: ["Подпись Ed25519 проверена при публикации. Браузер сверит SHA-256 перед сохранением ZIP.", "Ed25519 signature verified at publication. Your browser checks SHA-256 before saving the ZIP."],
-        loading: ["Скачиваем и проверяем ZIP…", "Downloading and verifying ZIP…"],
-        done: ["ZIP проверен. Если загрузка не началась, используйте ссылку ниже.", "ZIP verified. If the download did not start, use the link below."],
-        error: ["Не удалось скачать или проверить ZIP. Файл не сохранён. Повторите попытку.", "Unable to download or verify the ZIP. Nothing was saved. Please try again."]
+        ready: {ru: "Подпись Ed25519 проверена при публикации. Браузер сверит SHA‑256 перед сохранением ZIP.", en: "Ed25519 signature verified at publication. Your browser checks SHA‑256 before saving the ZIP.", zh: "发布时已验证 Ed25519 签名。保存 ZIP 前，浏览器会校验 SHA-256。"},
+        loading: {ru: "Скачиваем и проверяем ZIP…", en: "Downloading and verifying ZIP…", zh: "正在下载并校验 ZIP…"},
+        done: {ru: "ZIP проверен. Если загрузка не началась, используйте ссылку ниже.", en: "ZIP verified. If the download did not start, use the link below.", zh: "ZIP 已通过校验。如果下载没有开始，请使用下方链接。"},
+        error: {ru: "Не удалось скачать или проверить ZIP. Файл не сохранён. Повторите попытку.", en: "Unable to download or verify the ZIP. Nothing was saved. Please try again.", zh: "无法下载或校验 ZIP，文件未保存。请重试。"}
       };
       function show(state) {
         status.dataset.state = state;
-        status.textContent = messages[state][lang === "ru" ? 0 : 1];
+        status.textContent = messages[state][lang];
       }
 
       function applyLang(next) {
         lang = next;
-        document.documentElement.lang = lang;
-        toggle.textContent = lang === "ru" ? "EN" : "RU";
+        document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang;
+        document.title = titles[lang];
+        langs.forEach(function (l) {
+          document.getElementById("lang-" + l).setAttribute("aria-pressed", String(l === lang));
+        });
         show(status.dataset.state || "ready");
-        document.getElementById("apple").href = "https://support.apple.com/" + (lang === "ru" ? "ru-ru" : "en-us") + "/102445";
-        var nodes = document.querySelectorAll("[data-ru][data-en]");
-        for (var i = 0; i < nodes.length; i++) {
-          nodes[i].textContent = nodes[i].getAttribute("data-" + lang);
-        }
+        document.getElementById("apple").href = "https://support.apple.com/" + {ru: "ru-ru", en: "en-us", zh: "zh-cn"}[lang] + "/102445";
+        var nodes = document.querySelectorAll("[data-ru][data-en][data-zh]");
+        for (var i = 0; i < nodes.length; i++) nodes[i].textContent = nodes[i].getAttribute("data-" + lang);
+        nodes = document.querySelectorAll("[data-label-ru]");
+        for (i = 0; i < nodes.length; i++) nodes[i].setAttribute("aria-label", nodes[i].getAttribute("data-label-" + lang));
       }
 
-      toggle.addEventListener("click", function () {
-        applyLang(lang === "ru" ? "en" : "ru");
+      langs.forEach(function (l) {
+        document.getElementById("lang-" + l).addEventListener("click", function () {
+          applyLang(l);
+          try { localStorage.setItem("lang", l); } catch (e) { /* storage can be blocked */ }
+        });
       });
 
       applyLang(lang);
@@ -350,5 +306,6 @@
       });
     })();
   </script>
+  <script src="fx.js" defer></script>
 </body>
 </html>
