@@ -4,14 +4,27 @@ import XCTest
 
 final class MenuBarLayoutTests: XCTestCase {
     func testMenuBarProtocolIsShownOnceWithoutRenamingCustomProfiles() {
-        let header = MenuBarServerHeader(name: "🇩🇪 Германия · свой (AmneziaWG)", protocolName: "amneziawg")
-        XCTAssertEqual(header.name, "🇩🇪 Германия · свой")
-        XCTAssertEqual(header.protocolLabel, "AmneziaWG")
+        let header = MenuBarServerHeader(
+            name: "🇩🇪 Германия · свой (AmneziaWG)", protocolName: "amneziawg", place: "Frankfurt am Main, DE"
+        )
+        XCTAssertEqual(header.flag, "🇩🇪")
+        XCTAssertEqual(header.title, "Германия · свой")
+        XCTAssertEqual(header.subtitle, "AmneziaWG · Frankfurt am Main")
 
         let custom = MenuBarServerHeader(name: "VLESS (резерв)", protocolName: "vless")
-        XCTAssertEqual(custom.name, "VLESS (резерв)")
-        XCTAssertNil(custom.protocolLabel)
-        XCTAssertNil(MenuBarServerHeader(name: "Сервер не выбран", protocolName: nil).protocolLabel)
+        XCTAssertEqual(custom.title, "VLESS (резерв)")
+        XCTAssertNil(custom.flag)
+        XCTAssertNil(custom.subtitle)
+        XCTAssertNil(MenuBarServerHeader(name: "Сервер не выбран", protocolName: nil).subtitle)
+    }
+
+    func testMenuBarSubtitleDropsOnlyTheCountryCode() {
+        func place(_ value: String) -> String? {
+            MenuBarServerHeader(name: "Work", protocolName: nil, place: value).subtitle
+        }
+        XCTAssertEqual(place("Frankfurt am Main, DE"), "Frankfurt am Main")
+        XCTAssertEqual(place("Washington, District of Columbia"), "Washington, District of Columbia")
+        XCTAssertEqual(place("DE"), "DE")
     }
 
     func testMenuBarDisclosureFitsRowsAndReservesSearchSpace() {
