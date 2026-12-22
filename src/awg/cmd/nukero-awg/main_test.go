@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -225,5 +226,23 @@ func TestVersionAndUsage(t *testing.T) {
 	}
 	if _, _, code := runHelper(t, nil, "frobnicate"); code != 2 {
 		t.Fatalf("unknown command code=%d", code)
+	}
+}
+
+func TestCapThreads(t *testing.T) {
+	before := runtime.GOMAXPROCS(0)
+	defer runtime.GOMAXPROCS(before)
+
+	t.Setenv("GOMAXPROCS", "3")
+	runtime.GOMAXPROCS(3)
+	capThreads()
+	if got := runtime.GOMAXPROCS(0); got != 3 {
+		t.Fatalf("explicit GOMAXPROCS overridden: %d", got)
+	}
+
+	t.Setenv("GOMAXPROCS", "")
+	capThreads()
+	if got, want := runtime.GOMAXPROCS(0), min(daemonThreads, runtime.NumCPU()); got != want {
+		t.Fatalf("GOMAXPROCS = %d, want %d", got, want)
 	}
 }
