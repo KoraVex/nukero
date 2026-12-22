@@ -14,7 +14,7 @@ const document = {
   documentElement: {},
   querySelectorAll: () => [],
   getElementById: id => elements[id] ??= {
-    hidden: true, dataset: {},
+    hidden: true, dataset: {}, style: {setProperty(key, value) { this[key] = value; }},
     addEventListener(event, callback) { this[event] = callback; },
     setAttribute(key, value) { this[key] = value; },
     removeAttribute(key) { delete this[key]; },
@@ -25,12 +25,20 @@ let payload = bytes;
 let ok = true;
 let blob;
 const urls = [];
+const shown = [];
 vm.runInNewContext(source, {
   navigator: {language:"ru"}, document, crypto:webcrypto, Blob,
   URL: {createObjectURL: value => {blob = value; return "blob:test";}, revokeObjectURL() {}},
   fetch: async (url, options) => {
     urls.push([url,options.redirect]);
-    return {ok, arrayBuffer: async () => payload};
+    const chunks = [payload.subarray(0, 5), payload.subarray(5)];
+    return {
+      ok, headers: {get: () => String(payload.length)},
+      body: {getReader: () => ({read: async () => {
+        shown.push(elements["download-progress"]["aria-valuenow"]);
+        return chunks.length ? {done: false, value: chunks.shift()} : {done: true};
+      }})}
+    };
   }
 });
 (async () => {
@@ -42,6 +50,10 @@ vm.runInNewContext(source, {
   assert.equal(clicks,1);
   assert.deepEqual(Buffer.from(await blob.arrayBuffer()), bytes);
   assert.equal(status.dataset.state,"done");
+  assert.deepEqual(shown,["0","41","100"]);
+  assert.equal(elements["download-progress"].style["--p"],"100%");
+  assert.equal(elements["download-progress"].hidden,false);
+  assert.equal(elements["download-amount"].hidden,true);
   assert.equal(document.documentElement.lang,"ru");
   for (const [id,lang] of [["en","en"],["zh","zh-Hans"]]) {
     elements[`lang-${id}`].click();
@@ -56,6 +68,7 @@ vm.runInNewContext(source, {
     assert.equal(clicks,1);
     assert.equal(status.dataset.state,"error");
     assert.equal(link.hidden,true);
+    assert.equal(elements["download-progress"].hidden,true);
     assert.equal(link.href,undefined);
     assert.equal(button.disabled,false);
   }

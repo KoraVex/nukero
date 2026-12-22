@@ -61,7 +61,15 @@
             <button class="btn btn-main" id="download-btn" type="button" disabled data-ru="Скачать для Apple Silicon" data-en="Download for Apple Silicon" data-zh="下载 Apple Silicon 版">Скачать для Apple Silicon</button>
             <p class="facts"><span data-ru="Публичная бета" data-en="Public beta" data-zh="公开测试版">Публичная бета</span> @RELEASE_TAG@<br>macOS @MIN_MACOS@+, <span data-ru="открытый код MIT" data-en="open source, MIT" data-zh="MIT 开源">открытый код MIT</span></p>
           </div>
-          <p id="download-status" class="status" role="status" aria-live="polite"></p>
+          <div class="dl" id="dl">
+            <div class="ink-seal" id="download-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Загрузка ZIP" data-label-ru="Загрузка ZIP" data-label-en="ZIP download" data-label-zh="ZIP 下载进度" hidden>
+              <svg viewBox="215 215 594 594" aria-hidden="true"><use href="#seal"/></svg>
+            </div>
+            <div>
+              <p id="download-status" class="status" role="status" aria-live="polite"></p>
+              <p id="download-amount" class="amount" aria-hidden="true" hidden></p>
+            </div>
+          </div>
           <a id="save-again" class="again" hidden download="Nukero-macos-arm64.zip" data-ru="Сохранить проверенный ZIP ещё раз" data-en="Save verified ZIP again" data-zh="再次保存已校验的 ZIP">Сохранить проверенный ZIP ещё раз</a>
           <noscript><p class="status">Для проверки ZIP включите JavaScript. Enable JavaScript to verify the ZIP. 请启用 JavaScript 以校验 ZIP。</p></noscript>
         </div>
@@ -238,6 +246,9 @@
       var button = document.getElementById("download-btn");
       var status = document.getElementById("download-status");
       var save = document.getElementById("save-again");
+      var progress = document.getElementById("download-progress");
+      var amount = document.getElementById("download-amount");
+      var units = {ru: ["из", "МБ"], en: ["of", "MB"], zh: ["/", "MB"]};
       var titles = {
         ru: "Nukero: VPN-клиент для Mac с kill switch",
         en: "Nukero: a Mac VPN client with a kill switch",
@@ -252,6 +263,18 @@
       function show(state) {
         status.dataset.state = state;
         status.textContent = messages[state][lang];
+      }
+
+      // The seal fills with ink. Without a known size only the received megabytes are shown.
+      function showProgress(got, total) {
+        var mb = n => (n / 1e6).toFixed(1).replace(".", lang === "ru" ? "," : ".");
+        var percent = total ? Math.min(100, Math.floor(got / total * 100)) : 0;
+        progress.style.setProperty("--p", percent + "%");
+        if (total) progress.setAttribute("aria-valuenow", String(percent));
+        else progress.removeAttribute("aria-valuenow");
+        amount.textContent = total
+          ? percent + "% · " + mb(got) + " " + units[lang][0] + " " + mb(total) + " " + units[lang][1]
+          : mb(got) + " " + units[lang][1];
       }
 
       function applyLang(next) {
@@ -282,6 +305,9 @@
       button.addEventListener("click", async function () {
         button.disabled = true;
         show("loading");
+        showProgress(0, 0);
+        progress.hidden = false;
+        amount.hidden = false;
         if (!save.hidden) {
           URL.revokeObjectURL(save.href);
           save.hidden = true;
@@ -290,7 +316,18 @@
         try {
           const response = await fetch("./Nukero-@RELEASE_TAG@-macos-arm64.zip", {redirect: "error"});
           if (!response.ok) throw new Error("Download failed");
-          const bytes = await response.arrayBuffer();
+          const total = Number(response.headers.get("content-length")) || 0;
+          const chunks = [];
+          let got = 0;
+          showProgress(0, total);
+          for (const reader = response.body.getReader();;) {
+            const {done, value} = await reader.read();
+            if (done) break;
+            chunks.push(value);
+            got += value.length;
+            showProgress(got, total);
+          }
+          const bytes = await new Blob(chunks).arrayBuffer();
           const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
           const hex = Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
           if (hex !== "@ARCHIVE_SHA256@") throw new Error("Checksum mismatch");
@@ -300,7 +337,9 @@
           save.click();
         } catch {
           show("error");
+          progress.hidden = true;
         } finally {
+          amount.hidden = true;
           button.disabled = false;
         }
       });
