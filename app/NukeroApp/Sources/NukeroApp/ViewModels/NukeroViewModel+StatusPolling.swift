@@ -18,12 +18,15 @@ extension NukeroViewModel {
     }
 
     private func handleUIVisibilityTransition(wasVisible: Bool, isNowVisible: Bool) {
+        syncTimersForActivity()
         guard !wasVisible && isNowVisible else { return }
         guard !isTogglingPower, !isTogglingPause else { return }
         // Opening a window is a fresh chance for an exit IP that failed to resolve earlier.
         exitIPRetryCount = 0
         if Date().timeIntervalSince(lastPeriodicSyncAt) >= 10.0 {
-            scheduleStatusRefresh(fast: true)
+            if !isStatusRefreshInFlight {
+                scheduleStatusRefresh(fast: true)
+            }
         } else {
             ensureExitIPResolution()
         }
@@ -42,43 +45,75 @@ extension NukeroViewModel {
     }
 
     public func startTimers() {
-        nativeProbeCancellable?.cancel()
-        periodicSyncCancellable?.cancel()
-        healthProbeCancellable?.cancel()
+        timersStarted = true
+        syncTimersForActivity()
+    }
 
-        // NWPathMonitor handles immediate utun99/interface transitions; keep only a low-rate fallback check
-        nativeProbeCancellable = Timer.publish(every: 15.0, on: .main, in: .common)
-            .autoconnect()
-            .sink { [weak self] _ in
-                guard let self else { return }
-                guard self.isAnyUIVisible || self.isTunnelRecovering || self.isProtectionActive else { return }
-                let utunUp = self.service.isUtunInterfaceUp(name: "utun99")
-                self.reconcileUtunPresence(utunUp)
-            }
+    func syncTimersForActivity() {
+        guard timersStarted else { return }
+        let needsNativeProbe = isAnyUIVisible || isTunnelRecovering
+        let needsPeriodicSync = isAnyUIVisible || isKillSwitchArmed || isPauseActive
+        let needsHealthProbe = isAnyUIVisible
 
-        periodicSyncCancellable = Timer.publish(every: 45.0, on: .main, in: .common)
-            .autoconnect()
-            .sink { [weak self] now in
-                guard let self, !self.isTogglingPower, !self.isTogglingPause else { return }
-                let minInterval: TimeInterval = self.isAnyUIVisible ? 44.0 : 180.0
-                guard now.timeIntervalSince(self.lastPeriodicSyncAt) >= minInterval else { return }
-                if !self.isAnyUIVisible && !self.isKillSwitchArmed && !self.isPauseActive {
-                    return
-                }
-                self.scheduleStatusRefresh(fast: true)
+        if needsNativeProbe {
+            if nativeProbeCancellable == nil {
+                // NWPathMonitor handles immediate utun99/interface transitions; keep only a low-rate fallback check
+                nativeProbeCancellable = Timer.publish(every: 15.0, tolerance: 3.0, on: .main, in: .common)
+                    .autoconnect()
+                    .sink { [weak self] _ in
+                        guard let self else { return }
+                        guard self.isAnyUIVisible || self.isTunnelRecovering else { return }
+                        let utunUp = self.service.isUtunInterfaceUp(name: "utun99")
+                        self.reconcileUtunPresence(utunUp)
+                    }
             }
+        } else {
+            nativeProbeCancellable?.cancel()
+            nativeProbeCancellable = nil
+        }
 
-        healthProbeCancellable = Timer.publish(every: 30.0, on: .main, in: .common)
-            .autoconnect()
-            .sink { [weak self] now in
-                guard let self else { return }
-                // The probe only feeds the UI; nukero-netwatch watches the tunnel in the background.
-                guard self.isAnyUIVisible else { return }
-                self.lastHealthPollAt = now
-                Task { [weak self] in
-                    await self?.refreshTunnelHealth()
-                }
+        if needsPeriodicSync {
+            let desiredInterval: TimeInterval = isAnyUIVisible ? 45.0 : 180.0
+            let desiredTolerance: TimeInterval = isAnyUIVisible ? 5.0 : 20.0
+            if periodicSyncCancellable == nil || periodicSyncInterval != desiredInterval {
+                periodicSyncCancellable?.cancel()
+                periodicSyncInterval = desiredInterval
+                periodicSyncCancellable = Timer.publish(every: desiredInterval, tolerance: desiredTolerance, on: .main, in: .common)
+                    .autoconnect()
+                    .sink { [weak self] now in
+                        guard let self, !self.isTogglingPower, !self.isTogglingPause else { return }
+                        let minInterval: TimeInterval = self.isAnyUIVisible ? 44.0 : 175.0
+                        guard now.timeIntervalSince(self.lastPeriodicSyncAt) >= minInterval else { return }
+                        if !self.isAnyUIVisible && !self.isKillSwitchArmed && !self.isPauseActive {
+                            return
+                        }
+                        self.scheduleStatusRefresh(fast: true)
+                    }
             }
+        } else {
+            periodicSyncCancellable?.cancel()
+            periodicSyncCancellable = nil
+            periodicSyncInterval = 0
+        }
+
+        if needsHealthProbe {
+            if healthProbeCancellable == nil {
+                healthProbeCancellable = Timer.publish(every: 30.0, tolerance: 4.0, on: .main, in: .common)
+                    .autoconnect()
+                    .sink { [weak self] now in
+                        guard let self else { return }
+                        // The probe only feeds the UI; nukero-netwatch watches the tunnel in the background.
+                        guard self.isAnyUIVisible else { return }
+                        self.lastHealthPollAt = now
+                        Task { [weak self] in
+                            await self?.refreshTunnelHealth()
+                        }
+                    }
+            }
+        } else {
+            healthProbeCancellable?.cancel()
+            healthProbeCancellable = nil
+        }
     }
 
     // MARK: - NWPathMonitor for UI Network-Switch & utun99 State Refresh
@@ -220,6 +255,12 @@ extension NukeroViewModel {
         guard epoch == stateEpoch else { return }
         statusRequest &+= 1
         let request = statusRequest
+        isStatusRefreshInFlight = true
+        defer {
+            if request == statusRequest {
+                isStatusRefreshInFlight = false
+            }
+        }
         do {
             let newStatus = try await service.fetchStatus(fast: fast)
             guard epoch == stateEpoch, request == statusRequest, !Task.isCancelled else { return }
@@ -274,6 +315,10 @@ extension NukeroViewModel {
             serverFailoverController?.applyBackendFailover(newStatus.failover)
             pauseController.setPauseEndDate(activePauseEnd)
             TrafficMonitorService.shared.configure(url: newStatus.clashApiUrl, secret: newStatus.clashApiSecret)
+            TrafficMonitorService.shared.updateSession(
+                pid: protectionState.isProtectionActive ? newStatus.singboxRunning.pid : nil,
+                serverID: protectionState.isProtectionActive ? newStatus.activeServerId : nil
+            )
             TrafficHistoryRecorder.shared.statusDidChange(
                 protectionActive: protectionState.isProtectionActive,
                 singboxPid: newStatus.singboxRunning.pid,

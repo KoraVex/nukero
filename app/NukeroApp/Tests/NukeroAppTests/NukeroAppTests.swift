@@ -2395,6 +2395,8 @@ final class AmneziaWGAppTests: XCTestCase {
         XCTAssertEqual(ServerFailoverController.switchMessage(failover, servers: [awg, xray]),
                        "Сервер «Германия AWG» не отвечал — защита переключена на «Германия Xray»")
         let back = FailoverStatus.Switch(reason: "failback", at: 2, fromServerId: "xray-de", toServerId: "awg-de")
+        XCTAssertEqual(ServerFailoverController.switchNotification(failover).title, "VPN перешёл на резервный сервер")
+        XCTAssertEqual(ServerFailoverController.switchNotification(back).title, "VPN снова на основном сервере")
         XCTAssertTrue(ServerFailoverController.switchMessage(back, servers: [awg, xray]).contains("«Германия AWG»"))
         XCTAssertTrue(ServerFailoverController.switchMessage(back, servers: []).contains("другой сервер"))
     }

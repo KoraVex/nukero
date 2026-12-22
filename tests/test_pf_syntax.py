@@ -28,7 +28,7 @@ class TestPFSyntax(unittest.TestCase):
         self.assertIn("group = 888", res.stdout)
         self.assertIn("group = 889", res.stdout)
         self.assertIn("group = 890", res.stdout)
-        self.assertIn('anchor "egress" all', res.stdout)
+        self.assertIn('anchor "egress" out all group = 889', res.stdout)
         self.assertIn("block return out quick", res.stdout)
         self.assertIn("pass quick on lo0", res.stdout)
         self.assertIn("pass quick on utun99", res.stdout)

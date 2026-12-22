@@ -99,10 +99,12 @@ public enum LogRotation {
     /// Copy-and-truncate rotation for long-lived launchd daemons (`nukero-netwatch`) that keep stdout open.
     @discardableResult
     public static func rotateInPlaceIfNeeded(path: String, maxBytes: UInt64) -> Bool {
+        var st = stat()
+        guard lstat(path, &st) == 0,
+              (st.st_mode & S_IFMT) == S_IFREG,
+              st.st_size > 0,
+              UInt64(st.st_size) > maxBytes else { return false }
         let fm = FileManager.default
-        guard let attrs = try? fm.attributesOfItem(atPath: path),
-              let size = (attrs[.size] as? NSNumber)?.uint64Value,
-              size > maxBytes else { return false }
         let backup = path + ".1"
         try? fm.removeItem(atPath: backup)
         guard (try? fm.copyItem(atPath: path, toPath: backup)) != nil else { return false }

@@ -51,56 +51,75 @@ public enum SecretRedactor {
         options: [.caseInsensitive]
     )
 
+    /// Pre-compiled extra literal secrets so batch redaction (e.g. 8 logs in `nukero logs`)
+    /// compiles the combined alternation regex once instead of 8 times.
+    public struct CompiledSecrets: Sendable {
+        fileprivate let sortedLiterals: [String]
+        fileprivate let combinedRegex: NSRegularExpression?
+
+        public init(extraSecrets: [String]) {
+            let sorted = Array(Set(extraSecrets.filter { !$0.isEmpty })).sorted { $0.count > $1.count }
+            self.sortedLiterals = sorted
+            if sorted.count > 10 {
+                let pattern = sorted.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
+                self.combinedRegex = try? NSRegularExpression(pattern: pattern, options: [])
+            } else {
+                self.combinedRegex = nil
+            }
+        }
+    }
+
     /// Redacts share links, UUIDs, Reality/AmneziaWG keys, Bearer tokens, query/JSON secrets,
     /// and any caller-supplied literal secrets (hosts, IPs, SNI, API secret).
     public static func redact(_ text: String, extraSecrets: [String] = []) -> String {
         guard !text.isEmpty else { return text }
-
-        var out = text
-
-        if let uriRegex {
-            let ns = out as NSString
-            let matches = uriRegex.matches(in: out, range: NSRange(location: 0, length: ns.length))
-            if !matches.isEmpty {
-                var result = out
-                for match in matches.reversed() {
-                    guard match.numberOfRanges >= 2,
-                          let fullRange = Range(match.range, in: result),
-                          let schemeRange = Range(match.range(at: 1), in: result) else {
-                        continue
-                    }
-                    let scheme = result[schemeRange].lowercased()
-                    result.replaceSubrange(fullRange, with: "\(scheme)://[REDACTED]")
-                }
-                out = result
-            }
-        }
-
-        out = replace(out, regex: httpCredsURIRegex, template: "$1[REDACTED]")
-        out = replace(out, regex: uuidRegex, template: "[REDACTED_UUID]")
-        out = replace(out, regex: iniKeyRegex, template: "$1[REDACTED]")
-        out = replace(out, regex: uapiKeyRegex, template: "$1[REDACTED]")
-        out = replace(out, regex: bearerRegex, template: "$1[REDACTED_SECRET]")
-        out = replace(out, regex: hwidHeaderRegex, template: "$1[REDACTED_HWID]")
-        out = replace(out, regex: subscriptionURLRegex, template: "$1[REDACTED_SUB]")
-        out = replace(out, regex: queryParamRegex, template: "$1[REDACTED]")
-        out = replace(out, regex: queryEncryptionRegex, template: "$1[REDACTED]")
-        out = replace(out, regex: jsonFieldRegex, template: "$1[REDACTED]$2")
-        out = replace(out, regex: jsonEncryptionRegex, template: "$1[REDACTED]$2")
-
-        if !extraSecrets.isEmpty {
-            let sorted = extraSecrets.filter { !$0.isEmpty }.sorted { $0.count > $1.count }
-            for lit in sorted {
-                out = out.replacingOccurrences(of: lit, with: "[REDACTED_SERVER]")
-            }
-        }
-
-        return out
+        return redact(text, compiled: CompiledSecrets(extraSecrets: extraSecrets))
     }
 
-    private static func replace(_ input: String, regex: NSRegularExpression?, template: String) -> String {
-        guard let regex else { return input }
-        let range = NSRange(location: 0, length: (input as NSString).length)
-        return regex.stringByReplacingMatches(in: input, options: [], range: range, withTemplate: template)
+    /// Redacts text using a pre-compiled `CompiledSecrets` set.
+    public static func redact(_ text: String, compiled: CompiledSecrets) -> String {
+        guard !text.isEmpty else { return text }
+
+        let mutable = NSMutableString(string: text)
+
+        if let uriRegex {
+            let matches = uriRegex.matches(in: mutable as String, range: NSRange(location: 0, length: mutable.length))
+            if !matches.isEmpty {
+                for match in matches.reversed() {
+                    guard match.numberOfRanges >= 2 else { continue }
+                    let scheme = mutable.substring(with: match.range(at: 1)).lowercased()
+                    mutable.replaceCharacters(in: match.range, with: "\(scheme)://[REDACTED]")
+                }
+            }
+        }
+
+        replaceInPlace(mutable, regex: httpCredsURIRegex, template: "$1[REDACTED]")
+        replaceInPlace(mutable, regex: uuidRegex, template: "[REDACTED_UUID]")
+        replaceInPlace(mutable, regex: iniKeyRegex, template: "$1[REDACTED]")
+        replaceInPlace(mutable, regex: uapiKeyRegex, template: "$1[REDACTED]")
+        replaceInPlace(mutable, regex: bearerRegex, template: "$1[REDACTED_SECRET]")
+        replaceInPlace(mutable, regex: hwidHeaderRegex, template: "$1[REDACTED_HWID]")
+        replaceInPlace(mutable, regex: subscriptionURLRegex, template: "$1[REDACTED_SUB]")
+        replaceInPlace(mutable, regex: queryParamRegex, template: "$1[REDACTED]")
+        replaceInPlace(mutable, regex: queryEncryptionRegex, template: "$1[REDACTED]")
+        replaceInPlace(mutable, regex: jsonFieldRegex, template: "$1[REDACTED]$2")
+        replaceInPlace(mutable, regex: jsonEncryptionRegex, template: "$1[REDACTED]$2")
+
+        if !compiled.sortedLiterals.isEmpty {
+            if let combined = compiled.combinedRegex {
+                replaceInPlace(mutable, regex: combined, template: "[REDACTED_SERVER]")
+            } else {
+                for lit in compiled.sortedLiterals {
+                    mutable.replaceOccurrences(of: lit, with: "[REDACTED_SERVER]", options: [], range: NSRange(location: 0, length: mutable.length))
+                }
+            }
+        }
+
+        return mutable as String
+    }
+
+    private static func replaceInPlace(_ mutable: NSMutableString, regex: NSRegularExpression?, template: String) {
+        guard let regex else { return }
+        regex.replaceMatches(in: mutable, options: [], range: NSRange(location: 0, length: mutable.length), withTemplate: template)
     }
 }

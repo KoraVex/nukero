@@ -55,6 +55,7 @@ enum DiagnosticsLogSource: String, CaseIterable, Identifiable, Hashable {
 /// Lines are parsed (time, level, message), identical runs fold into one row, newest first.
 struct DiagnosticsLogsSection: View {
     @Bindable var vm: NukeroViewModel
+    @Environment(\.isWindowVisuallyVisible) private var isWindowVisuallyVisible
 
     @State private var source: DiagnosticsLogSource = .singbox
     @State private var levelFilter: LogLevelFilter = .all
@@ -62,7 +63,9 @@ struct DiagnosticsLogsSection: View {
     @State private var wrapLines: Bool = true
     @State private var autoRefresh: Bool = false
     @State private var autoRefreshTask: Task<Void, Never>? = nil
+    @State private var reparseTask: Task<Void, Never>? = nil
     @State private var parsed: [DiagnosticsLogSource: ParsedLog] = [:]
+    @State private var cachedVisibleEntries: [LogEntry] = []
     @State private var expanded: Set<Int> = []
 
     private var engineSource: DiagnosticsLogSource {
@@ -77,8 +80,8 @@ struct DiagnosticsLogsSection: View {
 
     private var currentLog: ParsedLog { parsed[source] ?? .empty }
 
-    private var visibleEntries: [LogEntry] {
-        LogParser.visible(currentLog, level: levelFilter, query: query)
+    private func recomputeVisibleEntries() {
+        cachedVisibleEntries = LogParser.visible(currentLog, level: levelFilter, query: query)
     }
 
     var body: some View {
@@ -107,7 +110,11 @@ struct DiagnosticsLogsSection: View {
             reparse()
             updateAutoRefreshLoop()
         }
-        .onDisappear { stopAutoRefreshLoop() }
+        .onDisappear {
+            stopAutoRefreshLoop()
+            reparseTask?.cancel()
+            reparseTask = nil
+        }
         .onChange(of: vm.diagnosticsSnapshot?.generatedAt) { _, _ in reparse() }
         .onChange(of: vm.status.upstreamEngine) { _, _ in
             if source == .xray || source == .awg { source = engineSource }
@@ -115,8 +122,21 @@ struct DiagnosticsLogsSection: View {
         .onChange(of: source) { _, _ in
             expanded.removeAll()
             levelFilter = .all
+            recomputeVisibleEntries()
         }
+        .onChange(of: levelFilter) { _, _ in recomputeVisibleEntries() }
+        .onChange(of: query) { _, _ in recomputeVisibleEntries() }
         .onChange(of: autoRefresh) { _, _ in updateAutoRefreshLoop() }
+        .onChange(of: isWindowVisuallyVisible) { _, visible in
+            if visible {
+                updateAutoRefreshLoop()
+                if autoRefresh {
+                    Task { await vm.loadDiagnosticsLogs(silent: true) }
+                }
+            } else {
+                stopAutoRefreshLoop()
+            }
+        }
     }
 
     // MARK: Toolbar
@@ -233,14 +253,17 @@ struct DiagnosticsLogsSection: View {
                 snapshotText(source.text(in: snapshot) ?? "")
             } else if let reason = currentLog.unavailableReason {
                 emptyState(icon: "doc.text.magnifyingglass", title: unavailableTitle(reason), detail: unavailableDetail(reason))
-            } else if visibleEntries.isEmpty {
-                emptyState(
-                    icon: "line.3.horizontal.decrease.circle",
-                    title: L("Нет строк по этому фильтру"),
-                    detail: L("Сбросьте фильтр или выберите «Все».")
-                )
             } else {
-                entriesList
+                let entries = cachedVisibleEntries
+                if entries.isEmpty {
+                    emptyState(
+                        icon: "line.3.horizontal.decrease.circle",
+                        title: L("Нет строк по этому фильтру"),
+                        detail: L("Сбросьте фильтр или выберите «Все».")
+                    )
+                } else {
+                    entriesList(entries)
+                }
             }
         } else if let error = vm.diagnosticsLoadError {
             VStack {
@@ -274,10 +297,10 @@ struct DiagnosticsLogsSection: View {
         reason.contains("/") ? reason : source.summary
     }
 
-    private var entriesList: some View {
+    private func entriesList(_ entries: [LogEntry]) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(visibleEntries) { entry in
+                ForEach(entries) { entry in
                     entryRow(entry)
                     Divider().overlay(SakugaTheme.divider.opacity(0.45))
                 }
@@ -436,7 +459,7 @@ struct DiagnosticsLogsSection: View {
         if source.isSnapshot || currentLog.unavailableReason != nil {
             text = LogParser.stripANSI(source.text(in: snapshot) ?? "")
         } else {
-            text = LogParser.plainText(visibleEntries)
+            text = LogParser.plainText(cachedVisibleEntries)
         }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
@@ -446,24 +469,36 @@ struct DiagnosticsLogsSection: View {
     // MARK: Data
 
     private func reparse() {
+        reparseTask?.cancel()
         guard let snapshot = vm.diagnosticsSnapshot else {
             parsed = [:]
             return
         }
-        var next: [DiagnosticsLogSource: ParsedLog] = [:]
-        for src in DiagnosticsLogSource.allCases where !src.isSnapshot {
-            if let text = src.text(in: snapshot) {
-                next[src] = LogParser.parse(text)
-            } else {
-                next[src] = ParsedLog(entries: [], unavailableReason: Self.outdatedBackend)
-            }
+        let inputs: [(DiagnosticsLogSource, String?)] = DiagnosticsLogSource.allCases
+            .filter { !$0.isSnapshot }
+            .map { ($0, $0.text(in: snapshot)) }
+        let outdated = Self.outdatedBackend
+        reparseTask = Task {
+            let next = await Task.detached(priority: .userInitiated) {
+                var result: [DiagnosticsLogSource: ParsedLog] = [:]
+                for (src, text) in inputs {
+                    if let text {
+                        result[src] = LogParser.parse(text)
+                    } else {
+                        result[src] = ParsedLog(entries: [], unavailableReason: outdated)
+                    }
+                }
+                return result
+            }.value
+            guard !Task.isCancelled else { return }
+            parsed = next
+            recomputeVisibleEntries()
         }
-        parsed = next
     }
 
     private func updateAutoRefreshLoop() {
         stopAutoRefreshLoop()
-        guard autoRefresh else { return }
+        guard autoRefresh && isWindowVisuallyVisible else { return }
         autoRefreshTask = Task { @MainActor in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
@@ -544,11 +579,23 @@ struct DiagnosticsLogsSection: View {
 
     static func fullTime(_ date: Date) -> String { fullFormatter.string(from: date) }
 
+    @MainActor
+    private static var cachedRelativeFormatter: (localeId: String, formatter: RelativeDateTimeFormatter)?
+
+    @MainActor
     static func relative(_ date: Date, now: Date = Date()) -> String {
-        let f = RelativeDateTimeFormatter()
-        f.locale = L10n.locale
-        f.unitsStyle = .full
         if now.timeIntervalSince(date) < 60 { return L("только что") }
+        let locale = L10n.locale
+        let f: RelativeDateTimeFormatter
+        if let cached = cachedRelativeFormatter, cached.localeId == locale.identifier {
+            f = cached.formatter
+        } else {
+            let created = RelativeDateTimeFormatter()
+            created.locale = locale
+            created.unitsStyle = .full
+            cachedRelativeFormatter = (locale.identifier, created)
+            f = created
+        }
         return f.localizedString(for: date, relativeTo: now)
     }
 }

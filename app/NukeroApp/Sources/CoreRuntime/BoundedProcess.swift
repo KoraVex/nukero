@@ -1,6 +1,9 @@
 import Darwin
 import Foundation
 
+@_silgen_name("_NSGetEnviron")
+private func nukeroGetEnviron() -> UnsafeMutablePointer<UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?>
+
 /// Result of one external command.
 public struct CommandOutput: Equatable, Sendable {
     public let status: Int32
@@ -20,11 +23,15 @@ public struct CommandOutput: Equatable, Sendable {
 
 /// Runs system tools; tests inject a fake.
 public protocol CommandRunner: Sendable {
+    /// Opt in only when independent commands may overlap safely.
+    var allowsConcurrentCommands: Bool { get }
     func run(_ path: String, _ args: [String], timeout: TimeInterval) -> CommandOutput
     func run(_ path: String, _ args: [String], stdin: Data?, timeout: TimeInterval) -> CommandOutput
 }
 
 extension CommandRunner {
+    public var allowsConcurrentCommands: Bool { false }
+
     public func run(_ path: String, _ args: [String], stdin: Data?, timeout: TimeInterval) -> CommandOutput {
         run(path, args, timeout: timeout)
     }
@@ -43,6 +50,7 @@ extension CommandRunner {
 ///
 /// Replaces `Foundation.Process` across all `*Core` modules (no `Process()` calls, no orphan grandchildren).
 public struct BoundedProcess: CommandRunner, Sendable {
+    public var allowsConcurrentCommands: Bool { true }
     public let maxOutputBytes: Int
 
     public init(maxOutputBytes: Int = 512 * 1024) {
@@ -115,20 +123,11 @@ public struct BoundedProcess: CommandRunner, Sendable {
             }
         }
 
-        let envDict = ProcessInfo.processInfo.environment
-        var cEnv: [UnsafeMutablePointer<CChar>?] = envDict.map { strdup("\($0.key)=\($0.value)") }
-        cEnv.append(nil)
-        defer {
-            for ptr in cEnv where ptr != nil {
-                free(ptr)
-            }
-        }
+        let envPtr = nukeroGetEnviron().pointee
 
         var pid: pid_t = 0
         let spawnErr: Int32 = cArgs.withUnsafeMutableBufferPointer { argvBuf in
-            cEnv.withUnsafeMutableBufferPointer { envBuf in
-                posix_spawn(&pid, path, &fileActions, &attrs, argvBuf.baseAddress, envBuf.baseAddress)
-            }
+            posix_spawn(&pid, path, &fileActions, &attrs, argvBuf.baseAddress, envPtr)
         }
 
         // Close child-side descriptors in parent
@@ -226,7 +225,8 @@ public struct BoundedProcess: CommandRunner, Sendable {
             )
         }
 
-        // Wait for process exit with remaining timeout budget
+        // Wait for process exit with remaining timeout budget (exponential backoff 0.5 ms -> 10 ms)
+        var sleepUs: useconds_t = 500
         while true {
             let wp = waitpid(pid, &rawStatus, WNOHANG)
             if wp == pid { break }
@@ -241,7 +241,8 @@ public struct BoundedProcess: CommandRunner, Sendable {
                 while waitpid(pid, &rawStatus, 0) < 0 && errno == EINTR {}
                 break
             }
-            usleep(10_000)
+            usleep(sleepUs)
+            sleepUs = min(10_000, sleepUs * 2)
         }
 
         let stdout = String(decoding: outData, as: UTF8.self)

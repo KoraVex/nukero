@@ -82,40 +82,8 @@ fi
 # The caller holds pf-boot.lock. Preserve all unrelated anchors, including similarly named ones.
 nukero_edit_pf() (
     set -euo pipefail
-    local conf="$1" action="$2" saved expected loaded inode
+    local conf="$1" action="$2" saved="" staged="" expected="" loaded="" inode=""
     [[ -f "$conf" && ! -L "$conf" ]] || exit 1
-    saved="$(mktemp "$conf.saved.XXXXXX")"
-    staged="$(mktemp "$conf.staged.XXXXXX")"
-    trap 'rm -f "$staged"' EXIT
-    cp -p "$conf" "$saved"
-    cp -p "$saved" "$staged"
-    awk -v mode="$action" '
-    BEGIN {
-        begin = "# BEGIN Nukero managed anchor"
-        endmark = "# END Nukero managed anchor"
-        jump = "anchor \"nukero\""
-        load = "load anchor \"nukero\" from \"/etc/pf.anchors/nukero\""
-    }
-    function insert_block() {
-        print begin; print jump; print load; print endmark
-        inserted = 1
-    }
-    { lines[NR] = $0 }
-    END {
-        for (i=1; i<=NR; ++i) {
-            if (lines[i] == begin && lines[i+1] == jump && lines[i+2] == load && lines[i+3] == endmark) {
-                i += 3; continue
-            }
-            if (lines[i] == "# Nukero anti-leak anchor" && lines[i+1] == jump && lines[i+2] == load) {
-                i += 2; continue
-            }
-            # Refuse ambiguous ownership instead of duplicating or deleting a custom rule.
-            if (lines[i] == begin || lines[i] == endmark || lines[i] == jump || lines[i] == load) exit 2
-            if (mode == "link" && !inserted && lines[i] ~ /^anchor "com\.apple\/\*"/) insert_block()
-            print lines[i]
-        }
-        if (mode == "link" && !inserted) insert_block()
-    }' "$saved" > "$staged" || { rm -f "$saved"; exit 1; }
 
     matches_loaded() {
         loaded="$(pfctl -sr)" || return 1
@@ -125,6 +93,52 @@ nukero_edit_pf() (
             [[ "$action" == unlink ]]
         fi
     }
+
+    render_pf_conf() {
+        awk -v mode="$action" '
+        BEGIN {
+            begin = "# BEGIN Nukero managed anchor"
+            endmark = "# END Nukero managed anchor"
+            jump = "anchor \"nukero\""
+            load = "load anchor \"nukero\" from \"/etc/pf.anchors/nukero\""
+        }
+        function insert_block() {
+            print begin; print jump; print load; print endmark
+            inserted = 1
+        }
+        { lines[NR] = $0 }
+        END {
+            for (i=1; i<=NR; ++i) {
+                if (lines[i] == begin && lines[i+1] == jump && lines[i+2] == load && lines[i+3] == endmark) {
+                    i += 3; continue
+                }
+                if (lines[i] == "# Nukero anti-leak anchor" && lines[i+1] == jump && lines[i+2] == load) {
+                    i += 2; continue
+                }
+                # Refuse ambiguous ownership instead of duplicating or deleting a custom rule.
+                if (lines[i] == begin || lines[i] == endmark || lines[i] == jump || lines[i] == load) exit 2
+                if (mode == "link" && !inserted && lines[i] ~ /^anchor "com\.apple\/\*"/) insert_block()
+                print lines[i]
+            }
+            if (mode == "link" && !inserted) insert_block()
+        }' "$1"
+    }
+
+    # Fast path: if conf already matches the desired render and the kernel ruleset matches,
+    # avoid creating any temporary files in /etc or reloading /etc/pf.conf.
+    local rendered_out
+    rendered_out="$(render_pf_conf "$conf" && printf x)" || exit 1
+    if printf '%s' "${rendered_out%x}" | cmp -s "$conf" - && matches_loaded; then
+        exit 0
+    fi
+
+    saved="$(mktemp "$conf.saved.XXXXXX")"
+    staged="$(mktemp "$conf.staged.XXXXXX")"
+    trap 'rm -f "${staged:-}"' EXIT
+    cp -p "$conf" "$saved"
+    cp -p "$saved" "$staged"
+    render_pf_conf "$saved" > "$staged" || { rm -f "$saved"; exit 1; }
+
     if cmp -s "$saved" "$staged" && matches_loaded; then
         rm -f "$saved"
         exit 0
@@ -265,8 +279,5 @@ if [[ -f "${EGRESS_FILE}" ]]; then
 else
     log "Warning: ${EGRESS_FILE} not found; Xray egress sub-anchor is empty."
 fi
-
-RULES_COUNT=$(pfctl -a nukero -s rules 2>/dev/null | wc -l | tr -d ' ')
-log "Anchor 'nukero' has ${RULES_COUNT} active rules."
 
 echo "Nukero PF rules initialized successfully."

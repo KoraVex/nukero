@@ -2,7 +2,7 @@ import BypassProbeCore
 import CoreRuntime
 import Foundation
 import RoutingCore
-import ServerCore
+@testable import ServerCore
 import NukeroSchema
 import XCTest
 
@@ -136,6 +136,16 @@ final class Phase5BackupTests: XCTestCase {
         let egress = try String(contentsOfFile: paths2.pfEgressFile, encoding: .utf8)
         XCTAssertTrue(egress.contains("203.0.113.10"), egress)
         XCTAssertTrue(FileManager.default.fileExists(atPath: paths2.singboxConfPath))
+    }
+
+    func testParallelValidationAlwaysReportsFirstInputError() {
+        enum Invalid: Error, Equatable { case index(Int) }
+        for _ in 0..<100 {
+            XCTAssertThrowsError(try BackupArchive.validateInOrder(count: 20) { index in
+                if index == 0 { Thread.sleep(forTimeInterval: 0.002) }
+                if index == 0 || index == 9 { throw Invalid.index(index) }
+            }) { XCTAssertEqual($0 as? Invalid, .index(0)) }
+        }
     }
 
     private func sealedRestoreRequest(store: [String: JSONValue], rules: JSONValue? = nil) throws -> String {

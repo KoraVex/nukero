@@ -90,7 +90,7 @@ final class RoutingCoreTests: XCTestCase {
 
         // Verify specificity order: sub.a.example.com (4 labels) precedes a.example.com (3 labels) precedes example.com (2 labels)
         let routeRules = cfg["route"]?["rules"]?.arrayValue ?? []
-        let domainOrder = routeRules.compactMap { $0["domain_suffix"]?.arrayValue?.first?.stringValue }
+        let domainOrder = routeRules.flatMap { $0["domain_suffix"]?.arrayValue?.compactMap(\.stringValue) ?? [] }
         let idxSub = domainOrder.firstIndex(of: "sub.a.example.com")
         let idxA = domainOrder.firstIndex(of: "a.example.com")
         let idxLocal = domainOrder.firstIndex(of: "local.example.com")

@@ -393,6 +393,38 @@ final class FailoverMonitorTests: XCTestCase {
 }
 
 final class NetWatchFailoverTests: XCTestCase {
+    func testHealthyPublicationTracksSettingsAndHasBoundedStaleness() {
+        let host = awgAndXray(awgCarries: true)
+        let failover = NetWatchFailover(host: host)
+        _ = failover.tick()
+        host.sleep(10)
+        _ = failover.tick()
+        XCTAssertEqual(host.published.count, 1)
+        host.failoverSettingsGeneration += 1
+        host.isFailbackEnabled = false
+        _ = failover.tick()
+        XCTAssertEqual(host.published.count, 2)
+        host.sleep(181)
+        _ = failover.tick()
+        XCTAssertEqual(host.published.count, 3)
+        host.isCaptivePauseActive = true
+        _ = failover.tick()
+        host.isCaptivePauseActive = false
+        _ = failover.tick()
+        XCTAssertEqual(host.published.last?["phase"] as? String, "healthy")
+    }
+
+    func testHealthyStateRepublishedImmediatelyAfterOffOn() {
+        let host = awgAndXray(awgCarries: true)
+        let f = NetWatchFailover(host: host)
+        for enabled in [true,false,true] {
+            host.isDesiredStateOn = enabled
+            _ = f.tick()
+            XCTAssertEqual(host.published.last?["phase"] as? String, enabled ? "healthy" : "idle")
+            host.sleep(10)
+        }
+    }
+
     func testDeadAmneziaWGFailsOverToXray() {
         let host = awgAndXray()
         host.probeDuration = 5

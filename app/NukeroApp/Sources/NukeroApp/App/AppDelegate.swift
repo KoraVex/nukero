@@ -44,6 +44,45 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // Do NOT terminate when main window is closed, keep running in menu bar
         return false
     }
+
+    @MainActor private var terminationID: UUID?
+
+    @MainActor public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard terminationID == nil else { return .terminateLater }
+        let id = UUID()
+        terminationID = id
+        // A blocked filesystem operation must never keep AppKit waiting indefinitely.
+        let timeout = Task { @MainActor in
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            finishTermination(sender, saved: false)
+        }
+        Task { @MainActor in
+            let saved: Bool
+            do {
+                try await TrafficHistoryRecorder.shared.flush()
+                saved = true
+            } catch {
+                saved = false
+            }
+            guard terminationID == id else { return }
+            timeout.cancel()
+            finishTermination(sender, saved: saved)
+        }
+        return .terminateLater
+    }
+
+    @MainActor private func finishTermination(_ sender: NSApplication, saved: Bool) {
+        terminationID = nil
+        var shouldQuit = saved
+        if !saved {
+            let alert = NSAlert()
+            alert.messageText = L("История трафика не сохранена. Всё равно выйти?")
+            alert.addButton(withTitle: L("Отмена"))
+            alert.addButton(withTitle: L("Выйти из Nukero"))
+            shouldQuit = alert.runModal() == .alertSecondButtonReturn
+        }
+        sender.reply(toApplicationShouldTerminate: shouldQuit)
+    }
 }
 
 public extension Notification.Name {

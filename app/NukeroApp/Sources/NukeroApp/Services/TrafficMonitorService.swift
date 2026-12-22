@@ -9,8 +9,32 @@ private struct ClashTrafficFrame: Codable, Sendable {
 
 private actor ClashPayloadDecoder {
     private let decoder = JSONDecoder()
+    private var processNameCache: [String: String] = [:]
 
-    func decodeSnapshot(_ data: Data) throws -> ClashConnectionSnapshot {
+    func decodeSnapshot(_ data: Data) throws -> (snapshot: ClashConnectionSnapshot, appNames: [String: String]) {
+        let snapshot = try decoder.decode(ClashConnectionSnapshot.self, from: data)
+        var appNames: [String: String] = [:]
+        appNames.reserveCapacity(snapshot.connections.count)
+        for conn in snapshot.connections {
+            if let path = conn.metadata.processPath {
+                if let cached = processNameCache[path] {
+                    appNames[conn.id] = cached
+                } else {
+                    let resolved = RulesStore.canonicalProcessTarget(from: path).name
+                    if processNameCache.count > 2048 {
+                        processNameCache.removeAll(keepingCapacity: true)
+                    }
+                    processNameCache[path] = resolved
+                    appNames[conn.id] = resolved
+                }
+            } else {
+                appNames[conn.id] = conn.processName
+            }
+        }
+        return (snapshot, appNames)
+    }
+
+    func decodeSnapshotOnly(_ data: Data) throws -> ClashConnectionSnapshot {
         try decoder.decode(ClashConnectionSnapshot.self, from: data)
     }
 
@@ -34,10 +58,16 @@ public final class TrafficMonitorService {
     public var uploadTotal: Int64 = 0
     public var uploadSpeed: Int64 = 0
     public var downloadSpeed: Int64 = 0
+    /// Rolling speed samples kept separate from `ledger` so 1 Hz `/traffic` ticks never invalidate ledger observers.
+    public private(set) var downloadSpeedHistory: [Int64] = []
+    public private(set) var uploadSpeedHistory: [Int64] = []
     public var lastError: String? = nil
     public var lastUpdated: Date? = nil
-    /// Session spend per app and speed history for the Overview (see `TrafficSessionLedger`).
+    /// Session spend per app for the Overview and Apps views (see `TrafficSessionLedger`).
     public private(set) var ledger = TrafficSessionLedger()
+    /// Throttled copy of `ledger.bytesByApp` (updated at most every 2.5 s) so Apps views don't re-diff every 1 s.
+    public private(set) var throttledBytesByApp: [String: Int64] = [:]
+    @ObservationIgnored private var lastThrottledAppsAt: Date = .distantPast
 
     // MARK: - Internal Configuration
     @ObservationIgnored private var apiUrl: String = "127.0.0.1:9090"
@@ -45,6 +75,7 @@ public final class TrafficMonitorService {
 
     /// Who wants the `/connections` stream: the Traffic Monitor view and the main window (for the ledger).
     @ObservationIgnored private var connectionDemand: Set<String> = []
+    @ObservationIgnored private var latestSnapshot: (snapshot: ClashConnectionSnapshot, at: Date)? = nil
     @ObservationIgnored private var connectionsTask: Task<Void, Never>?
     @ObservationIgnored private var trafficTask: Task<Void, Never>?
     @ObservationIgnored private var connectionsWs: URLSessionWebSocketTask?
@@ -65,6 +96,35 @@ public final class TrafficMonitorService {
         }
     }
 
+    @ObservationIgnored private var currentPID: Int?
+    @ObservationIgnored private var currentServerID: String?
+    @ObservationIgnored private var snapshotEpoch: UInt64 = 0
+
+    func updateSession(pid: Int?, serverID: String?) {
+        guard pid != currentPID || serverID != currentServerID else { return }
+        currentPID = pid
+        currentServerID = serverID
+        invalidateSnapshot()
+        ledger.resetSession()
+        throttledBytesByApp = [:]
+        downloadSpeed = 0
+        uploadSpeed = 0
+        downloadSpeedHistory = []
+        uploadSpeedHistory = []
+        if isMonitoring || isSpeedOnlyMonitoring { restartWebSockets() }
+    }
+
+    private func invalidateSnapshot() {
+        snapshotEpoch &+= 1
+        latestSnapshot = nil
+        connections = []
+        connectionsVersion &+= 1
+        uploadTotal = 0
+        downloadTotal = 0
+        lastUpdated = nil
+        isConnected = false
+    }
+
     // MARK: - Configuration
     public func configure(url: String?, secret: String?) {
         var changed = false
@@ -76,6 +136,7 @@ public final class TrafficMonitorService {
             self.apiSecret = s
             changed = true
         }
+        if changed { invalidateSnapshot() }
         if changed && (isMonitoring || isSpeedOnlyMonitoring) {
             restartWebSockets()
         }
@@ -83,13 +144,25 @@ public final class TrafficMonitorService {
 
     // MARK: - Lifecycle Controls
     public func startMonitoring(owner: String = "traffic") {
+        let hadTraffic = connectionDemand.contains("traffic")
         connectionDemand.insert(owner)
+        if owner == "traffic", !hadTraffic, let recent = recentSnapshot(maxAge: 5.0) {
+            self.connections = recent.connections
+            self.connectionsVersion &+= 1
+        }
         guard !isMonitoring else { return }
         isMonitoring = true
         if apiSecret.isEmpty, let localSecret = NukeroService.shared.readLocalApiSecret() {
             apiSecret = localSecret
         }
         restartWebSockets()
+    }
+
+    /// Returns the most recent live WebSocket `/connections` snapshot if it is fresher than `maxAge`.
+    public func recentSnapshot(maxAge: TimeInterval) -> ClashConnectionSnapshot? {
+        guard isMonitoring, let latest = latestSnapshot,
+              Date().timeIntervalSince(latest.at) <= maxAge else { return nil }
+        return latest.snapshot
     }
 
     /// Drops `owner`'s demand and stops the stream once nobody needs it; `nil` stops it for everyone.
@@ -101,6 +174,7 @@ public final class TrafficMonitorService {
             connectionDemand.removeAll()
         }
         isMonitoring = false
+        invalidateSnapshot()
         connectionsTask?.cancel()
         connectionsTask = nil
         connectionsWs?.cancel(with: .normalClosure, reason: nil)
@@ -200,22 +274,27 @@ public final class TrafficMonitorService {
                     }
 
                     if let data = payloadData {
-                        let snapshot = try await payloadDecoder.decodeSnapshot(data)
+                        let (snapshot, appNames) = try await payloadDecoder.decodeSnapshot(data)
                         guard isMonitoring && !Task.isCancelled else { break }
+                        let now = Date()
+                        self.latestSnapshot = (snapshot, now)
                         self.isConnected = true
                         self.lastError = nil
-                        self.lastUpdated = Date()
+                        self.lastUpdated = now
                         self.uploadTotal = snapshot.uploadTotal
                         self.downloadTotal = snapshot.downloadTotal
-                        self.connections = snapshot.connections
-                        self.connectionsVersion &+= 1
+                        if self.connectionDemand.contains("traffic") {
+                            self.connections = snapshot.connections
+                            self.connectionsVersion &+= 1
+                        }
                         self.ledger.ingest(
                             connections: snapshot.connections,
                             downloadTotal: snapshot.downloadTotal,
                             uploadTotal: snapshot.uploadTotal
                         ) { connection in
-                            connection.metadata.processPath.map { RulesStore.canonicalProcessTarget(from: $0).name } ?? connection.processName
+                            appNames[connection.id] ?? connection.processName
                         }
+                        self.syncThrottledBytesByAppIfNeeded(now: now)
                     }
                 }
             } catch {
@@ -262,7 +341,20 @@ public final class TrafficMonitorService {
                         guard isTrafficStreamActive && !Task.isCancelled else { break }
                         self.uploadSpeed = frame.up
                         self.downloadSpeed = frame.down
-                        self.ledger.recordSpeed(download: frame.down, upload: frame.up)
+                        if self.isMonitoring {
+                            var nextDown = self.downloadSpeedHistory
+                            nextDown.append(max(0, frame.down))
+                            if nextDown.count > TrafficSessionLedger.historyLength {
+                                nextDown.removeFirst(nextDown.count - TrafficSessionLedger.historyLength)
+                            }
+                            var nextUp = self.uploadSpeedHistory
+                            nextUp.append(max(0, frame.up))
+                            if nextUp.count > TrafficSessionLedger.historyLength {
+                                nextUp.removeFirst(nextUp.count - TrafficSessionLedger.historyLength)
+                            }
+                            self.downloadSpeedHistory = nextDown
+                            self.uploadSpeedHistory = nextUp
+                        }
                     }
                 }
             } catch {
@@ -297,11 +389,12 @@ public final class TrafficMonitorService {
               (response as? HTTPURLResponse)?.statusCode == 200,
               data.count <= 64 * 1024 * 1024
         else { return nil }
-        return try? await payloadDecoder.decodeSnapshot(data)
+        return try? await payloadDecoder.decodeSnapshotOnly(data)
     }
 
     // MARK: - One-Shot HTTP Snapshot Fallback
     public func fetchConnectionsOnce() async {
+        let epoch = snapshotEpoch
         guard let requestUrl = URL(string: "http://\(apiUrl)/connections") else {
             self.isConnected = false
             self.lastError = L("Некорректный адрес Clash API")
@@ -316,17 +409,30 @@ public final class TrafficMonitorService {
 
         do {
             let (data, response) = try await urlSession.data(for: request)
-            guard let httpResp = response as? HTTPURLResponse else { return }
+            guard epoch == snapshotEpoch, !Task.isCancelled, let httpResp = response as? HTTPURLResponse else { return }
 
             if httpResp.statusCode == 200 {
-                let snapshot = try await payloadDecoder.decodeSnapshot(data)
+                let (snapshot, appNames) = try await payloadDecoder.decodeSnapshot(data)
+                guard epoch == snapshotEpoch, !Task.isCancelled else { return }
+                let now = Date()
+                self.latestSnapshot = (snapshot, now)
                 self.isConnected = true
                 self.lastError = nil
-                self.lastUpdated = Date()
+                self.lastUpdated = now
                 self.uploadTotal = snapshot.uploadTotal
                 self.downloadTotal = snapshot.downloadTotal
-                self.connections = snapshot.connections
-                self.connectionsVersion &+= 1
+                if self.connectionDemand.contains("traffic") {
+                    self.connections = snapshot.connections
+                    self.connectionsVersion &+= 1
+                }
+                self.ledger.ingest(
+                    connections: snapshot.connections,
+                    downloadTotal: snapshot.downloadTotal,
+                    uploadTotal: snapshot.uploadTotal
+                ) { connection in
+                    appNames[connection.id] ?? connection.processName
+                }
+                self.syncThrottledBytesByAppIfNeeded(now: now)
             } else if httpResp.statusCode == 401 {
                 self.isConnected = false
                 self.lastError = L("401 Unauthorized: неверный секрет токена Clash API")
@@ -335,8 +441,18 @@ public final class TrafficMonitorService {
                 self.lastError = L("Ошибка Clash API: HTTP %@", "\(httpResp.statusCode)")
             }
         } catch {
+            guard epoch == snapshotEpoch, !Task.isCancelled else { return }
             self.isConnected = false
             self.lastError = error.localizedDescription
+        }
+    }
+
+    private func syncThrottledBytesByAppIfNeeded(now: Date) {
+        guard now.timeIntervalSince(lastThrottledAppsAt) >= 2.5 || throttledBytesByApp.isEmpty else { return }
+        lastThrottledAppsAt = now
+        let current = ledger.bytesByApp
+        if current != throttledBytesByApp {
+            throttledBytesByApp = current
         }
     }
 

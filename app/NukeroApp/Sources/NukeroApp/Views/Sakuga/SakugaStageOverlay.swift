@@ -59,9 +59,19 @@ struct SakugaCanvasLayer: View {
     }
 }
 
-/// Captures a view's frame in `"sakugaStage"` coordinates without interfering with layout.
+/// Non-observable reference box holding a view's frame in `"sakugaStage"` coordinates.
+/// Updating `box.rect` during scroll or layout never triggers SwiftUI state invalidations;
+/// effects read `box.rect` on demand when the user interacts with the control.
+@MainActor
+public final class StageFrameBox {
+    public var rect: CGRect = .zero
+    public init() {}
+}
+
+/// Captures a view's frame in `"sakugaStage"` coordinates without interfering with layout
+/// or triggering SwiftUI view body re-evaluations on scroll.
 public struct SakugaFrameReader: ViewModifier {
-    @Binding var rect: CGRect
+    let box: StageFrameBox
 
     public func body(content: Content) -> some View {
         content
@@ -69,10 +79,10 @@ public struct SakugaFrameReader: ViewModifier {
                 GeometryReader { geo in
                     Color.clear
                         .onAppear {
-                            rect = geo.frame(in: .named("sakugaStage"))
+                            box.rect = geo.frame(in: .named("sakugaStage"))
                         }
                         .onChange(of: geo.frame(in: .named("sakugaStage"))) { _, newFrame in
-                            rect = newFrame
+                            box.rect = newFrame
                         }
                 }
             )
@@ -80,7 +90,7 @@ public struct SakugaFrameReader: ViewModifier {
 }
 
 public extension View {
-    func sakugaStageFrame(_ rect: Binding<CGRect>) -> some View {
-        modifier(SakugaFrameReader(rect: rect))
+    func sakugaStageFrame(_ box: StageFrameBox) -> some View {
+        modifier(SakugaFrameReader(box: box))
     }
 }

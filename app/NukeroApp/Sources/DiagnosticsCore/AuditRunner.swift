@@ -110,9 +110,9 @@ public enum AuditRunner {
         isRoot: Bool = (geteuid() == 0),
         env: [String: String] = ProcessInfo.processInfo.environment,
         probeBinaryPath: String? = nil,
-        portChecker: PortChecker = IPProbes.checkPortListening,
-        socks5Checker: Socks5DNSChecker = { host, port in AuditProbe.socks5RemoteDNSProbe(host: host, socksPort: port) },
-        currentGroups: CurrentGroupsProvider = defaultCurrentGroups,
+        portChecker: @escaping PortChecker = IPProbes.checkPortListening,
+        socks5Checker: @escaping Socks5DNSChecker = { host, port in AuditProbe.socks5RemoteDNSProbe(host: host, socksPort: port) },
+        currentGroups: @escaping CurrentGroupsProvider = defaultCurrentGroups,
         referenceIP: ReferenceIPLookup? = nil
     ) -> AuditRunOutcome {
         let fm = FileManager.default
@@ -123,6 +123,7 @@ public enum AuditRunner {
         let targetUser = isRoot ? resolveSessionUser(env: env, runner: runner) : nil
         let proxy = SandboxProxy.resolveActiveProxy()
         let pfInfo = PFControl.getStatus(paths: paths, runner: runner)
+        let defaultGatewayIP = LanAllowStore.getDefaultGatewayIP(runner: runner)
         // The reference (provider) IP is never fetched automatically: only a stored, still-valid
         // value obtained by the explicit `nukero reference acquire` is used; otherwise UNKNOWN.
         let reference = (referenceIP ?? { ReferenceIPStore.currentIP(paths: paths, runner: runner) })()
@@ -149,77 +150,125 @@ public enum AuditRunner {
             return runner.run(probeBin, ["audit-probe"] + probeArgs, timeout: timeout)
         }
 
-        var items: [(name: String, status: AuditStatus, details: String)] = []
+        typealias AuditEntry = (name: String, status: AuditStatus, details: String)
 
         // 1. PF 3-Point Kernel Verification
         let check1 = check01PFKernel(pfInfo: pfInfo)
         let pfOK = (check1.1 == .pass)
-        items.append(check1)
 
-        // 2. Active upstream engine daemon isolation
-        items.append(check02UpstreamDaemon(pfOK: pfOK, paths: paths, runner: runner))
+        let items: [AuditEntry]
+        if runner.allowsConcurrentCommands {
+            var slots = [AuditEntry?](repeating: nil, count: 16)
+            slots[0] = check1
+            let slotsLock = NSLock()
+            let group = DispatchGroup()
+            let queue = DispatchQueue.global(qos: .userInitiated)
+            func runSlot(_ index: Int, _ body: @escaping () -> AuditEntry) {
+                group.enter()
+                queue.async {
+                    let entry = body()
+                    slotsLock.lock()
+                    slots[index] = entry
+                    slotsLock.unlock()
+                    group.leave()
+                }
+            }
 
-        // 3. Happ Decoupling Prevention
-        items.append(check03HappDecoupling(helperExists: helperExists, pfInfo: pfInfo, runInHelper: runInHelper))
+            runSlot(1) { check02UpstreamDaemon(pfOK: pfOK, paths: paths, runner: runner) }
+            runSlot(2) { check03HappDecoupling(helperExists: helperExists, pfInfo: pfInfo, runInHelper: runInHelper) }
+            // Check 4 gates Check 5; run them back-to-back in one slot.
+            group.enter()
+            queue.async {
+                let (check4, portsOK) = check04ProxyPorts(proxy: proxy, pfOK: pfOK, portChecker: portChecker)
+                let check5 = check05RemoteDNS(proxy: proxy, portsOK: portsOK, socks5Checker: socks5Checker)
+                slotsLock.lock()
+                slots[3] = check4
+                slots[4] = check5
+                slotsLock.unlock()
+                group.leave()
+            }
+            runSlot(5) { check06DirectIPv4(helperExists: helperExists, pfInfo: pfInfo, runInHelper: runInHelper) }
+            runSlot(6) { check07DirectIPv6(helperExists: helperExists, pfInfo: pfInfo, runInHelper: runInHelper) }
+            runSlot(7) { check08DirectUDPDNS(helperExists: helperExists, pfInfo: pfInfo, runInHelper: runInHelper) }
+            runSlot(8) { check09AntiLPE(helperPath: helperPath, helperExists: helperExists, runner: runner) }
+            runSlot(9) { check10EnvSandbox(helperExists: helperExists, proxy: proxy, runInHelper: runInHelper) }
+            runSlot(10) {
+                check11DualMirrorEgress(
+                    helperExists: helperExists,
+                    proxy: proxy,
+                    referenceIP: reference,
+                    paths: paths,
+                    portChecker: portChecker,
+                    runInHelper: runInHelper
+                )
+            }
+            runSlot(11) {
+                check12TransparentTUN(
+                    helperExists: helperExists,
+                    pfInfo: pfInfo,
+                    referenceIP: reference,
+                    defaultGatewayIP: defaultGatewayIP,
+                    runner: runner,
+                    runOutsideGIDs: runOutsideNukeroGIDs
+                )
+            }
+            runSlot(12) { check13NetwatchDaemon(paths: paths, runner: runner) }
+            runSlot(13) { check14SessionGID888(isRoot: isRoot, env: env, runner: runner, currentGroups: currentGroups) }
+            runSlot(14) { check15Conflicts(runner: runner) }
+            runSlot(15) {
+                check16GID888LanBarrier(
+                    helperExists: helperExists,
+                    pfInfo: pfInfo,
+                    paths: paths,
+                    defaultGatewayIP: defaultGatewayIP,
+                    runner: runner,
+                    runInHelper: runInHelper
+                )
+            }
 
-        // 4. Dedicated Proxy Ports Reachability
-        let (check4, portsOK) = check04ProxyPorts(proxy: proxy, pfOK: pfOK, portChecker: portChecker)
-        items.append(check4)
-
-        // 5. Remote Host-Resolution (socks5h)
-        items.append(check05RemoteDNS(proxy: proxy, portsOK: portsOK, socks5Checker: socks5Checker))
-
-        // 6. Direct IPv4 TCP Bypass Prevention
-        items.append(check06DirectIPv4(helperExists: helperExists, pfInfo: pfInfo, runInHelper: runInHelper))
-
-        // 7. Direct IPv6 TCP Bypass Prevention
-        items.append(check07DirectIPv6(helperExists: helperExists, pfInfo: pfInfo, runInHelper: runInHelper))
-
-        // 8. Direct UDP DNS Leak Prevention
-        items.append(check08DirectUDPDNS(helperExists: helperExists, pfInfo: pfInfo, runInHelper: runInHelper))
-
-        // 9. Anti-LPE Security Check
-        items.append(check09AntiLPE(helperPath: helperPath, helperExists: helperExists, runner: runner))
-
-        // 10. Environment & Browser Sandbox Integrity
-        items.append(check10EnvSandbox(helperExists: helperExists, proxy: proxy, runInHelper: runInHelper))
-
-        // 11. Dual-Mirror Egress Check
-        items.append(check11DualMirrorEgress(
-            helperExists: helperExists,
-            proxy: proxy,
-            referenceIP: reference,
-            paths: paths,
-            portChecker: portChecker,
-            runInHelper: runInHelper
-        ))
-
-        // 12. Transparent TUN Egress & LAN DNS Block
-        items.append(check12TransparentTUN(
-            helperExists: helperExists,
-            pfInfo: pfInfo,
-            referenceIP: reference,
-            runner: runner,
-            runOutsideGIDs: runOutsideNukeroGIDs
-        ))
-
-        // 13. Headless Network & Power Watcher
-        items.append(check13NetwatchDaemon(paths: paths, runner: runner))
-
-        // 14. Live Session GID 888 Isolation
-        items.append(check14SessionGID888(isRoot: isRoot, env: env, runner: runner, currentGroups: currentGroups))
-
-        // 15. Conflicting VPN Tunnels & System Proxy
-        items.append(check15Conflicts(runner: runner))
-
-        // 16. GID 888 LAN Allowlist & DNS Barrier
-        items.append(check16GID888LanBarrier(
-            helperExists: helperExists,
-            pfInfo: pfInfo,
-            paths: paths,
-            runner: runner,
-            runInHelper: runInHelper
-        ))
+            group.wait()
+            items = slots.compactMap { $0 }
+        } else {
+            var seq: [AuditEntry] = [check1]
+            seq.append(check02UpstreamDaemon(pfOK: pfOK, paths: paths, runner: runner))
+            seq.append(check03HappDecoupling(helperExists: helperExists, pfInfo: pfInfo, runInHelper: runInHelper))
+            let (check4, portsOK) = check04ProxyPorts(proxy: proxy, pfOK: pfOK, portChecker: portChecker)
+            seq.append(check4)
+            seq.append(check05RemoteDNS(proxy: proxy, portsOK: portsOK, socks5Checker: socks5Checker))
+            seq.append(check06DirectIPv4(helperExists: helperExists, pfInfo: pfInfo, runInHelper: runInHelper))
+            seq.append(check07DirectIPv6(helperExists: helperExists, pfInfo: pfInfo, runInHelper: runInHelper))
+            seq.append(check08DirectUDPDNS(helperExists: helperExists, pfInfo: pfInfo, runInHelper: runInHelper))
+            seq.append(check09AntiLPE(helperPath: helperPath, helperExists: helperExists, runner: runner))
+            seq.append(check10EnvSandbox(helperExists: helperExists, proxy: proxy, runInHelper: runInHelper))
+            seq.append(check11DualMirrorEgress(
+                helperExists: helperExists,
+                proxy: proxy,
+                referenceIP: reference,
+                paths: paths,
+                portChecker: portChecker,
+                runInHelper: runInHelper
+            ))
+            seq.append(check12TransparentTUN(
+                helperExists: helperExists,
+                pfInfo: pfInfo,
+                referenceIP: reference,
+                defaultGatewayIP: defaultGatewayIP,
+                runner: runner,
+                runOutsideGIDs: runOutsideNukeroGIDs
+            ))
+            seq.append(check13NetwatchDaemon(paths: paths, runner: runner))
+            seq.append(check14SessionGID888(isRoot: isRoot, env: env, runner: runner, currentGroups: currentGroups))
+            seq.append(check15Conflicts(runner: runner))
+            seq.append(check16GID888LanBarrier(
+                helperExists: helperExists,
+                pfInfo: pfInfo,
+                paths: paths,
+                defaultGatewayIP: defaultGatewayIP,
+                runner: runner,
+                runInHelper: runInHelper
+            ))
+            items = seq
+        }
 
         let tests = items.enumerated().map { idx, item in
             AuditTestItem(
@@ -522,6 +571,7 @@ public enum AuditRunner {
         helperExists: Bool,
         pfInfo: PFStatus,
         referenceIP: String?,
+        defaultGatewayIP: String? = nil,
         runner: CommandRunner,
         runOutsideGIDs: ([String], TimeInterval) -> CommandOutput
     ) -> (String, AuditStatus, String) {
@@ -547,7 +597,7 @@ public enum AuditRunner {
         var lanNote = ""
         if !helperExists {
             lanNote = "helper unavailable"
-        } else if let gw = LanAllowStore.getDefaultGatewayIP(runner: runner), isRFC1918(gw) {
+        } else if let gw = defaultGatewayIP ?? LanAllowStore.getDefaultGatewayIP(runner: runner), isRFC1918(gw) {
             // Probe from an ordinary process OUTSIDE GID 888/889/890 so GID 888 catch-all doesn't mask it.
             lan = verdict(runOutsideGIDs(["udp-dns", gw, "53", "500"], 15.0))
         } else {
@@ -653,6 +703,7 @@ public enum AuditRunner {
         helperExists: Bool,
         pfInfo: PFStatus,
         paths: NukeroPaths,
+        defaultGatewayIP: String? = nil,
         runner: CommandRunner,
         runInHelper: ([String], TimeInterval) -> CommandOutput
     ) -> (String, AuditStatus, String) {
@@ -670,7 +721,7 @@ public enum AuditRunner {
             if !activePfIPs.isEmpty || txtNonEmpty {
                 return (title, .fail, "Zero-LAN mismatch: activePfIps=\(activePfIPs), txtNonEmpty=\(txtNonEmpty)")
             }
-            guard let probeIP = LanAllowStore.getDefaultGatewayIP(runner: runner), isRFC1918(probeIP) else {
+            guard let probeIP = defaultGatewayIP ?? LanAllowStore.getDefaultGatewayIP(runner: runner), isRFC1918(probeIP) else {
                 return (title, .unknown, "No private gateway on the physical interface; Zero-LAN probe not sent")
             }
             let res = runInHelper(["tcp", probeIP, "80", "1000"], 15.0)

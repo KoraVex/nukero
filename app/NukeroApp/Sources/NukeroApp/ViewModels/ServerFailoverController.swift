@@ -8,6 +8,8 @@ public final class ServerFailoverController {
     public var subscriptions: [SubscriptionInfo] = []
     public var refreshingSubscriptionId: String? = nil
     public var isLoadingServers: Bool = false
+    @ObservationIgnored private var loadServersTask: Task<Void, Never>? = nil
+    @ObservationIgnored private var needsReloadAfterCurrent: Bool = false
     @ObservationIgnored private var didAutoRefreshStaleSubscriptions: Bool = false
     @ObservationIgnored private let alertNotifier = SubscriptionAlertNotifier()
     public var activatingServerId: String? = nil
@@ -240,8 +242,17 @@ public final class ServerFailoverController {
         let message = Self.switchMessage(switchEvent, servers: servers)
         onToast(message, false)
         if NotificationPreferences.isEnabled(NotificationPreferences.failoverSwitchesKey, defaults: defaults) {
-            service.sendUserNotification(title: L("Nukero — автопереключение"), message: message)
+            let notice = Self.switchNotification(switchEvent)
+            service.sendUserNotification(title: notice.title, message: notice.message)
         }
+    }
+
+    // Keep profile names inside the app, including when lock-screen previews are enabled.
+    nonisolated static func switchNotification(_ event: FailoverStatus.Switch) -> (title: String, message: String) {
+        if event.isFailback {
+            return (L("VPN снова на основном сервере"), L("Соединение с ним восстановлено."))
+        }
+        return (L("VPN перешёл на резервный сервер"), L("Предыдущий сервер не отвечал."))
     }
 
     nonisolated static func switchMessage(_ switchEvent: FailoverStatus.Switch, servers: [ServerProfile]) -> String {
@@ -265,7 +276,7 @@ public final class ServerFailoverController {
             onToast(L("Сервер обновлен и проверен"), false)
             await onRefreshStatus(false, nil)
             await onReloadRules()
-            await loadServers()
+            await loadServers(force: true)
             return true
         } catch {
             onToast(error.localizedDescription, true)
@@ -273,34 +284,60 @@ public final class ServerFailoverController {
         }
     }
 
-    public func loadServers() async {
-        isLoadingServers = true
-        defer { isLoadingServers = false }
-        do {
-            let list = try await service.listServers()
-            self.servers = list
-        } catch {
-            print("[ServerFailoverController] Failed to load servers: \(error)")
-        }
-        if let subs = try? await service.listSubscriptions() {
-            self.subscriptions = subs
-            alertNotifier.process(subscriptions: subs) { [service] title, message in
-                service.sendUserNotification(title: title, message: message)
+    public func loadServers(force: Bool = false) async {
+        if let existing = loadServersTask {
+            if force {
+                needsReloadAfterCurrent = true
             }
-            if !didAutoRefreshStaleSubscriptions {
-                didAutoRefreshStaleSubscriptions = true
-                Task { [weak self] in
-                    await self?.refreshStaleSubscriptionsIfNeeded()
+            await existing.value
+            return
+        }
+
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.isLoadingServers = true
+            defer {
+                self.isLoadingServers = false
+                self.loadServersTask = nil
+            }
+            repeat {
+                self.needsReloadAfterCurrent = false
+                async let listResult: Result<[ServerProfile], Error> = {
+                    do { return .success(try await self.service.listServers()) }
+                    catch { return .failure(error) }
+                }()
+                async let subsResult: [SubscriptionInfo]? = try? await self.service.listSubscriptions()
+
+                let (listRes, subs) = await (listResult, subsResult)
+                switch listRes {
+                case .success(let list):
+                    self.servers = list
+                case .failure(let error):
+                    print("[ServerFailoverController] Failed to load servers: \(error)")
                 }
-            }
+                if let subs {
+                    self.subscriptions = subs
+                    self.alertNotifier.process(subscriptions: subs) { [service = self.service] title, message in
+                        service.sendUserNotification(title: title, message: message)
+                    }
+                    if !self.didAutoRefreshStaleSubscriptions {
+                        self.didAutoRefreshStaleSubscriptions = true
+                        Task { [weak self] in
+                            await self?.refreshStaleSubscriptionsIfNeeded()
+                        }
+                    }
+                }
+            } while self.needsReloadAfterCurrent
         }
+        loadServersTask = task
+        await task.value
     }
 
     public func importSubscription(url: String, name: String? = nil, sendHwid: Bool = false, userAgent: SubscriptionUserAgent = .default) async -> Bool {
         do {
             let count = try await service.importSubscription(url: url, name: name, sendHwid: sendHwid, userAgent: userAgent)
             onToast(L("Подписка добавлена: %@ серверов", "\(count)"), false)
-            await loadServers()
+            await loadServers(force: true)
             return true
         } catch {
             onToast(L("Ошибка подписки: %@", "\(error.localizedDescription)"), true)
@@ -314,7 +351,7 @@ public final class ServerFailoverController {
         defer { refreshingSubscriptionId = nil }
         do {
             let stats = try await service.refreshSubscription(id: id, sendHwid: sendHwid, userAgent: userAgent)
-            await loadServers()
+            await loadServers(force: true)
             if !silent {
                 onToast(L("Подписка обновлена (+%@ / ~%@ / -%@)", "\(stats.added)", "\(stats.updated)", "\(stats.removed)"), false)
             }
@@ -333,7 +370,7 @@ public final class ServerFailoverController {
         defer { refreshingSubscriptionId = nil }
         do {
             try await service.answerSubscriptionAddress(id: id, answer: answer)
-            await loadServers()
+            await loadServers(force: true)
             switch answer {
             case .acceptNewAddress: onToast(L("Подписка переехала на новый адрес"), false)
             case .acceptFallback: onToast(L("Запасной адрес подписки сохранён"), false)
@@ -359,7 +396,7 @@ public final class ServerFailoverController {
         do {
             try await service.deleteSubscription(id: id)
             onToast(L("Подписка удалена"), false)
-            await loadServers()
+            await loadServers(force: true)
             return true
         } catch {
             onToast(L("Ошибка удаления подписки: %@", "\(error.localizedDescription)"), true)
@@ -391,7 +428,7 @@ public final class ServerFailoverController {
             if activateImmediately {
                 _ = await activateServer(id: created.id)
             } else {
-                await loadServers()
+                await loadServers(force: true)
             }
             return true
         } catch {
@@ -416,7 +453,7 @@ public final class ServerFailoverController {
             let response = try await service.replaceServerConfig(id: id, text: text)
             guard opEpoch == onCurrentEpoch() else { return false }
             onToast(response.activated == true ? L("Конфигурация заменена и применена") : L("Конфигурация сервера заменена"), false)
-            await loadServers()
+            await loadServers(force: true)
             if response.activated == true {
                 await onRefreshStatus(false, opEpoch)
                 await onReloadRules()
@@ -425,7 +462,7 @@ public final class ServerFailoverController {
         } catch {
             guard opEpoch == onCurrentEpoch() else { return false }
             onToast(L("Ошибка замены: %@", "\(error.localizedDescription)"), true)
-            await loadServers()
+            await loadServers(force: true)
             return false
         }
     }
@@ -466,7 +503,7 @@ public final class ServerFailoverController {
                     false
                 )
             }
-            await loadServers()
+            await loadServers(force: true)
             if response.activated == true {
                 await onRefreshStatus(false, opEpoch)
                 await onReloadRules()
@@ -475,7 +512,7 @@ public final class ServerFailoverController {
         } catch {
             guard opEpoch == onCurrentEpoch() else { return false }
             onToast(L("Ошибка настройки релея: %@", "\(error.localizedDescription)"), true)
-            await loadServers()
+            await loadServers(force: true)
             return false
         }
     }
@@ -508,7 +545,7 @@ public final class ServerFailoverController {
                     : L("Защита от DPI изменена"),
                 false
             )
-            await loadServers()
+            await loadServers(force: true)
             if response.activated == true {
                 await onRefreshStatus(false, opEpoch)
             }
@@ -516,7 +553,7 @@ public final class ServerFailoverController {
         } catch {
             guard opEpoch == onCurrentEpoch() else { return .failed }
             onToast(L("Ошибка настройки защиты от DPI: %@", "\(error.localizedDescription)"), true)
-            await loadServers()
+            await loadServers(force: true)
             return .failed
         }
     }
@@ -533,7 +570,7 @@ public final class ServerFailoverController {
             let response = try await service.renameServer(id: id, name: name)
             guard opEpoch == onCurrentEpoch() else { return false }
             onToast(L("Сервер переименован: «%@»", "\(response.name ?? name)"), false)
-            await loadServers()
+            await loadServers(force: true)
             await onRefreshStatus(false, opEpoch)
             return true
         } catch {
@@ -554,14 +591,14 @@ public final class ServerFailoverController {
             try await service.activateServer(id: id)
             guard opEpoch == onCurrentEpoch() else { return false }
             onToast(L("Сервер переключен успешно"), false)
-            await loadServers()
+            await loadServers(force: true)
             await onRefreshStatus(false, opEpoch)
             await onReloadRules()
             return true
         } catch {
             guard opEpoch == onCurrentEpoch() else { return false }
             onToast(L("Ошибка активации: %@", "\(error.localizedDescription)"), true)
-            await loadServers()
+            await loadServers(force: true)
             await onRefreshStatus(true, opEpoch)
             return false
         }
@@ -571,7 +608,7 @@ public final class ServerFailoverController {
         do {
             try await service.deleteServer(id: id)
             onToast(L("Профиль сервера удален"), false)
-            await loadServers()
+            await loadServers(force: true)
             return true
         } catch {
             onToast(L("Ошибка удаления: %@", "\(error.localizedDescription)"), true)

@@ -31,7 +31,7 @@ public struct SakugaSegmented<ID: Hashable>: View {
     @State private var ghostsVisible = false
     @State private var word: (text: String, at: CGPoint)?
     @State private var seq = 0
-    @State private var stageRect: CGRect = .zero
+    @State private var stageRect = StageFrameBox()
     @FocusState private var focused: Bool
 
     public init(items: [Item], selection: Binding<ID>, label: String, light: Bool = false) {
@@ -78,7 +78,7 @@ public struct SakugaSegmented<ID: Hashable>: View {
         .background(Capsule().fill(light ? .clear : SakugaTheme.softShadow).offset(x: 4, y: 5))
         .overlay(alignment: .topLeading) { wordLayer }
         .coordinateSpace(name: "sakugaSegmented")
-        .sakugaStageFrame($stageRect)
+        .sakugaStageFrame(stageRect)
         .focusable()
         .focused($focused)
         .focusEffectDisabled()
@@ -185,7 +185,7 @@ public struct SakugaSegmented<ID: Hashable>: View {
         }
         if let fx {
             fx.later(ms: 380) {
-                fx.kira(x: Double(stageRect.minX + to.maxX) - 10, y: Double(stageRect.minY + to.minY) - 8, r: 12, life: 0.7)
+                fx.kira(x: Double(stageRect.rect.minX + to.maxX) - 10, y: Double(stageRect.rect.minY + to.minY) - 8, r: 12, life: 0.7)
             }
         }
     }

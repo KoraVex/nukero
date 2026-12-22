@@ -138,14 +138,37 @@ public enum DomainRules {
             while n.hasPrefix(".") { n.removeFirst() }
             return n
         }
-        let blocks = entries.filter { $0.action == "block" }.map { norm($0.domain) }
-        guard !blocks.isEmpty else { return ([], entries) }
-        func isRaised(_ e: CompiledDomainRule) -> Bool {
-            if e.action == "block" { return true }
-            let n = norm(e.domain)
-            return blocks.contains { n == $0 || n.hasSuffix("." + $0) }
+        var blockSet = Set<String>()
+        for e in entries where e.action == "block" {
+            blockSet.insert(norm(e.domain))
         }
-        return (entries.filter(isRaised), entries.filter { !isRaised($0) })
+        guard !blockSet.isEmpty else { return ([], entries) }
+
+        func matchesBlock(_ normalized: String) -> Bool {
+            if blockSet.contains(normalized) { return true }
+            var idx = normalized.startIndex
+            while let dot = normalized[idx...].firstIndex(of: ".") {
+                let next = normalized.index(after: dot)
+                if next < normalized.endIndex && blockSet.contains(String(normalized[next...])) {
+                    return true
+                }
+                idx = next
+            }
+            return false
+        }
+
+        var above: [CompiledDomainRule] = []
+        var below: [CompiledDomainRule] = []
+        above.reserveCapacity(blockSet.count)
+        below.reserveCapacity(entries.count)
+        for e in entries {
+            if e.action == "block" || matchesBlock(norm(e.domain)) {
+                above.append(e)
+            } else {
+                below.append(e)
+            }
+        }
+        return (above, below)
     }
 
     /// Extract normalized domain/host from a domain string or full URL (lowercase, no port/path/trailing dot).

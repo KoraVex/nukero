@@ -55,10 +55,7 @@ public struct NukeroApp: App {
                 } else {
                     MenuBarShieldLabel(vm: vm)
                     if showMenuBarTrafficSpeed && vm.isProtectionActive {
-                        Text("↓\(VGFormatters.formatSpeedCompact(trafficMonitor.downloadSpeed)) ↑\(VGFormatters.formatSpeedCompact(trafficMonitor.uploadSpeed))")
-                            .font(VGTokens.Typography.monoCaption)
-                            .monospacedDigit()
-                            .lineLimit(1)
+                        MenuBarTrafficSpeedLabel()
                     }
                 }
             }
@@ -114,5 +111,17 @@ public struct NukeroApp: App {
                 .first { $0.identifier?.rawValue.hasPrefix("control-center") == true }?
                 .makeKeyAndOrderFront(nil)
         }
+    }
+}
+
+/// Isolated leaf view so 1 Hz speed updates never re-evaluate `NukeroApp.body`.
+private struct MenuBarTrafficSpeedLabel: View {
+    private let trafficMonitor = TrafficMonitorService.shared
+
+    var body: some View {
+        Text("↓\(VGFormatters.formatSpeedCompact(trafficMonitor.downloadSpeed)) ↑\(VGFormatters.formatSpeedCompact(trafficMonitor.uploadSpeed))")
+            .font(VGTokens.Typography.monoCaption)
+            .monospacedDigit()
+            .lineLimit(1)
     }
 }

@@ -138,3 +138,22 @@ func TestNetworkRebindRestartsStallClock(t *testing.T) {
 		t.Fatal("stall must fire 15 s after the rebind if still unanswered")
 	}
 }
+
+func TestNewStallAfterUnobservedResponse(t *testing.T) {
+	p := NewPolicy(testConfig())
+	for _, sec := range []int{15, 30, 60} {
+		now := at(time.Duration(sec) * time.Second)
+		if _, ok := p.Due(now, t0); !ok {
+			t.Fatalf("expected stall at %d", sec)
+		}
+		p.Rebound(now, ReasonStall)
+	}
+	// An answer and a new initiation both arrived between ticks.
+	since := at(61 * time.Second)
+	if _, ok := p.Due(since, since); ok {
+		t.Fatal("premature stall")
+	}
+	if _, ok := p.Due(since.Add(15*time.Second), since); !ok {
+		t.Fatal("new stall inherited backoff")
+	}
+}

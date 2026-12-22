@@ -60,6 +60,10 @@ func newHarness(t testing.TB) *harness {
 }
 
 func newHarnessFor(t testing.TB, pair *testnet.Pair) *harness {
+	return newHarnessWithInterval(t, pair, 200*time.Millisecond)
+}
+
+func newHarnessWithInterval(t testing.TB, pair *testnet.Pair, interval time.Duration) *harness {
 	t.Helper()
 	cfg := pair.Client
 	v, err := config.Validate(cfg)
@@ -75,7 +79,7 @@ func newHarnessFor(t testing.TB, pair *testnet.Pair) *harness {
 	h.cancel = cancel
 	ready := make(chan struct{})
 	go func() {
-		h.done <- Run(ctx, v, Options{StatusInterval: 200 * time.Millisecond, ErrorLog: h.logs.Printf, Ready: ready, NetworkEvents: h.netEvents})
+		h.done <- Run(ctx, v, Options{StatusInterval: interval, ErrorLog: h.logs.Printf, Ready: ready, NetworkEvents: h.netEvents})
 	}()
 	select {
 	case <-ready:
@@ -297,7 +301,18 @@ func TestListenConflictFailsFast(t *testing.T) {
 }
 
 func BenchmarkSocksThroughput(b *testing.B) {
-	h := newHarness(b)
+	b.Run("AlignedOffsets", func(b *testing.B) {
+		benchmarkSocksBulk(b, testnet.NewThroughputPair(b))
+	})
+	// Keep the original framing as a separate stress case. Its timing
+	// includes stochastic retransmission delays on the local link.
+	b.Run("MixedOffsets", func(b *testing.B) {
+		benchmarkSocksBulk(b, testnet.NewPair(b))
+	})
+}
+
+func benchmarkSocksBulk(b *testing.B, pair *testnet.Pair) {
+	h := newHarnessFor(b, pair)
 	b.SetBytes(testnet.BulkBytes)
 	// Warm up: the first connection waits for the handshake.
 	if c, rep, err := testnet.SocksConnect(h.socks, testnet.ServerIP, 7); err != nil || rep != 0 {
@@ -382,5 +397,113 @@ func TestNetworkChangeRebindsOntoNewPort(t *testing.T) {
 	}
 	if n := strings.Count(h.logs.String(), "socket rebound"); n != 1 {
 		t.Fatalf("one event must rebind once, got %d", n)
+	}
+}
+
+func TestReviewUDP(t *testing.T) {
+	h := newHarness(t)
+	a, err := testnet.SocksAssociate(h.socks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if err := a.UDP.SetWriteBuffer(256 << 10); err != nil {
+		t.Fatal(err)
+	}
+	for _, size := range []int{1200, 4086, 4087, 8192, 32768, 65497} {
+		payload := make([]byte, size)
+		for i := range payload {
+			payload[i] = byte(i)
+		}
+		got, err := a.Exchange(testnet.ServerIP, 7, payload, 4*time.Second)
+		if err != nil || !bytes.Equal(got, payload) {
+			t.Errorf("sent=%d received=%d err=%v", size, len(got), err)
+		}
+	}
+}
+
+func TestReviewDNS(t *testing.T) {
+	p := testnet.NewPair(t)
+	p.Client.Interface.DNS = []string{"10.9.0.99", testnet.ServerIP}
+	h := newHarnessFor(t, p)
+	fetchHello(t, h)
+	if p.DNSUDP.Load() != 1 {
+		t.Fatalf("working DNS received %d queries", p.DNSUDP.Load())
+	}
+}
+
+func TestProductionStatusInterval(t *testing.T) {
+	if testing.Short() {
+		t.Skip("uses production timer")
+	}
+	h := newHarnessWithInterval(t, testnet.NewPair(t), StatusInterval)
+	waitFor := func(timeout time.Duration, wantBusy bool) status.Status {
+		t.Helper()
+		deadline := time.Now().Add(timeout)
+		for time.Now().Before(deadline) {
+			st, _ := readStatus(t, h.statusPath)
+			if st.Up && st.LastHandshakeUnix > 0 && (st.TCPConns > 0) == wantBusy {
+				return st
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Fatalf("missing status busy=%t", wantBusy)
+		return status.Status{}
+	}
+	// The handshake may precede the first connection. Verify its event separately,
+	// then allow the next production tick to publish the connection count.
+	waitFor(3*time.Second, false)
+	c, rep, err := testnet.SocksConnect(h.socks, testnet.ServerIP, 7)
+	if err != nil || rep != 0 {
+		t.Fatalf("connect %d %v", rep, err)
+	}
+	defer c.Close()
+	waitFor(StatusInterval+2*time.Second, true)
+	c.Close()
+	idle := waitFor(StatusInterval+2*time.Second, false)
+	time.Sleep(StatusInterval + time.Second)
+	st, _ := readStatus(t, h.statusPath)
+	if st.UpdatedUnix != idle.UpdatedUnix {
+		t.Fatal("idle status rewritten before idle IPC interval")
+	}
+}
+
+func TestThroughputPair(t *testing.T) {
+	p := testnet.NewThroughputPair(t)
+	o := p.Client.Obfuscation
+	if o.S4 == 0 || o.S1 != o.S4 || o.S2 != o.S4 || o.S3 != o.S4 {
+		t.Fatal("throughput fixture needs a common message type offset")
+	}
+	if !o.RandomTrailers || o.HeaderProtectionKey == "" || o.ContentPaddingAddition == "" ||
+		!strings.Contains(o.H1, "-") || !strings.Contains(o.H4, "-") {
+		t.Fatal("throughput fixture must retain full AWG framing")
+	}
+	h := newHarnessFor(t, p)
+	c, rep, err := testnet.SocksConnect(h.socks, testnet.ServerIP, 80)
+	if err != nil || rep != 0 {
+		t.Fatalf("connect: %d %v", rep, err)
+	}
+	defer c.Close()
+	if err := c.SetDeadline(time.Now().Add(25 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(c, "GET /bulk HTTP/1.1\r\nHost: bulk\r\nConnection: close\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(c), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || resp.ContentLength != testnet.BulkBytes {
+		t.Fatalf("unexpected bulk response: %d, %d bytes", resp.StatusCode, resp.ContentLength)
+	}
+	want := bytes.Repeat([]byte("nukero"), 8192)
+	got := make([]byte, len(want))
+	for offset := 0; offset < testnet.BulkBytes; offset += len(got) {
+		n := min(len(got), testnet.BulkBytes-offset)
+		if _, err := io.ReadFull(resp.Body, got[:n]); err != nil || !bytes.Equal(got[:n], want[:n]) {
+			t.Fatalf("bulk mismatch at offset %d: %v", offset, err)
+		}
 	}
 }

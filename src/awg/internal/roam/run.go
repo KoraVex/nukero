@@ -57,8 +57,9 @@ type Tunnel interface {
 	UnansweredHandshakeSince() time.Time
 }
 
-// tick is how often Run re-evaluates the policy.
-const tick = 250 * time.Millisecond
+type handshakeStartNotifier interface {
+	HandshakeStarted() <-chan struct{}
+}
 
 // Run applies the Policy until ctx ends. netEvents and sendErrors may be nil.
 func Run(ctx context.Context, cfg Config, tun Tunnel, netEvents, sendErrors <-chan struct{}, logf func(string, ...any)) {
@@ -66,8 +67,54 @@ func Run(ctx context.Context, cfg Config, tun Tunnel, netEvents, sendErrors <-ch
 		logf = func(string, ...any) {}
 	}
 	p := NewPolicy(cfg)
-	t := time.NewTicker(tick)
-	defer t.Stop()
+
+	var handshakeEvents <-chan struct{}
+	if n, ok := tun.(handshakeStartNotifier); ok {
+		handshakeEvents = n.HandshakeStarted()
+	}
+
+	var timer *time.Timer
+	var timerCh <-chan time.Time
+
+	stopTimer := func() {
+		if timer != nil {
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+		}
+		timerCh = nil
+	}
+
+	armTimer := func(now, unanswered time.Time) {
+		if handshakeEvents != nil && !p.HasPending() && unanswered.IsZero() {
+			stopTimer()
+			return
+		}
+		d := p.NextCheckDelay(now, unanswered)
+		if timer == nil {
+			timer = time.NewTimer(d)
+		} else {
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			timer.Reset(d)
+		}
+		timerCh = timer.C
+	}
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
+
+	armTimer(time.Now(), tun.UnansweredHandshakeSince())
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -80,18 +127,19 @@ func Run(ctx context.Context, cfg Config, tun Tunnel, netEvents, sendErrors <-ch
 			p.NetworkChanged(time.Now())
 		case <-sendErrors:
 			p.SendFailed(time.Now())
-		case <-t.C:
+		case <-handshakeEvents:
+		case <-timerCh:
 		}
 		now := time.Now()
-		reason, due := p.Due(now, tun.UnansweredHandshakeSince())
-		if !due {
-			continue
+		unanswered := tun.UnansweredHandshakeSince()
+		if reason, due := p.Due(now, unanswered); due {
+			if err := tun.Rebind(); err != nil {
+				logf("awg: rebind (%s) failed: %v", reason, err)
+			} else {
+				logf("awg: socket rebound (%s)", reason)
+			}
+			p.Rebound(now, reason)
 		}
-		if err := tun.Rebind(); err != nil {
-			logf("awg: rebind (%s) failed: %v", reason, err)
-		} else {
-			logf("awg: socket rebound (%s)", reason)
-		}
-		p.Rebound(now, reason)
+		armTimer(time.Now(), tun.UnansweredHandshakeSince())
 	}
 }

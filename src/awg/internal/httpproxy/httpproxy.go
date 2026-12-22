@@ -14,11 +14,24 @@ import (
 	"net/http/httputil"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"nukero.local/awg/internal/upstream"
 )
+
+var (
+	connectOK    = []byte("HTTP/1.1 200 Connection Established\r\n\r\n")
+	proxyBufPool = &httpBufPool{
+		pool: sync.Pool{New: func() any { b := make([]byte, 32*1024); return &b }},
+	}
+)
+
+type httpBufPool struct{ pool sync.Pool }
+
+func (p *httpBufPool) Get() []byte  { return *(p.pool.Get().(*[]byte)) }
+func (p *httpBufPool) Put(b []byte) { p.pool.Put(&b) }
 
 // Server is the HTTP proxy.
 type Server struct {
@@ -61,6 +74,7 @@ func (s *Server) Serve(ln net.Listener) {
 			r.Out.Header.Del("Proxy-Connection")
 		},
 		Transport:     s.tr,
+		BufferPool:    proxyBufPool,
 		FlushInterval: -1,
 		ErrorLog:      log.New(io.Discard, "", 0),
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -147,7 +161,7 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	s.tunnels.Add(1)
 	defer s.tunnels.Add(-1)
 	_ = conn.SetDeadline(time.Time{})
-	if _, err := conn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n")); err != nil {
+	if _, err := conn.Write(connectOK); err != nil {
 		_ = conn.Close()
 		_ = out.Close()
 		return

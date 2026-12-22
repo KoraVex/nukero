@@ -2,6 +2,39 @@ import SwiftUI
 import AppKit
 import NukeroSchema
 
+/// Keep only the newest queued filter while a snapshot is being aggregated.
+@MainActor
+final class TrafficAggregationQueue {
+    private var running = false
+    private var pending: (() async -> Void)?
+    private var revision: UInt64 = 0
+
+    func submit<Result: Sendable>(_ work: @escaping @Sendable () -> Result,
+                                  apply: @escaping @MainActor (Result) -> Void) {
+        revision &+= 1
+        let request = revision
+        pending = { [weak self] in
+            let result = await Task.detached(priority: .userInitiated, operation: work).value
+            guard self?.revision == request else { return }
+            apply(result)
+        }
+        guard !running else { return }
+        running = true
+        Task {
+            while let next = pending {
+                pending = nil
+                await next()
+            }
+            running = false
+        }
+    }
+
+    func cancel() {
+        revision &+= 1
+        pending = nil
+    }
+}
+
 /// Which programs use the network right now and which way they go.
 /// One row per program, unfolding to its sites; the route is shown as a badge and changed through the ⋯ menu.
 public struct TrafficMonitorView: View {
@@ -24,8 +57,9 @@ public struct TrafficMonitorView: View {
     @State private var isPaused: Bool = false
     @State private var frozenConnections: [ClashConnection] = []
     @State private var filteredCount: Int = 0
+    @State private var hasConnections: Bool = false
     @State private var groups: [AppTrafficGroup] = []
-    @State private var aggregationTask: Task<Void, Never>? = nil
+    @State private var aggregation = TrafficAggregationQueue()
     @State private var rates = TrafficRateTracker()
     @State private var expanded: Set<String> = []
     @State private var explained: Set<String> = []
@@ -37,6 +71,8 @@ public struct TrafficMonitorView: View {
     @State private var menuReveal: CGFloat = 0
     @State private var pageSize: CGSize = .zero
     @State private var headerMoreAnchor = TrafficMenuAnchor(page: .zero, stage: .zero)
+    @State private var isWindowVisible: Bool = true
+    @State private var isViewAppeared: Bool = false
 
     public init(vm: NukeroViewModel, onOpenApps: @escaping () -> Void = {}) {
         self.vm = vm
@@ -61,17 +97,22 @@ public struct TrafficMonitorView: View {
 
     // MARK: - Data
 
-    private func recompute() {
-        let source = isFrozen ? frozenConnections : monitor.connections
+    private func recompute(recordRates: Bool = false) {
+        guard isViewAppeared, isWindowVisible else { return }
+        let frozen = isFrozen
+        let source = frozen ? frozenConnections : monitor.connections
+        let sampleTime = Date()
         let filter = selectedFilter
         let query = searchText
-        aggregationTask?.cancel()
-        aggregationTask = Task {
-            let result = await Task.detached(priority: .userInitiated) { () -> (Int, [AppTrafficGroup]) in
-                let aggregated = TrafficAggregator.aggregate(connections: source, filter: filter, searchQuery: query)
-                return (aggregated.filtered.count, TrafficAppGrouping.groups(from: aggregated.grouped))
-            }.value
-            guard !Task.isCancelled else { return }
+        hasConnections = !source.isEmpty
+        aggregation.submit {
+            let totals = recordRates ? TrafficAppGrouping.totals(of: source) : nil
+            let aggregated = TrafficAggregator.aggregate(connections: source, filter: filter, searchQuery: query)
+            return (aggregated.filtered.count, TrafficAppGrouping.groups(from: aggregated.grouped), totals)
+        } apply: { result in
+            if let totals = result.2, !isFrozen {
+                rates.record(totals, at: sampleTime)
+            }
             filteredCount = result.0
             groups = result.1
         }
@@ -133,7 +174,11 @@ public struct TrafficMonitorView: View {
                 VStack(alignment: .leading, spacing: VGTokens.Spacing.sectionGap) {
                     metricsGrid
 
-                    TrafficHistoryCard(history: TrafficHistoryRecorder.shared.history, servers: vm.servers)
+                    TrafficHistoryCard(
+                        history: TrafficHistoryRecorder.shared.history,
+                        servers: vm.servers,
+                        revision: TrafficHistoryRecorder.shared.historyRevision
+                    )
 
                     HStack(spacing: 10) {
                         VGSearchField(L("Найти программу или сайт"), text: $searchText)
@@ -169,25 +214,40 @@ public struct TrafficMonitorView: View {
                     .onChange(of: geo.size) { _, size in pageSize = size }
             }
         )
+        .background(SakugaWindowVisibilityProbe(isWindowVisible: $isWindowVisible))
         .overlay(alignment: .topLeading) { menuLayer }
         .overlay(alignment: .bottom) { undoToast }
-        .onAppear {
-            if let url = vm.status.clashApiUrl, let secret = vm.status.clashApiSecret {
-                monitor.configure(url: url, secret: secret)
+        .onChange(of: isWindowVisible) { _, visible in
+            guard isViewAppeared else { return }
+            if visible {
+                if let url = vm.status.clashApiUrl, let secret = vm.status.clashApiSecret {
+                    monitor.configure(url: url, secret: secret)
+                }
+                monitor.startMonitoring(owner: "traffic")
+                recompute(recordRates: true)
+            } else {
+                aggregation.cancel()
+                monitor.stopMonitoring(owner: "traffic")
             }
-            monitor.startMonitoring()
-            rates.record(TrafficAppGrouping.totals(of: monitor.connections), at: Date())
-            recompute()
+        }
+        .onAppear {
+            isViewAppeared = true
+            if isWindowVisible {
+                if let url = vm.status.clashApiUrl, let secret = vm.status.clashApiSecret {
+                    monitor.configure(url: url, secret: secret)
+                }
+                monitor.startMonitoring(owner: "traffic")
+            }
+            recompute(recordRates: true)
         }
         .onDisappear {
-            aggregationTask?.cancel()
-            aggregationTask = nil
+            isViewAppeared = false
+            aggregation.cancel()
             monitor.stopMonitoring(owner: "traffic")
         }
         .onChange(of: monitor.connectionsVersion) { _, _ in
             guard !isFrozen else { return }
-            rates.record(TrafficAppGrouping.totals(of: monitor.connections), at: Date())
-            recompute()
+            recompute(recordRates: true)
         }
         .onChange(of: isFrozen) { _, frozen in
             if frozen {
@@ -233,59 +293,7 @@ public struct TrafficMonitorView: View {
     // MARK: - Tiles (kept as they were)
 
     private var metricsGrid: some View {
-        VGCard(padding: VGTokens.Spacing.cardPaddingCompact) {
-            HStack(spacing: 12) {
-                metricCard(
-                    title: L("Загрузка"),
-                    icon: "arrow.down.circle.fill",
-                    tint: VGTokens.Colors.accentPrimary,
-                    value: VGFormatters.formatSpeed(monitor.downloadSpeed),
-                    subtitle: L("Всего: %@", "\(VGFormatters.formatBytes(monitor.downloadTotal))")
-                )
-                Divider().overlay(SakugaTheme.divider)
-                metricCard(
-                    title: L("Отдача"),
-                    icon: "arrow.up.circle.fill",
-                    tint: VGTokens.Colors.accentSecondary,
-                    value: VGFormatters.formatSpeed(monitor.uploadSpeed),
-                    subtitle: L("Всего: %@", "\(VGFormatters.formatBytes(monitor.uploadTotal))")
-                )
-                Divider().overlay(SakugaTheme.divider)
-                metricCard(
-                    title: L("Соединения"),
-                    icon: "network",
-                    tint: VGTokens.Colors.statusProtected,
-                    value: "\(monitor.connections.count)",
-                    subtitle: L("Отфильтровано: %@", "\(filteredCount)")
-                )
-            }
-        }
-    }
-
-    private func metricCard(title: String, icon: String, tint: Color, value: String, subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(VGTokens.Typography.iconMedium)
-                    .foregroundStyle(tint)
-                    .accessibilityHidden(true)
-                Text(title)
-                    .font(VGTokens.Typography.captionEmphasis)
-                    .foregroundStyle(VGTokens.Colors.textSecondary)
-                Spacer()
-            }
-            Text(value)
-                .font(VGTokens.Typography.metricCompact)
-                .monospacedDigit()
-                .foregroundStyle(VGTokens.Colors.textPrimary)
-                .lineLimit(1)
-            Text(subtitle)
-                .font(VGTokens.Typography.caption)
-                .monospacedDigit()
-                .foregroundStyle(VGTokens.Colors.textSecondary)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        TrafficMetricsGrid(filteredCount: filteredCount)
     }
 
     // MARK: - List
@@ -307,14 +315,14 @@ public struct TrafficMonitorView: View {
             .foregroundStyle(SakugaTheme.dim)
             .lineLimit(1)
 
-            if !monitor.isConnected && monitor.connections.isEmpty && monitor.lastError == nil {
+            if !monitor.isConnected && !hasConnections && monitor.lastError == nil {
                 VGCard(padding: VGTokens.Spacing.cardPadding) {
                     VGLoadingStateView(
                         L("Подключаемся к туннелю…"),
                         paused: !vm.isProtectionActive || isPaused
                     )
                 }
-            } else if let err = monitor.lastError, monitor.connections.isEmpty {
+            } else if let err = monitor.lastError, !hasConnections {
                 VGErrorBanner(
                     message: L("Не удалось получить список соединений: %@", "\(err)"),
                     retryTitle: L("Повторить")
@@ -358,13 +366,14 @@ public struct TrafficMonitorView: View {
     }
 
     private func sites(of group: AppTrafficGroup) -> some View {
-        VStack(spacing: 0) {
+        let domains = userDomains
+        return LazyVStack(spacing: 0) {
             ForEach(group.sites) { site in
                 Rectangle().fill(SakugaTheme.divider.opacity(0.6)).frame(height: 1).padding(.leading, 62)
                 TrafficSiteRow(
                     group: group,
                     site: site,
-                    reason: reason(for: site),
+                    reason: reason(for: site, userDomains: domains),
                     showIPs: showIPs,
                     isExplained: explained.contains(site.id),
                     serverName: vm.status.activeServerName,
@@ -375,7 +384,7 @@ public struct TrafficMonitorView: View {
         .background(SakugaTheme.background.opacity(0.35))
     }
 
-    private func reason(for site: GroupedTrafficEntry) -> TrafficRouteReason {
+    private func reason(for site: GroupedTrafficEntry, userDomains: [String]) -> TrafficRouteReason {
         TrafficRouteReason.explain(
             rule: site.sampleConnection.rule,
             host: site.destinationHost,
@@ -647,5 +656,68 @@ public struct TrafficMonitorView: View {
                 recompute()
             }
         }
+    }
+}
+
+/// Isolated leaf view for the live speed/totals bar so 1 Hz `/traffic` updates do not
+/// trigger a full `TrafficMonitorView` body re-evaluation.
+private struct TrafficMetricsGrid: View {
+    let filteredCount: Int
+    private let monitor = TrafficMonitorService.shared
+
+    var body: some View {
+        VGCard(padding: VGTokens.Spacing.cardPaddingCompact) {
+            HStack(spacing: 12) {
+                metricCard(
+                    title: L("Загрузка"),
+                    icon: "arrow.down.circle.fill",
+                    tint: VGTokens.Colors.accentPrimary,
+                    value: VGFormatters.formatSpeed(monitor.downloadSpeed),
+                    subtitle: L("Всего: %@", "\(VGFormatters.formatBytes(monitor.downloadTotal))")
+                )
+                Divider().overlay(SakugaTheme.divider)
+                metricCard(
+                    title: L("Отдача"),
+                    icon: "arrow.up.circle.fill",
+                    tint: VGTokens.Colors.accentSecondary,
+                    value: VGFormatters.formatSpeed(monitor.uploadSpeed),
+                    subtitle: L("Всего: %@", "\(VGFormatters.formatBytes(monitor.uploadTotal))")
+                )
+                Divider().overlay(SakugaTheme.divider)
+                metricCard(
+                    title: L("Соединения"),
+                    icon: "network",
+                    tint: VGTokens.Colors.statusProtected,
+                    value: "\(monitor.connections.count)",
+                    subtitle: L("Отфильтровано: %@", "\(filteredCount)")
+                )
+            }
+        }
+    }
+
+    private func metricCard(title: String, icon: String, tint: Color, value: String, subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(VGTokens.Typography.iconMedium)
+                    .foregroundStyle(tint)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(VGTokens.Typography.captionEmphasis)
+                    .foregroundStyle(VGTokens.Colors.textSecondary)
+                Spacer()
+            }
+            Text(value)
+                .font(VGTokens.Typography.metricCompact)
+                .monospacedDigit()
+                .foregroundStyle(VGTokens.Colors.textPrimary)
+                .lineLimit(1)
+            Text(subtitle)
+                .font(VGTokens.Typography.caption)
+                .monospacedDigit()
+                .foregroundStyle(VGTokens.Colors.textSecondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

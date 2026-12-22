@@ -47,6 +47,7 @@ struct AppUpdateSheetView: View {
         .frame(width: 580)
         .background(SakugaTheme.background)
         .task {
+            if vm.updateNotice == .local { showDevTools = true }
             await Self.checkAllChannels(vm: vm, releaseUpdater: releaseUpdater)
         }
     }

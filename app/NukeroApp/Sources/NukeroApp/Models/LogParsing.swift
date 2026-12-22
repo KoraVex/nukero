@@ -56,11 +56,32 @@ public struct ParsedLog: Equatable, Sendable {
     public let entries: [LogEntry]
     /// The backend said the file is missing, empty or unreadable; the text explains why.
     public let unavailableReason: String?
+    public let errorCount: Int
+    public let warningCount: Int
+    public let lineCount: Int
+    public let lastDate: Date?
 
-    public var errorCount: Int { entries.filter { $0.level == .error }.reduce(0) { $0 + $1.repeatCount } }
-    public var warningCount: Int { entries.filter { $0.level == .warning }.reduce(0) { $0 + $1.repeatCount } }
-    public var lineCount: Int { entries.reduce(0) { $0 + $1.repeatCount } }
-    public var lastDate: Date? { entries.compactMap(\.date).max() }
+    public init(entries: [LogEntry], unavailableReason: String?) {
+        self.entries = entries
+        self.unavailableReason = unavailableReason
+        var errors = 0
+        var warnings = 0
+        var lines = 0
+        var latest: Date? = nil
+        for entry in entries {
+            let count = entry.repeatCount
+            lines += count
+            if entry.level == .error { errors += count }
+            else if entry.level == .warning { warnings += count }
+            if let d = entry.date, latest == nil || d > latest! {
+                latest = d
+            }
+        }
+        self.errorCount = errors
+        self.warningCount = warnings
+        self.lineCount = lines
+        self.lastDate = latest
+    }
 
     public static let empty = ParsedLog(entries: [], unavailableReason: nil)
 }
@@ -137,8 +158,11 @@ public enum LogParser {
     private static let errorWords = re(#"(?i)\b(error|fatal|panic|failed|failure|denied|leak)\b"#)
     private static let warningWords = re(#"(?i)\b(warn|warning)\b"#)
     private static let ansi = re(#"\x{1B}\[[0-9;?]*[ -/]*[@-~]"#)
+    private static let parseLock = NSLock()
 
     public static func parse(_ raw: String) -> ParsedLog {
+        parseLock.lock()
+        defer { parseLock.unlock() }
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty {
             return ParsedLog(entries: [], unavailableReason: "")

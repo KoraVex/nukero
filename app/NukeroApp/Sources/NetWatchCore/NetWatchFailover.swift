@@ -47,6 +47,11 @@ public protocol FailoverHost: NetWatchHost {
     var failoverBackupOrder: [String]? { get }
     /// Servers `failover.json` excludes from automatic failover.
     var failoverExcludedServers: [String] { get }
+    /// Optional targeted reachability check for a single server (used by failback to avoid pinging all servers).
+    /// Returning `nil` falls back to `runCLICapturing(["server", "ping", "--json"], ...)`.
+    func pingSingleServer(_ id: String) -> Bool?
+    /// Optional single-read snapshot of `failover.json` to avoid 3–5 separate file reads per tick.
+    func failoverSettingsSnapshot() -> FailoverSettings.SettingsSnapshot?
 }
 
 public extension FailoverHost {
@@ -54,6 +59,8 @@ public extension FailoverHost {
     var failoverSettingsGeneration: Int { 0 }
     var failoverBackupOrder: [String]? { nil }
     var failoverExcludedServers: [String] { [] }
+    func pingSingleServer(_ id: String) -> Bool? { nil }
+    func failoverSettingsSnapshot() -> FailoverSettings.SettingsSnapshot? { nil }
 }
 
 /// Fields of the 0644 `active_server.json` that failover uses.
@@ -63,8 +70,10 @@ struct ActiveServerMetadata: Decodable {
     var serverCount: Int?
     var engine: String?
 
+    private static let decoder = JSONDecoder()
+
     static func parse(_ data: Data?) -> ActiveServerMetadata {
-        guard let data, let meta = try? JSONDecoder().decode(ActiveServerMetadata.self, from: data) else {
+        guard let data, let meta = try? decoder.decode(ActiveServerMetadata.self, from: data) else {
             return ActiveServerMetadata()
         }
         return meta
@@ -80,6 +89,12 @@ public final class NetWatchFailover {
     private let host: FailoverHost
     /// The last monitoring state written to the log, so each transition is logged exactly once.
     private var loggedState: String?
+    /// Last idle signature published to `failover_state.json` so idle ticks don't rewrite the file every 30 s.
+    private var lastIdlePublishSignature: String?
+    /// Last steady-state `.healthy` publish timestamp + signature to coalesce identical healthy writes.
+    private var lastHealthyPublish: (at: Date, sig: String)?
+    private static let healthyPublishInterval: TimeInterval = 180
+    private static let pingDecoder = JSONDecoder()
 
     public init(host: FailoverHost, policy: FailoverPolicy = FailoverPolicy()) {
         self.host = host
@@ -99,9 +114,15 @@ public final class NetWatchFailover {
         guard context.enabled, context.protectionWanted else {
             logState("idle (\(context.enabled ? "protection off or paused" : "disabled"))")
             monitor.suspend()
-            publish(context)
+            lastHealthyPublish = nil
+            let idleSig = "\(monitor.phase.rawValue)|\(context.activeServerId ?? "")|\(context.preferredServerId ?? "")"
+            if lastIdlePublishSignature != idleSig {
+                lastIdlePublishSignature = idleSig
+                publish(context)
+            }
             return monitor.policy.idleCheckInterval
         }
+        lastIdlePublishSignature = nil
         logState("monitoring the tunnel")
 
         let probe = host.probeTunnel()
@@ -109,13 +130,28 @@ public final class NetWatchFailover {
                                       startedAt: started, now: host.now, context: context)
         switch decision {
         case .none:
-            break
+            let now = host.now
+            if monitor.phase == .healthy, monitor.lastProbeOk == true {
+                let sig = "\(context.activeServerId ?? "")|\(context.preferredServerId ?? "")|\(context.settingsGeneration)|\(context.failbackEnabled)"
+                if let last = lastHealthyPublish,
+                   last.sig == sig,
+                   now.timeIntervalSince(last.at) < Self.healthyPublishInterval {
+                    break
+                }
+                lastHealthyPublish = (now, sig)
+            } else {
+                lastHealthyPublish = nil
+            }
+            publish(context)
         case .repairThenFailover:
+            lastHealthyPublish = nil
             handleOutage(context)
+            publish(readContext())
         case .checkFailback(let preferredId):
+            lastHealthyPublish = nil
             handleFailback(preferredId: preferredId, context: context)
+            publish(readContext())
         }
-        publish(readContext())
         let elapsed = host.now.timeIntervalSince(started)
         return max(1, monitor.probeInterval() - elapsed)
     }
@@ -170,9 +206,12 @@ public final class NetWatchFailover {
         publish(context)
         let failedId = context.activeServerId
         // The owner's order and exclusions are re-read every cycle, so a change applies to the next outage.
+        let settings = host.failoverSettingsSnapshot()
+        let excluded = settings?.excluded ?? host.failoverExcludedServers
+        let order = settings == nil ? host.failoverBackupOrder : settings?.order
         let candidates = FailoverMonitor.candidates(
             pingServers(), activeId: failedId, failedEngine: context.engine,
-            excluding: Set(host.failoverExcludedServers), order: host.failoverBackupOrder
+            excluding: Set(excluded), order: order
         )
         // What this cycle was decided on. Only our own successful activations move it (active server id);
         // nothing is re-read into it, so a change made by someone else during a ping or verify stays visible.
@@ -205,7 +244,8 @@ public final class NetWatchFailover {
     // MARK: - Failback
 
     private func handleFailback(preferredId: String, context: FailoverContext) {
-        let reachable = pingServers().first(where: { $0.id == preferredId })?.reachable ?? false
+        let reachable = host.pingSingleServer(preferredId)
+            ?? (pingServers().first(where: { $0.id == preferredId })?.reachable ?? false)
         guard monitor.failbackProbe(reachable: reachable, now: host.now) else {
             if reachable {
                 host.log("Failover: preferred server answers, confirming before switching back")
@@ -289,7 +329,7 @@ public final class NetWatchFailover {
     private func pingServers() -> [ServerPingEntry] {
         let result = host.runCLICapturing(["server", "ping", "--json"], stdin: nil, timeout: 40)
         guard result.succeeded else { return [] }
-        return (try? JSONDecoder().decode([ServerPingEntry].self, from: result.stdout)) ?? []
+        return (try? Self.pingDecoder.decode([ServerPingEntry].self, from: result.stdout)) ?? []
     }
 
     private func verifyTunnel() -> Bool {
@@ -307,20 +347,43 @@ public final class NetWatchFailover {
     // MARK: - State
 
     func readContext() -> FailoverContext {
+        let desiredOn = host.isDesiredStateOn
+        let captive = host.isCaptivePauseActive
+        let snap = host.failoverSettingsSnapshot()
+        let enabled = snap?.enabled ?? host.isFailoverEnabled
+        let failbackEnabled = snap?.failback ?? host.isFailbackEnabled
+        let generation = snap?.generation ?? host.failoverSettingsGeneration
+        let protectionWanted = host.isCLIExecutable && desiredOn && !captive
+        if !enabled || !protectionWanted {
+            return FailoverContext(
+                enabled: enabled,
+                protectionWanted: protectionWanted,
+                hasNetwork: false,
+                activeServerId: nil,
+                preferredServerId: nil,
+                serverCount: 0,
+                engine: nil,
+                isLowPowerMode: false,
+                failbackEnabled: failbackEnabled,
+                settingsGeneration: generation,
+                desiredStateOn: desiredOn,
+                captivePauseActive: captive
+            )
+        }
         let meta = ActiveServerMetadata.parse(host.activeServerMetadata)
         return FailoverContext(
-            enabled: host.isFailoverEnabled,
-            protectionWanted: host.isCLIExecutable && host.isDesiredStateOn && !host.isCaptivePauseActive,
+            enabled: enabled,
+            protectionWanted: protectionWanted,
             hasNetwork: host.hasPrimaryNetwork,
             activeServerId: meta.activeServerId,
             preferredServerId: meta.preferredServerId ?? meta.activeServerId,
             serverCount: meta.serverCount ?? 0,
             engine: meta.engine,
             isLowPowerMode: host.isLowPowerMode,
-            failbackEnabled: host.isFailbackEnabled,
-            settingsGeneration: host.failoverSettingsGeneration,
-            desiredStateOn: host.isDesiredStateOn,
-            captivePauseActive: host.isCaptivePauseActive
+            failbackEnabled: failbackEnabled,
+            settingsGeneration: generation,
+            desiredStateOn: desiredOn,
+            captivePauseActive: captive
         )
     }
 

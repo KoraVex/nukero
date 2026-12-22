@@ -213,6 +213,35 @@ public enum BackupArchive {
         func physicalDefaultInterface() -> String? { nil }
     }
 
+    /// Hand out ascending indices. Once an error arrives all smaller indices
+    /// are already in flight or complete. Wait for those before reporting it.
+    static func validateInOrder(count: Int, validate: (Int) throws -> Void) throws {
+        let lock = NSLock()
+        var next = 0
+        var failure: (index: Int, error: Error)?
+        DispatchQueue.concurrentPerform(iterations: min(count, 8)) { _ in
+            while true {
+                lock.lock()
+                guard next < count, failure == nil else {
+                    lock.unlock()
+                    return
+                }
+                let index = next
+                next += 1
+                lock.unlock()
+                do {
+                    try validate(index)
+                } catch {
+                    lock.lock()
+                    if index < (failure?.index ?? count) { failure = (index, error) }
+                    lock.unlock()
+                    return
+                }
+            }
+        }
+        if let failure { throw failure.error }
+    }
+
     /// Validates a restored `servers.json` with the same parsers and validators as `server import`:
     /// Xray profiles go through `ServerProfileBuilder.parseXrayServerJSON` (protocol whitelist, single proxy
     /// outbound, ports, VLESS encryption, proxy host policy) plus `xray run -test`; AmneziaWG profiles through
@@ -264,7 +293,8 @@ public enum BackupArchive {
         let subIds = Set(subscriptions.compactMap { $0["id"]?.stringValue })
 
         let allowedOutbounds: Set<String> = ["vless", "vmess", "trojan", "shadowsocks", "socks", "http", "hysteria", "blackhole"]
-        for srv in servers {
+
+        func validateSingleServer(_ srv: [String: JSONValue]) throws {
             let name = srv["name"]?.stringValue ?? srv["id"]?.stringValue ?? "Unnamed"
             if UpstreamEngineRegistry.engineForServer(.object(srv)) == .amneziaWG {
                 let daemonCfg: [String: JSONValue]
@@ -338,6 +368,12 @@ public enum BackupArchive {
                     throw BackupError.invalidServerInBackup("'\(name)': \(error)")
                 }
             }
+        }
+
+        if runner.allowsConcurrentCommands && servers.count > 1 {
+            try validateInOrder(count: servers.count) { try validateSingleServer(servers[$0]) }
+        } else {
+            for srv in servers { try validateSingleServer(srv) }
         }
 
         for key in ["activeId", "preferredId"] {

@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug, leak, or unexpected behavior in Nukero
+description: Report a non-sensitive bug or unexpected behavior in Nukero
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -13,7 +13,7 @@ body:
     id: version
     attributes:
       label: Nukero version
-      description: Shown in the sidebar or via `cat /Applications/Nukero.app/Contents/Info.plist`
+      description: See Settings → About or run `plutil -extract CFBundleShortVersionString raw /Applications/Nukero.app/Contents/Info.plist`
       placeholder: "e.g. 1.0.0"
     validations:
       required: true
@@ -31,7 +31,7 @@ body:
     attributes:
       label: Upstream engine
       options:
-        - Xray-core (VLESS / Trojan / VMess / Shadowsocks)
+        - Xray-core (VLESS / Trojan / VMess / Shadowsocks / Hysteria 2 / SOCKS5 / HTTP)
         - AmneziaWG 3.1 / WireGuard
         - Both / Failover
         - Not sure / N/A

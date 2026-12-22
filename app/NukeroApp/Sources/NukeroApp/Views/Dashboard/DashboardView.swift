@@ -10,6 +10,7 @@ public struct DashboardView: View {
     /// Observed so turning warnings off in the menu bar hides the banner at once.
     @AppStorage(SubscriptionAlertNotifier.enabledKey) private var warnAboutSubscriptionExpiry: Bool = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isWindowVisuallyVisible) private var isWindowVisuallyVisible
     @State private var showingServerPicker: Bool = false
     @State private var isHoveringServer: Bool = false
     @State private var showingTechDetails: Bool = false
@@ -18,7 +19,6 @@ public struct DashboardView: View {
     @State private var contentWidth: CGFloat = 0
     private static let sideBySideMinWidth: CGFloat = 700
     private static let factsRowMinWidth: CGFloat = 560
-    private let monitor = TrafficMonitorService.shared
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -177,8 +177,13 @@ public struct DashboardView: View {
                                 .font(VGTokens.Typography.sectionTitle)
                                 .foregroundStyle(VGTokens.Colors.textPrimary)
                             if let pauseEnd = vm.pauseEndDate, isPaused {
-                                TimelineView(.periodic(from: .now, by: 1.0)) { context in
-                                    let countdown = VGFormatters.formatCountdown(until: pauseEnd, now: context.date) ?? "00:00"
+                                if isWindowVisuallyVisible {
+                                    TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                                        let countdown = VGFormatters.formatCountdown(until: pauseEnd, now: context.date) ?? "00:00"
+                                        VGStatusBadge(L("Пауза %@", "\(countdown)"), tone: .warning, showDot: true)
+                                    }
+                                } else {
+                                    let countdown = VGFormatters.formatCountdown(until: pauseEnd, now: Date()) ?? "00:00"
                                     VGStatusBadge(L("Пауза %@", "\(countdown)"), tone: .warning, showDot: true)
                                 }
                             }
@@ -305,7 +310,7 @@ public struct DashboardView: View {
     private var serverPickerList: some View {
         VStack(alignment: .leading, spacing: 2) {
             ScrollView {
-                VStack(spacing: 2) {
+                LazyVStack(spacing: 2) {
                     ForEach(vm.servers) { server in
                         let isActive = server.id == vm.activeServer?.id
                         Button {
@@ -406,8 +411,22 @@ public struct DashboardView: View {
     private var sessionFact: some View {
         VStack(alignment: .leading, spacing: 2) {
             factLabel(L("Сессия"))
-            TimelineView(.periodic(from: .now, by: 1.0)) { context in
-                Text(vm.protectionSessionStart.map { VGFormatters.formatElapsed(since: $0, now: context.date) } ?? "—")
+            if let start = vm.protectionSessionStart {
+                if isWindowVisuallyVisible {
+                    TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                        Text(VGFormatters.formatElapsed(since: start, now: context.date))
+                            .font(VGTokens.Typography.monoBody.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(VGTokens.Colors.textPrimary)
+                    }
+                } else {
+                    Text(VGFormatters.formatElapsed(since: start, now: Date()))
+                        .font(VGTokens.Typography.monoBody.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(VGTokens.Colors.textPrimary)
+                }
+            } else {
+                Text("—")
                     .font(VGTokens.Typography.monoBody.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(VGTokens.Colors.textPrimary)
@@ -418,138 +437,12 @@ public struct DashboardView: View {
 
     // MARK: - Internet
 
-    private static let shareColors: [Color] = [
-        SakugaTheme.primary, SakugaTheme.accent, VGTokens.Colors.statusProtected,
-    ]
-
     private var internetCard: some View {
-        let ledger = monitor.ledger
-        let top = ledger.topApps(3)
-        let total = max(1, ledger.sessionTotal)
-        return VGCard(padding: VGTokens.Spacing.cardPadding) {
-            VStack(alignment: .leading, spacing: VGPrimitives.Space.s12) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(L("Интернет"))
-                        .font(VGTokens.Typography.sectionTitle)
-                        .foregroundStyle(VGTokens.Colors.textPrimary)
-                    Spacer()
-                    Text(L("скорость сейчас"))
-                        .font(VGTokens.Typography.caption)
-                        .foregroundStyle(VGTokens.Colors.textSecondary)
-                }
-
-                if vm.isProtectionActive {
-                    HStack(spacing: VGPrimitives.Space.s10) {
-                        speedTile(L("↓ Загрузка"), speed: monitor.downloadSpeed, history: ledger.downloadHistory, tint: SakugaTheme.primary)
-                        speedTile(L("↑ Отдача"), speed: monitor.uploadSpeed, history: ledger.uploadHistory, tint: SakugaTheme.accent)
-                    }
-
-                    Rectangle().fill(SakugaTheme.divider).frame(height: 1).accessibilityHidden(true)
-
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(L("За сессию %@", VGFormatters.formatBytes(ledger.sessionTotal)))
-                            .font(VGTokens.Typography.bodyEmphasis)
-                            .foregroundStyle(VGTokens.Colors.textPrimary)
-                        Spacer(minLength: VGPrimitives.Space.s8)
-                        Text(L("напрямую по правилам: %@", VGFormatters.formatBytes(ledger.directBytes)))
-                            .font(VGTokens.Typography.caption)
-                            .foregroundStyle(VGTokens.Colors.textSecondary)
-                            .lineLimit(1)
-                    }
-
-                    GeometryReader { geo in
-                        HStack(spacing: 2) {
-                            ForEach(Array(top.apps.enumerated()), id: \.element.id) { index, app in
-                                Rectangle()
-                                    .fill(Self.shareColors[index % Self.shareColors.count])
-                                    .frame(width: max(3, geo.size.width * CGFloat(app.bytes) / CGFloat(total)))
-                            }
-                            Rectangle().fill(SakugaTheme.softShadow)
-                        }
-                    }
-                    .frame(height: 10)
-                    .clipShape(Capsule(style: .continuous))
-                    .accessibilityHidden(true)
-
-                    VStack(spacing: VGPrimitives.Space.s4) {
-                        ForEach(Array(top.apps.enumerated()), id: \.element.id) { index, app in
-                            shareRow(app.name, bytes: app.bytes, color: Self.shareColors[index % Self.shareColors.count])
-                        }
-                        shareRow(top.apps.isEmpty ? L("Весь трафик") : L("Остальные"), bytes: top.rest, color: SakugaTheme.softShadow)
-                    }
-                    .help(L("Приложения считаются, пока окно Nukero открыто; остальное попадает в «Остальные»."))
-
-                    Spacer(minLength: 0)
-
-                    SakugaButton(
-                        L("Все программы и соединения"),
-                        systemImage: "chart.bar.xaxis",
-                        variant: .secondary,
-                        impact: .medium,
-                        fullWidth: true,
-                        compact: true
-                    ) {
-                        vm.requestedNavigationSection = .traffic
-                    }
-                } else {
-                    Text(L("Включите защиту, чтобы видеть скорость и трафик по приложениям."))
-                        .font(VGTokens.Typography.body)
-                        .foregroundStyle(VGTokens.Colors.textSecondary)
-                        .frame(maxWidth: .infinity, minHeight: 120, alignment: .center)
-                        .multilineTextAlignment(.center)
-                }
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
-        }
-    }
-
-    private func speedTile(_ title: String, speed: Int64, history: [Int64], tint: Color) -> some View {
-        let samples = Array(repeating: Int64(0), count: max(0, TrafficSessionLedger.historyLength - history.count)) + history
-        let peak = max(samples.max() ?? 0, 64 * 1024)
-        return VStack(alignment: .leading, spacing: VGPrimitives.Space.s6) {
-            Text(title)
-                .font(VGTokens.Typography.caption)
-                .foregroundStyle(VGTokens.Colors.textSecondary)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(VGFormatters.formatMbps(speed))
-                    .font(.system(.title2, design: .monospaced, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundStyle(VGTokens.Colors.textPrimary)
-                    .contentTransition(.numericText())
-                Text(L("Мбит/с"))
-                    .font(VGTokens.Typography.caption)
-                    .foregroundStyle(VGTokens.Colors.textSecondary)
-            }
-            HStack(alignment: .bottom, spacing: 2) {
-                ForEach(Array(samples.enumerated()), id: \.offset) { index, value in
-                    Capsule(style: .continuous)
-                        .fill(index == samples.count - 1 ? tint : tint.opacity(0.4))
-                        .frame(height: max(3, 26 * CGFloat(value) / CGFloat(peak)))
-                        .frame(maxWidth: .infinity)
-                }
-            }
-            .frame(height: 26, alignment: .bottom)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: history)
-            .accessibilityHidden(true)
-        }
-        .padding(VGPrimitives.Space.s10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: SakugaTheme.Metrics.controlRadius, style: .continuous).fill(SakugaTheme.surface2))
-        .accessibilityElement(children: .combine)
-    }
-
-    private func shareRow(_ name: String, bytes: Int64, color: Color) -> some View {
-        HStack(spacing: VGPrimitives.Space.s8) {
-            RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(color).frame(width: 9, height: 9)
-                .accessibilityHidden(true)
-            Text(name)
-                .font(VGTokens.Typography.body)
-                .foregroundStyle(VGTokens.Colors.textPrimary)
-                .lineLimit(1)
-            Spacer(minLength: VGPrimitives.Space.s8)
-            Text(VGFormatters.formatBytes(bytes))
-                .font(VGTokens.Typography.monoCaption)
-                .foregroundStyle(VGTokens.Colors.textSecondary)
+        DashboardInternetCard(
+            isProtectionActive: vm.isProtectionActive,
+            reduceMotion: reduceMotion
+        ) {
+            vm.requestedNavigationSection = .traffic
         }
     }
 
@@ -651,8 +544,15 @@ public struct DashboardView: View {
                 Text(verdict.title)
                     .font(.system(.title3, design: .rounded, weight: .heavy))
                     .foregroundStyle(verdict.color)
-                TimelineView(.periodic(from: .now, by: 30)) { context in
-                    Text(auditCaption(now: context.date))
+                if vm.lastAudit != nil && isWindowVisuallyVisible {
+                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                        Text(auditCaption(now: context.date))
+                            .font(VGTokens.Typography.caption)
+                            .foregroundStyle(VGTokens.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    Text(auditCaption(now: Date()))
                         .font(VGTokens.Typography.caption)
                         .foregroundStyle(VGTokens.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -799,6 +699,172 @@ public struct DashboardView: View {
             vm.showToast(L("Отчёт о сбое отправлен (%@). Спасибо!", "\(count)"), isError: false)
         } else {
             vm.showToast(L("Не удалось отправить отчёт о сбое, повторю позже."), isError: false)
+        }
+    }
+}
+
+/// Isolated leaf view for the Overview's «Интернет» card so 1–2 Hz speed and ledger ticks
+/// never force a re-render of `DashboardView`. Speed tiles and session spend are further split
+/// into separate subviews so 1 Hz speed ticks don't re-diff the session app breakdown.
+private struct DashboardInternetCard: View {
+    let isProtectionActive: Bool
+    let reduceMotion: Bool
+    let onOpenTraffic: () -> Void
+
+    var body: some View {
+        VGCard(padding: VGTokens.Spacing.cardPadding) {
+            VStack(alignment: .leading, spacing: VGPrimitives.Space.s12) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(L("Интернет"))
+                        .font(VGTokens.Typography.sectionTitle)
+                        .foregroundStyle(VGTokens.Colors.textPrimary)
+                    Spacer()
+                    Text(L("скорость сейчас"))
+                        .font(VGTokens.Typography.caption)
+                        .foregroundStyle(VGTokens.Colors.textSecondary)
+                }
+
+                if isProtectionActive {
+                    DashboardSpeedTilesRow()
+
+                    Rectangle().fill(SakugaTheme.divider).frame(height: 1).accessibilityHidden(true)
+
+                    DashboardSessionSpendSection()
+
+                    Spacer(minLength: 0)
+
+                    SakugaButton(
+                        L("Все программы и соединения"),
+                        systemImage: "chart.bar.xaxis",
+                        variant: .secondary,
+                        impact: .medium,
+                        fullWidth: true,
+                        compact: true,
+                        action: onOpenTraffic
+                    )
+                } else {
+                    Text(L("Включите защиту, чтобы видеть скорость и трафик по приложениям."))
+                        .font(VGTokens.Typography.body)
+                        .foregroundStyle(VGTokens.Colors.textSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 120, alignment: .center)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+        }
+    }
+}
+
+private struct DashboardSpeedTilesRow: View {
+    private let monitor = TrafficMonitorService.shared
+
+    var body: some View {
+        HStack(spacing: VGPrimitives.Space.s10) {
+            speedTile(L("↓ Загрузка"), speed: monitor.downloadSpeed, history: monitor.downloadSpeedHistory, tint: SakugaTheme.primary)
+            speedTile(L("↑ Отдача"), speed: monitor.uploadSpeed, history: monitor.uploadSpeedHistory, tint: SakugaTheme.accent)
+        }
+    }
+
+    private func speedTile(_ title: String, speed: Int64, history: [Int64], tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: VGPrimitives.Space.s6) {
+            Text(title)
+                .font(VGTokens.Typography.caption)
+                .foregroundStyle(VGTokens.Colors.textSecondary)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(VGFormatters.formatMbps(speed))
+                    .font(.system(.title2, design: .monospaced, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(VGTokens.Colors.textPrimary)
+                    .contentTransition(.numericText())
+                Text(L("Мбит/с"))
+                    .font(VGTokens.Typography.caption)
+                    .foregroundStyle(VGTokens.Colors.textSecondary)
+            }
+            Canvas { context, size in
+                let totalBars = TrafficSessionLedger.historyLength
+                guard totalBars > 0, size.width > 0, size.height > 0 else { return }
+                let padCount = max(0, totalBars - history.count)
+                let peak = max(history.max() ?? 0, 64 * 1024)
+                let spacing: CGFloat = 2
+                let barWidth = max(1, (size.width - spacing * CGFloat(totalBars - 1)) / CGFloat(totalBars))
+                for index in 0..<totalBars {
+                    let value: Int64 = index < padCount ? 0 : history[index - padCount]
+                    let h = max(3, size.height * CGFloat(value) / CGFloat(peak))
+                    let x = CGFloat(index) * (barWidth + spacing)
+                    let rect = CGRect(x: x, y: size.height - h, width: barWidth, height: h)
+                    let path = Path(roundedRect: rect, cornerRadius: barWidth / 2)
+                    context.fill(path, with: .color(index == totalBars - 1 ? tint : tint.opacity(0.4)))
+                }
+            }
+            .frame(height: 26)
+            .accessibilityHidden(true)
+        }
+        .padding(VGPrimitives.Space.s10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: SakugaTheme.Metrics.controlRadius, style: .continuous).fill(SakugaTheme.surface2))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct DashboardSessionSpendSection: View {
+    private let monitor = TrafficMonitorService.shared
+
+    private static let shareColors: [Color] = [
+        SakugaTheme.primary, SakugaTheme.accent, VGTokens.Colors.statusProtected,
+    ]
+
+    var body: some View {
+        let ledger = monitor.ledger
+        let top = ledger.topApps(3)
+        let total = max(1, ledger.sessionTotal)
+        VStack(alignment: .leading, spacing: VGPrimitives.Space.s12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(L("За сессию %@", VGFormatters.formatBytes(ledger.sessionTotal)))
+                    .font(VGTokens.Typography.bodyEmphasis)
+                    .foregroundStyle(VGTokens.Colors.textPrimary)
+                Spacer(minLength: VGPrimitives.Space.s8)
+                Text(L("напрямую по правилам: %@", VGFormatters.formatBytes(ledger.directBytes)))
+                    .font(VGTokens.Typography.caption)
+                    .foregroundStyle(VGTokens.Colors.textSecondary)
+                    .lineLimit(1)
+            }
+
+            GeometryReader { geo in
+                HStack(spacing: 2) {
+                    ForEach(Array(top.apps.enumerated()), id: \.element.id) { index, app in
+                        Rectangle()
+                            .fill(Self.shareColors[index % Self.shareColors.count])
+                            .frame(width: max(3, geo.size.width * CGFloat(app.bytes) / CGFloat(total)))
+                    }
+                    Rectangle().fill(SakugaTheme.softShadow)
+                }
+            }
+            .frame(height: 10)
+            .clipShape(Capsule(style: .continuous))
+            .accessibilityHidden(true)
+
+            VStack(spacing: VGPrimitives.Space.s4) {
+                ForEach(Array(top.apps.enumerated()), id: \.element.id) { index, app in
+                    shareRow(app.name, bytes: app.bytes, color: Self.shareColors[index % Self.shareColors.count])
+                }
+                shareRow(top.apps.isEmpty ? L("Весь трафик") : L("Остальные"), bytes: top.rest, color: SakugaTheme.softShadow)
+            }
+            .help(L("Приложения считаются, пока окно Nukero открыто; остальное попадает в «Остальные»."))
+        }
+    }
+
+    private func shareRow(_ name: String, bytes: Int64, color: Color) -> some View {
+        HStack(spacing: VGPrimitives.Space.s8) {
+            RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(color).frame(width: 9, height: 9)
+                .accessibilityHidden(true)
+            Text(name)
+                .font(VGTokens.Typography.body)
+                .foregroundStyle(VGTokens.Colors.textPrimary)
+                .lineLimit(1)
+            Spacer(minLength: VGPrimitives.Space.s8)
+            Text(VGFormatters.formatBytes(bytes))
+                .font(VGTokens.Typography.monoCaption)
+                .foregroundStyle(VGTokens.Colors.textSecondary)
         }
     }
 }

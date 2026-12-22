@@ -8,7 +8,7 @@ public struct ToastView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
 
-    @State private var stageRect: CGRect = .zero
+    @State private var stageRect = StageFrameBox()
     @State private var slideX: CGFloat = -220
     @State private var stretchX: CGFloat = 1.28
     @State private var stretchY: CGFloat = 0.82
@@ -45,7 +45,7 @@ public struct ToastView: View {
         )
         .scaleEffect(x: stretchX, y: stretchY)
         .offset(x: slideX)
-        .sakugaStageFrame($stageRect)
+        .sakugaStageFrame(stageRect)
         .onAppear {
             let calm = quietMode || reduceMotion
             if calm {
@@ -66,7 +66,7 @@ public struct ToastView: View {
                 didFireLand = true
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 140_000_000)
-                    fx?.triggerToastLand(rect: stageRect, isError: isError)
+                    fx?.triggerToastLand(rect: stageRect.rect, isError: isError)
                 }
             }
         }

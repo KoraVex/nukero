@@ -74,7 +74,7 @@ public struct PingSettings: Codable, Equatable, Sendable {
     // Mirrors `XrayURLProber` (pinned equal by `PingSettingsBudgetTests`) so the app, the root
     // CLI and the worker agree on how long a ping may take for a chosen timeout.
 
-    public static let urlTestBatchSize = 16
+    public static let urlTestBatchSize = 32
     public static let xrayStartupWait: TimeInterval = 2.0
     public static let coldAttempts = 2
     public static let warmProbeTimeout: TimeInterval = 2.5

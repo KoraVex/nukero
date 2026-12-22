@@ -11,6 +11,19 @@ import NukeroSchema
 /// JSON response line to stdout.
 signal(SIGPIPE, SIG_IGN)
 
+// Raise soft RLIMIT_NOFILE so concurrent Xray URL-test batches never hit EMFILE.
+do {
+    var rl = rlimit()
+    if getrlimit(RLIMIT_NOFILE, &rl) == 0 {
+        let target: rlim_t = 4096
+        let desired = min(target, rl.rlim_max)
+        if rl.rlim_cur < desired {
+            rl.rlim_cur = desired
+            _ = setrlimit(RLIMIT_NOFILE, &rl)
+        }
+    }
+}
+
 private func emitJSON(_ value: JSONValue) {
     if let data = try? value.encodeData(pretty: false, sortedKeys: true) {
         var line = data

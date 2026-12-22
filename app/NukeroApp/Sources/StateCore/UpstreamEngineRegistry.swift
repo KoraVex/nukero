@@ -179,27 +179,40 @@ public enum UpstreamEngineRegistry {
         paths: NukeroPaths = .system,
         runner: CommandRunner = BoundedProcess()
     ) -> (ok: Bool, error: String) {
+        // A KeepAlive job may have no PID while launchd schedules its restart.
+        // Always complete disable + bootout before enabling another GID 889 job.
         for other in otherEngines(than: engine) {
-            stopEngine(other, disable: true, paths: paths, runner: runner)
+            let stopped = stopEngine(other, paths: paths, runner: runner)
+            guard stopped.ok else { return stopped }
         }
-        let s = spec(for: engine, paths: paths)
-        LogRotation.rotateDaemonLogIfNeeded(path: s.logPath, ownerUser: "_nukero_proxy", groupName: "nukero-proxy")
+        let spec = spec(for: engine, paths: paths)
+        LogRotation.rotateDaemonLogIfNeeded(path: spec.logPath, ownerUser: "_nukero_proxy", groupName: "nukero-proxy")
         let svc = engineService(engine, paths: paths)
-        Launchctl.setServiceEnabled(svc, enabled: true, runner: runner)
-        return Launchctl.startOrRestart(service: svc, plistPath: s.plistPath, timeout: timeout, runner: runner)
+        guard runner.run(Launchctl.binary, ["enable", svc], timeout: 10).succeeded else {
+            return (false, "launchctl enable failed for \(svc)")
+        }
+        return Launchctl.startOrRestart(service: svc, plistPath: spec.plistPath, timeout: timeout, runner: runner)
     }
 
+    @discardableResult
     public static func stopEngine(
         _ engine: UpstreamEngineKind,
         disable: Bool = true,
         paths: NukeroPaths = .system,
         runner: CommandRunner = BoundedProcess()
-    ) {
+    ) -> (ok: Bool, error: String) {
         let svc = engineService(engine, paths: paths)
-        if disable {
-            Launchctl.setServiceEnabled(svc, enabled: false, runner: runner)
+        if disable && !runner.run(Launchctl.binary, ["disable", svc], timeout: 10).succeeded {
+            return (false, "launchctl disable failed for \(svc)")
         }
-        Launchctl.bootout(service: svc, timeout: 15, runner: runner)
+        let result = runner.run(Launchctl.binary, ["bootout", svc], timeout: 15)
+        if result.succeeded { return (true, "") }
+        if !result.timedOut {
+            // bootout also fails when the job has already been removed.
+            let probe = runner.run(Launchctl.binary, ["print", svc], timeout: 5)
+            if !probe.timedOut && probe.status == 113 { return (true, "") }
+        }
+        return (false, "Could not confirm launchctl bootout for \(svc)")
     }
 
     public static func killEngineProcesses(paths: NukeroPaths = .system, runner: CommandRunner = BoundedProcess()) {

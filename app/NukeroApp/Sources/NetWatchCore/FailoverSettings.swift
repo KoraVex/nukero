@@ -160,24 +160,43 @@ public enum FailoverSettings {
         return (order, excluded)
     }
 
+    public struct SettingsSnapshot: Equatable, Sendable {
+        public let enabled: Bool
+        public let failback: Bool
+        public let generation: Int
+        public let order: [String]?
+        public let excluded: [String]
+    }
+
+    /// Reads `failover.json` once and extracts all fields instead of parsing the file 4–5 times.
+    public static func readSnapshot(paths: NukeroPaths = .system, settingsPath: String? = nil) -> SettingsSnapshot {
+        let target = settingsPath ?? paths.failoverSettingsPath
+        guard let obj = readObject(path: target) else {
+            return SettingsSnapshot(enabled: true, failback: true, generation: 0, order: nil, excluded: [])
+        }
+        let enabled: Bool = if case .bool(let flag)? = obj["enabled"] { flag } else { true }
+        let failback: Bool = if case .bool(let flag)? = obj["failback"] { flag } else { true }
+        let generation: Int = if case .int(let n)? = obj["generation"], n >= 0 { Int(n) } else { 0 }
+        let order: [String]? = if case .array(let items)? = obj["order"] { sanitizeIds(items) } else { nil }
+        let excluded: [String] = if case .array(let items)? = obj["excluded"] { sanitizeIds(items) } else { [] }
+        return SettingsSnapshot(enabled: enabled, failback: failback, generation: generation, order: order, excluded: excluded)
+    }
+
     private struct Settings {
         var enabled: Bool
         var failback: Bool
+        var generation: Int
         var order: [String]?
         var excluded: [String]
     }
 
     private static func readSettings(_ target: String) -> Settings {
-        Settings(
-            enabled: readEnabled(settingsPath: target),
-            failback: readFailback(settingsPath: target),
-            order: readOrder(settingsPath: target),
-            excluded: readExcluded(settingsPath: target)
-        )
+        let snap = readSnapshot(settingsPath: target)
+        return Settings(enabled: snap.enabled, failback: snap.failback, generation: snap.generation, order: snap.order, excluded: snap.excluded)
     }
 
     private static func write(_ settings: Settings, to target: String) throws {
-        let generation = ActivationExpectation.readSettingsGeneration(path: target) + 1
+        let generation = settings.generation + 1
         let payload: JSONValue = .object([
             "enabled": .bool(settings.enabled),
             "failback": .bool(settings.failback),
@@ -219,10 +238,10 @@ public enum FailoverSettings {
         return flag
     }
 
-    /// Atomically publish `failover_state.json` (`0644 root:wheel`).
+    /// Atomically publish `failover_state.json` (`0644 root:wheel`, volatile `/var/run` without `fsync`).
     public static func publishState(_ data: Data, paths: NukeroPaths = .system, statePath: String? = nil) throws {
         let target = statePath ?? paths.failoverStatePath
-        try AtomicFile.write(data, to: target, mode: 0o644)
+        try AtomicFile.write(data, to: target, mode: 0o644, sync: false)
     }
 
     /// Read and sanitize `failover_state.json` published by `nukero-netwatch`, preserving explicit `null`s
@@ -320,16 +339,13 @@ public enum FailoverSettings {
         settingsPath: String? = nil,
         statePath: String? = nil
     ) -> JSONValue {
-        let enabled = readEnabled(paths: paths, settingsPath: settingsPath)
-        let failback = readFailback(paths: paths, settingsPath: settingsPath)
+        let snap = readSnapshot(paths: paths, settingsPath: settingsPath)
         let state = readStateJSON(paths: paths, statePath: statePath)
-        let order = readOrder(paths: paths, settingsPath: settingsPath)
-        let excluded = readExcluded(paths: paths, settingsPath: settingsPath)
         return .object([
-            "enabled": .bool(enabled),
-            "failback": .bool(failback),
-            "order": order.map { .array($0.map(JSONValue.string)) } ?? .null,
-            "excluded": .array(excluded.map(JSONValue.string)),
+            "enabled": .bool(snap.enabled),
+            "failback": .bool(snap.failback),
+            "order": snap.order.map { .array($0.map(JSONValue.string)) } ?? .null,
+            "excluded": .array(snap.excluded.map(JSONValue.string)),
             "state": state ?? .null,
         ])
     }

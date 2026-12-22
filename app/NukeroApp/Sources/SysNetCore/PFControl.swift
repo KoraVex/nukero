@@ -97,24 +97,64 @@ public enum PFControl {
         return totalBlocked
     }
 
+    /// Lightweight check for whether the `nukero` PF anchor currently has any rules loaded (1 `pfctl` call).
+    public static func isAnchorLoaded(runner: CommandRunner = BoundedProcess()) -> Bool {
+        anchorPresence(runner: runner) == true
+    }
+
+    /// nil means that PF could not be inspected. Never report a verified shutdown in that case.
+    public static func anchorPresence(runner: CommandRunner = BoundedProcess()) -> Bool? {
+        let res = runner.runPrivileged(pfctl, ["-a", "nukero", "-s", "rules"], timeout: 5.0)
+        guard res.succeeded else { return nil }
+        return res.stdout.components(separatedBy: .newlines).contains {
+            let trimmed = $0.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !trimmed.isEmpty && !trimmed.hasPrefix("[")
+        }
+    }
+
     public static func getStatus(
         paths: NukeroPaths = .system,
         runner: CommandRunner = BoundedProcess()
     ) -> PFStatus {
         var status = PFStatus()
 
-        let resInfo = runner.runPrivileged(pfctl, ["-s", "info"], timeout: 5.0)
+        let resInfo: CommandOutput
+        let resSr: CommandOutput
+        let resRules: CommandOutput
+        let resEgress: CommandOutput
+
+        if runner.allowsConcurrentCommands {
+            let group = DispatchGroup()
+            let queue = DispatchQueue.global(qos: .userInitiated)
+            var _info = CommandOutput(status: -1, stdout: "")
+            var _sr = CommandOutput(status: -1, stdout: "")
+            var _rules = CommandOutput(status: -1, stdout: "")
+            var _egress = CommandOutput(status: -1, stdout: "")
+            group.enter(); queue.async { _info = runner.runPrivileged(pfctl, ["-s", "info"], timeout: 5.0); group.leave() }
+            group.enter(); queue.async { _sr = runner.runPrivileged(pfctl, ["-sr"], timeout: 5.0); group.leave() }
+            group.enter(); queue.async { _rules = runner.runPrivileged(pfctl, ["-a", "nukero", "-s", "rules", "-v"], timeout: 5.0); group.leave() }
+            group.enter(); queue.async { _egress = runner.runPrivileged(pfctl, ["-a", "nukero/egress", "-s", "rules"], timeout: 5.0); group.leave() }
+            group.wait()
+            resInfo = _info
+            resSr = _sr
+            resRules = _rules
+            resEgress = _egress
+        } else {
+            resInfo = runner.runPrivileged(pfctl, ["-s", "info"], timeout: 5.0)
+            resSr = runner.runPrivileged(pfctl, ["-sr"], timeout: 5.0)
+            resRules = runner.runPrivileged(pfctl, ["-a", "nukero", "-s", "rules", "-v"], timeout: 5.0)
+            resEgress = runner.runPrivileged(pfctl, ["-a", "nukero/egress", "-s", "rules"], timeout: 5.0)
+        }
+
         if resInfo.succeeded && resInfo.stdout.contains("Status: Enabled") {
             status.enabled = true
         }
 
-        let resSr = runner.runPrivileged(pfctl, ["-sr"], timeout: 5.0)
         status.mainAnchorLinked = resSr.succeeded && resSr.stdout.components(separatedBy: .newlines).contains {
             let rule = $0.trimmingCharacters(in: .whitespaces)
             return rule == "anchor \"nukero\"" || rule.hasPrefix("anchor \"nukero\" ")
         }
 
-        let resRules = runner.runPrivileged(pfctl, ["-a", "nukero", "-s", "rules", "-v"], timeout: 5.0)
         status.readable = resInfo.succeeded && resSr.succeeded && resRules.succeeded
             && (status.enabled || resInfo.stdout.contains("Status: Disabled"))
         if resRules.succeeded {
@@ -131,7 +171,6 @@ public enum PFControl {
             status.hasGlobalKillswitch = lines.contains { $0 == "block return out quick all" }
         }
 
-        let resEgress = runner.runPrivileged(pfctl, ["-a", "nukero/egress", "-s", "rules"], timeout: 5.0)
         let egressTrimmed = resEgress.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         if resEgress.succeeded && !egressTrimmed.isEmpty {
             let egLines = egressTrimmed
@@ -171,9 +210,27 @@ public enum PFControl {
     /// Unlike `getStatus`, a missing `anchor "nukero"` line in `/etc/pf.conf` does not count: only the
     /// loaded main ruleset decides whether the anchor is evaluated.
     public static func killSwitchHealth(runner: CommandRunner = BoundedProcess()) -> KillSwitchHealth {
-        let info = runner.runPrivileged(pfctl, ["-s", "info"], timeout: 5.0)
-        let main = runner.runPrivileged(pfctl, ["-sr"], timeout: 5.0)
-        let anchor = runner.runPrivileged(pfctl, ["-a", "nukero", "-s", "rules"], timeout: 5.0)
+        let info: CommandOutput
+        let main: CommandOutput
+        let anchor: CommandOutput
+        if runner.allowsConcurrentCommands {
+            let group = DispatchGroup()
+            let queue = DispatchQueue.global(qos: .utility)
+            var _info = CommandOutput(status: -1, stdout: "")
+            var _main = CommandOutput(status: -1, stdout: "")
+            var _anchor = CommandOutput(status: -1, stdout: "")
+            group.enter(); queue.async { _info = runner.runPrivileged(pfctl, ["-s", "info"], timeout: 5.0); group.leave() }
+            group.enter(); queue.async { _main = runner.runPrivileged(pfctl, ["-sr"], timeout: 5.0); group.leave() }
+            group.enter(); queue.async { _anchor = runner.runPrivileged(pfctl, ["-a", "nukero", "-s", "rules"], timeout: 5.0); group.leave() }
+            group.wait()
+            info = _info
+            main = _main
+            anchor = _anchor
+        } else {
+            info = runner.runPrivileged(pfctl, ["-s", "info"], timeout: 5.0)
+            main = runner.runPrivileged(pfctl, ["-sr"], timeout: 5.0)
+            anchor = runner.runPrivileged(pfctl, ["-a", "nukero", "-s", "rules"], timeout: 5.0)
+        }
         guard info.succeeded, main.succeeded, anchor.succeeded else {
             let failed = [("pfctl -s info", info), ("pfctl -sr", main), ("pfctl -a nukero -s rules", anchor)]
                 .filter { !$0.1.succeeded }
@@ -243,18 +300,87 @@ public enum PFControl {
         return (ipv4s, ipv6s)
     }
 
+    private static func extractNonTunnelInterfaceIPsNative() -> (ipv4s: [String], ipv6s: [String])? {
+        var ifaddrPtr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddrPtr) == 0, let first = ifaddrPtr else { return nil }
+        defer { freeifaddrs(first) }
+        var ipv4s: [String] = []
+        var ipv6s: [String] = []
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        while let current = cursor {
+            let ifa = current.pointee
+            if let namePtr = ifa.ifa_name, let addrPtr = ifa.ifa_addr {
+                let name = String(cString: namePtr)
+                if name != "lo0" && name != "utun99" {
+                    let family = Int32(addrPtr.pointee.sa_family)
+                    if family == AF_INET {
+                        var sin = addrPtr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
+                        var buf = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+                        if inet_ntop(AF_INET, &sin.sin_addr, &buf, socklen_t(INET_ADDRSTRLEN)) != nil {
+                            let ip = String(cString: buf)
+                            if isNonLoopbackIPv4(ip) && !ipv4s.contains(ip) {
+                                ipv4s.append(ip)
+                            }
+                        }
+                    } else if family == AF_INET6 {
+                        var sin6 = addrPtr.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { $0.pointee }
+                        var buf = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+                        if inet_ntop(AF_INET6, &sin6.sin6_addr, &buf, socklen_t(INET6_ADDRSTRLEN)) != nil {
+                            let ip = String(cString: buf)
+                            if isNonLoopbackNonLinkLocalIPv6(ip) && !ipv6s.contains(ip) {
+                                ipv6s.append(ip)
+                            }
+                        }
+                    }
+                }
+            }
+            cursor = ifa.ifa_next
+        }
+        return (ipv4s, ipv6s)
+    }
+
     /// Best-effort kill of existing PF states on physical interfaces (preserving `lo0` and `utun99`).
     public static func killNonTunnelPFStates(runner: CommandRunner = BoundedProcess()) {
-        let res = runner.run(ifconfig, [], timeout: 5.0)
-        guard res.succeeded else { return }
-        let (ipv4s, ipv6s) = extractNonTunnelInterfaceIPs(res.stdout)
-        for ip in ipv4s {
-            _ = runner.run(pfctl, ["-k", ip], timeout: 3.0)
-            _ = runner.run(pfctl, ["-k", "0.0.0.0/0", "-k", ip], timeout: 3.0)
+        let ipv4s: [String]
+        let ipv6s: [String]
+        if runner is BoundedProcess, let native = extractNonTunnelInterfaceIPsNative() {
+            ipv4s = native.ipv4s
+            ipv6s = native.ipv6s
+        } else {
+            let res = runner.run(ifconfig, [], timeout: 5.0)
+            guard res.succeeded else { return }
+            (ipv4s, ipv6s) = extractNonTunnelInterfaceIPs(res.stdout)
         }
-        for ip in ipv6s {
-            _ = runner.run(pfctl, ["-k", ip], timeout: 3.0)
-            _ = runner.run(pfctl, ["-k", "::/0", "-k", ip], timeout: 3.0)
+
+        if runner.allowsConcurrentCommands && (ipv4s.count + ipv6s.count) > 1 {
+            let group = DispatchGroup()
+            let queue = DispatchQueue.global(qos: .userInitiated)
+            for ip in ipv4s {
+                group.enter()
+                queue.async {
+                    _ = runner.run(pfctl, ["-k", ip], timeout: 3.0)
+                    _ = runner.run(pfctl, ["-k", "0.0.0.0/0", "-k", ip], timeout: 3.0)
+                    group.leave()
+                }
+            }
+            for ip in ipv6s {
+                group.enter()
+                queue.async {
+                    _ = runner.run(pfctl, ["-k", ip], timeout: 3.0)
+                    _ = runner.run(pfctl, ["-k", "::/0", "-k", ip], timeout: 3.0)
+                    group.leave()
+                }
+            }
+            group.wait()
+        } else {
+            for ip in ipv4s {
+                _ = runner.run(pfctl, ["-k", ip], timeout: 3.0)
+                _ = runner.run(pfctl, ["-k", "0.0.0.0/0", "-k", ip], timeout: 3.0)
+            }
+            for ip in ipv6s {
+                _ = runner.run(pfctl, ["-k", ip], timeout: 3.0)
+                _ = runner.run(pfctl, ["-k", "::/0", "-k", ip], timeout: 3.0)
+            }
         }
     }
 

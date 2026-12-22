@@ -27,6 +27,61 @@ public enum CaptivePortalProbe {
         return bodyPart.contains("<BODY>Success</BODY>") || bodyPart.contains("<TITLE>Success</TITLE>")
     }
 
+    private static let dnsQueue = DispatchQueue(label: "com.nukero.netwatch.captive-dns", qos: .utility)
+    private static let dnsLock = NSLock()
+    nonisolated(unsafe) private static var dnsInFlight = false
+
+    /// Single-flight bounded `getaddrinfo` on a dedicated serial queue so a 75 s DNS blackhole
+    /// can occupy at most 1 thread and never exhaust the GCD global pool.
+    private static func resolveBounded(host: String, port: Int, timeout: TimeInterval) -> [sockaddr_in]? {
+        dnsLock.lock()
+        if dnsInFlight {
+            dnsLock.unlock()
+            return nil
+        }
+        dnsInFlight = true
+        dnsLock.unlock()
+
+        let sem = DispatchSemaphore(value: 0)
+        let resultLock = NSLock()
+        var resolved: [sockaddr_in]? = nil
+
+        dnsQueue.async {
+            var hints = addrinfo()
+            hints.ai_family = AF_INET
+            hints.ai_socktype = SOCK_STREAM
+            var res: UnsafeMutablePointer<addrinfo>?
+            var addrs: [sockaddr_in] = []
+            if getaddrinfo(host, String(port), &hints, &res) == 0, let first = res {
+                var cursor: UnsafeMutablePointer<addrinfo>? = first
+                while let current = cursor {
+                    if current.pointee.ai_family == AF_INET,
+                       let sa = current.pointee.ai_addr,
+                       Int(current.pointee.ai_addrlen) >= MemoryLayout<sockaddr_in>.size {
+                        var sin = sockaddr_in()
+                        memcpy(&sin, sa, MemoryLayout<sockaddr_in>.size)
+                        addrs.append(sin)
+                    }
+                    cursor = current.pointee.ai_next
+                }
+                freeaddrinfo(first)
+            }
+            resultLock.lock()
+            resolved = addrs.isEmpty ? nil : addrs
+            resultLock.unlock()
+            dnsLock.lock()
+            dnsInFlight = false
+            dnsLock.unlock()
+            sem.signal()
+        }
+
+        guard sem.wait(timeout: .now() + max(0.2, timeout)) == .success else {
+            return nil
+        }
+        resultLock.lock(); defer { resultLock.unlock() }
+        return resolved
+    }
+
     public static func checkSuccess(
         host: String = defaultHost,
         port: Int = defaultPort,
@@ -34,40 +89,33 @@ public enum CaptivePortalProbe {
     ) -> Bool {
         guard (1...65535).contains(port) else { return false }
 
-        var hints = addrinfo()
-        hints.ai_family = AF_UNSPEC
-        hints.ai_socktype = SOCK_STREAM
-        var res: UnsafeMutablePointer<addrinfo>?
-        guard getaddrinfo(host, String(port), &hints, &res) == 0, let first = res else {
+        let totalTimeout = max(0.2, timeout)
+        let deadline = Date().timeIntervalSinceReferenceDate + totalTimeout
+        guard let addrs = resolveBounded(host: host, port: port, timeout: min(totalTimeout, 2.0)) else {
             return false
         }
-        defer { freeaddrinfo(first) }
 
-        let deadline = Date().timeIntervalSinceReferenceDate + max(0.2, timeout)
-
-        var cursor: UnsafeMutablePointer<addrinfo>? = first
-        while let current = cursor {
+        for sin in addrs {
             let remaining = deadline - Date().timeIntervalSinceReferenceDate
             if remaining <= 0 { break }
 
-            if let response = performSingleRequest(
-                addr: current.pointee,
+            if let response = performSingleIPv4Request(
+                addr: sin,
                 hostHeader: host,
                 deadline: deadline
             ) {
                 return parseHTTPResponse(response)
             }
-            cursor = current.pointee.ai_next
         }
         return false
     }
 
-    private static func performSingleRequest(
-        addr: addrinfo,
+    private static func performSingleIPv4Request(
+        addr: sockaddr_in,
         hostHeader: String,
         deadline: TimeInterval
     ) -> String? {
-        let sock = socket(addr.ai_family, addr.ai_socktype, addr.ai_protocol)
+        let sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
         guard sock >= 0 else { return nil }
         defer { close(sock) }
 
@@ -78,7 +126,12 @@ public enum CaptivePortalProbe {
             _ = fcntl(sock, F_SETFL, flags | O_NONBLOCK)
         }
 
-        let rc = connect(sock, addr.ai_addr, addr.ai_addrlen)
+        var sin = addr
+        let rc = withUnsafePointer(to: &sin) { ptr in
+            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                connect(sock, sa, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
         if rc != 0 {
             guard errno == EINPROGRESS else { return nil }
             let remMs = remainingMillis(until: deadline)

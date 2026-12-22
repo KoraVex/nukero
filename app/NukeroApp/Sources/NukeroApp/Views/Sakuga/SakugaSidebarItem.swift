@@ -11,11 +11,11 @@ struct SakugaSidebarItem: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered: Bool = false
-    @State private var stageRect: CGRect = .zero
+    @State private var stageRect = StageFrameBox()
 
     var body: some View {
         Button {
-            action(stageRect)
+            action(stageRect.rect)
         } label: {
             HStack(spacing: VGPrimitives.Space.s10) {
                 if isSelected {
@@ -77,7 +77,7 @@ struct SakugaSidebarItem: View {
                 isHovered = hovering
             }
         }
-        .sakugaStageFrame($stageRect)
+        .sakugaStageFrame(stageRect)
         .accessibilityLabel(badge.map { "\(section.title), \($0)" } ?? section.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

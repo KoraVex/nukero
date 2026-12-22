@@ -26,12 +26,12 @@ Nukero использует `sing-box` исключительно как лок�
    - Сборка выполняется в чистом окружении `env -i` (`CGO_ENABLED=0`, `GOTOOLCHAIN=local`, `-trimpath`, `GOENV=off`, `GOWORK=off`), байт-воспроизводимо.
    - Рядом с бинарником формируются `third_party/LICENSES/sing-box.LICENSE` (GPL-3.0-or-later из скачанного модуля), `third_party/LICENSES/sing-box.THIRD_PARTY.txt` (лицензии всех слинкованных Go-модулей) и запись в `third_party/VERSIONS` с версией, `h1:`-хэшем, URL исходников и точными build tags.
 3. **Разделение ролей скриптов:**
-   - `scripts/fetch-third-party.sh` загружает и проверяет только бинарник Xray-core (`xray` + `Xray-core.LICENSE`), а `nukero_ensure_third_party_dir` в `scripts/backend-common.sh` дополняет кэш собранным `sing-box` (ключ кэша учитывает `fetch-third-party.sh`, `fetch-build-tools.sh` и `backend-common.sh`, поэтому старый 84-МБ кэш никогда не подхватывается).
+   - `scripts/fetch-third-party.sh` проверяет Xray и списки доменов, вызывает `nukero_build_singbox` из `scripts/backend-common.sh`, затем `scripts/build-geoip-ru.sh`. `nukero_ensure_third_party_dir` выбирает подготовленный каталог или кеш и запускает подготовку при необходимости.
 4. **Контракт в `RoutingCoreTests`:**
    - Тест проверяет, что `SingBoxBuilder.buildConfig` порождает только разрешённые типы (`tun`/`gvisor`, `socks`/`direct`, DNS `https`/`tls`/`local`, `clash_api`) и никогда не использует типы, требующие отключённых тегов (`wireguard`, `tailscale`, `naive`, `quic`/`h3`, `utls`, `acme`, `dhcp`, `openvpn`, `openconnect`).
 
 ## Последствия
 
-- Значительно уменьшаются размер `Nukero.app` и релизного ZIP.
+- Цель минимального набора тегов — уменьшить размер приложения и ZIP. Размер зависит от версии и состава выпуска.
 - Устраняется зависимость от prebuilt-тарбола `sing-box` (cgo/cronet) и уменьшается поверхность атаки бинарника.
-- При добавлении новых фич `sing-box` (например, DNS `h3`) потребуется явно обновить build tags в `backend-common.sh` и контракт в `RoutingCoreTests`.
+- Если новая функция требует дополнительных тегов, пересмотреть `SINGBOX_BUILD_TAGS` в `scripts/fetch-third-party.sh` и контракт в `RoutingCoreTests`.

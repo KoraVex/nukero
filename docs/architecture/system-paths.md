@@ -36,17 +36,20 @@
 | Хеш бэкенда | `/usr/local/etc/nukero/backend.sha256` | `root:wheel 644` | Эталон для `update.sh` и `GitHubReleaseUpdater` |
 | Хеш Xray | `/usr/local/etc/nukero/xray.sha256` | `root:wheel 644` | Создаётся, только когда `install.sh` нашёл источник `xray` (`third_party/` или Homebrew). Эталон исходного бинарника `xray` для обновления `/usr/local/libexec/nukero-xray` |
 | Хеш AmneziaWG | `/usr/local/etc/nukero/awg.sha256` | `root:wheel 644` | Эталон установленного `nukero-awg` для обновления из бандла |
-| Настройка автопереключения | `/var/db/nukero/failover.json` | `root:wheel 644` | `{"enabled": bool, "failback": bool, "generation": int, "order": [id] | null, "excluded": [id]}`; нет файла или ключа — включено, порядок автоматический (`nukero failover on\|off`, `nukero failover failback on\|off`) |
+| Настройка автопереключения | `/var/db/nukero/failover.json` | `root:wheel 644` | `{"enabled":true,"failback":true,"generation":1,"order":null,"excluded":[]}`; нет файла или ключа — включено, порядок автоматический (`nukero failover on\|off`, `nukero failover failback on\|off`) |
 | Состояние автопереключения | `/var/run/nukero/failover_state.json` | `root:wheel 644` | Фаза, последняя проба и переключение от `nukero-netwatch`; без секретов |
 | Эталонный IPv4 | `/var/run/nukero/reference_ip.json` | `root 600` | Только после согласия, срок действия до часа, сбрасывается при изменении сети или перезагрузке |
 | Ключ для подписок | `/var/db/nukero/device_id` | `root 600` | 32 случайных байта для получения X-HWID отдельно для каждого источника. Сам ключ остаётся на Mac |
 | Блокировка мутаций | `/var/run/nukero/state.lock` | `root 644` | Межпроцессный `flock` состояния CLI |
+| Службы launchd | `/Library/LaunchDaemons/com.nukero.*.plist` | `root:wheel 644` | PF, NetWatch, sing-box, Xray, AWG |
+| Локальные наборы | `/usr/local/share/nukero/rulesets/*.srs` | `root:wheel 644` | Наборы доменов и IPv4 для sing-box |
+| Блокировка PF | `/var/run/nukero/pf-boot.lock` | системная | Сериализация изменений через `lockf -k` |
 | Токен reference-count PF | `/var/run/nukero/pf.token` | `root 600` | Токен `pfctl -E` для корректного `-X` |
 | Таймер паузы Wi-Fi | `/var/run/nukero/pause_until` | `root:wheel 644` | Unix-timestamp окончания паузы |
 | Токен паузы Wi-Fi | `/var/run/nukero/pause_token` | `root:wheel 644` | Защита `nukero-netwatch` от гонок с `nukero off/on` |
-| Системные логи сервисов | `/var/log/nukero*.log(.1)` | `root:wheel 640`; Xray и AmneziaWG — `_nukero_proxy:nukero-proxy 660` (после ротации `640`); `.1` — не шире `640` | Логи PF, sing-box, Xray, AmneziaWG, netwatch (ротация 8 MiB -> `.1`, права задаются явно, без учёта umask). Установка удаляет `.1`, доступные всем (наследие подробного уровня логов с доменами). На уровне `warn` sing-box всё равно пишет ERROR «connection download closed» с IP назначения — поэтому логи только для root |
-| Трейсбеки CLI | `/var/log/nukero-cli.log` | `root 600` | Создаётся только при сбое CLI, проходит `SecretRedactor.redact` |
+| Системные логи сервисов | `/var/log/nukero*.log(.1)` | `root:wheel 640`; Xray и AmneziaWG — `_nukero_proxy:nukero-proxy 660` (после ротации `640`); `.1` — не шире `640` | Логи PF, sing-box, Xray, AmneziaWG, netwatch (ротация 8 MiB -> `.1`, права задаются явно, без учёта umask). Установка удаляет `.1`, доступные всем (наследие подробного уровня логов с доменами). Даже при уровне `warn` ошибки могут содержать адрес назначения. Доступ ограничивают владелец, группа и режим файла |
+| Необработанные ошибки CLI | `/var/log/nukero-cli.log` | `root 600` | Создаётся только при сбое CLI, проходит `SecretRedactor.redact` |
 | Пользовательские логи GUI | `~/Library/Logs/Nukero/*.log` | `user:staff` | Логи запуска браузера и relaunch-обновлений |
-| macOS Приложение | `/Applications/Nukero.app` | `user:admin 755` | Нативное SwiftUI GUI + `frontend.sha256` |
-| История трафика | `~/Library/Application Support/Nukero/traffic-history.json` (`0600`) | `user:staff` | Байты по дням (всего, напрямую) и по id сервера за 365 дней из счётчиков sing-box; без доменов, IP и программ. Выключатель и «Очистить…» — «Настройки → Данные» |
+| macOS Приложение | `/Applications/Nukero.app` | зависит от способа установки | Нативное SwiftUI GUI + `frontend.sha256` |
+| История трафика | `~/Library/Application Support/Nukero/traffic-history.json` (`0600`) | `user:staff` | Байты по дням (всего, напрямую) и по id сервера из счётчиков sing-box. При превышении 365 дневных записей выполняется очистка по дате; без доменов, IP и программ. Выключатель и «Очистить…» — «Настройки → Данные» |
 | LaunchAgent GUI | `~/Library/LaunchAgents/com.nukero.app.plist` | `user:staff` | Единый автозапуск приложения |

@@ -133,8 +133,11 @@ public enum LanAllowStore {
     }
 
     /// Detect router/gateway IPv4 on the physical egress interface (never `utun99`).
-    public static func getDefaultGatewayIP(runner: CommandRunner = BoundedProcess()) -> String? {
-        guard let iface = PhysicalInterface.detectDefaultInterface(runner: runner) else {
+    public static func getDefaultGatewayIP(
+        iface explicitIface: String? = nil,
+        runner: CommandRunner = BoundedProcess()
+    ) -> String? {
+        guard let iface = explicitIface ?? PhysicalInterface.detectDefaultInterface(runner: runner) else {
             return nil
         }
         let resOpt = runner.run("/usr/sbin/ipconfig", ["getoption", iface, "router"], timeout: 2.0)
@@ -230,9 +233,11 @@ public enum LanAllowStore {
         runner: CommandRunner = BoundedProcess()
     ) -> LanAllowStatus {
         let cfg = readConfig(paths: paths)
-        let pfInfo = PFControl.getStatus(paths: paths, runner: runner)
+        let anchorLoaded = (runner is BoundedProcess)
+            ? PFControl.isAnchorLoaded(runner: runner)
+            : PFControl.getStatus(paths: paths, runner: runner).anchorLoaded
         let isCaptive = PauseStateStore.readPauseUntil(paths: paths) != nil
-        let activeIPs = (pfInfo.anchorLoaded && !isCaptive) ? getPfLanTableIPs(runner: runner) : []
+        let activeIPs = (anchorLoaded && !isCaptive) ? getPfLanTableIPs(runner: runner) : []
         return LanAllowStatus(
             enabled: cfg.enabled,
             hosts: cfg.hosts,
@@ -278,9 +283,11 @@ public enum LanAllowStore {
             throw ValidationError.message("Failed writing LAN allowlist files: \(error)")
         }
 
-        let pfInfo = PFControl.getStatus(paths: paths, runner: runner)
+        let anchorLoaded = (runner is BoundedProcess)
+            ? PFControl.isAnchorLoaded(runner: runner)
+            : PFControl.getStatus(paths: paths, runner: runner).anchorLoaded
         let isCaptive = PauseStateStore.readPauseUntil(paths: paths) != nil
-        if pfInfo.anchorLoaded && !isCaptive {
+        if anchorLoaded && !isCaptive {
             let (ok, errMsg) = syncPfLanTable(paths: paths, killRemoved: true, runner: runner)
             if !ok {
                 // Rollback files and PF table on failure
@@ -299,7 +306,7 @@ public enum LanAllowStore {
             }
         }
 
-        let activeIPs = (pfInfo.anchorLoaded && !isCaptive) ? getPfLanTableIPs(runner: runner) : []
+        let activeIPs = (anchorLoaded && !isCaptive) ? getPfLanTableIPs(runner: runner) : []
         return LanAllowApplyResponse(
             status: "ok",
             enabled: newCfg.enabled,

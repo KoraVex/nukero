@@ -95,7 +95,13 @@ public enum SingBoxBuilder {
             let isUser: Bool
         }
 
-        var dnsRules: [JSONValue] = []
+        // Block AAAA / IPv6 DNS queries first so IPv6 lookups never hit DoH servers or rule_sets.
+        var dnsRules: [JSONValue] = [
+            .object([
+                "query_type": .array([.string("AAAA")]),
+                "action": .string("reject"),
+            ]),
+        ]
         var curKey: DNSBatchKey? = nil
         var curBatch: [String] = []
 
@@ -146,16 +152,10 @@ public enum SingBoxBuilder {
             ]))
         }
 
-        // Block AAAA / IPv6 DNS queries
-        dnsRules.append(.object([
-            "query_type": .array([.string("AAAA")]),
-            "action": .string("reject"),
-        ]))
-
         // 2. Route rules
         var routeRules: [JSONValue] = [
-            .object(["action": .string("sniff")]),
             .object(["port": .int(53), "action": .string("hijack-dns")]),
+            .object(["action": .string("sniff"), "timeout": .string("100ms")]),
             .object(["protocol": .string("dns"), "action": .string("hijack-dns")]),
         ]
 
@@ -175,20 +175,39 @@ public enum SingBoxBuilder {
         ]))
 
         func appendDomainRules(_ entries: [CompiledDomainRule]) {
-            for entry in entries {
-                if entry.action == "block" {
+            struct RouteBatchKey: Equatable {
+                let kind: String
+                let val: String
+            }
+            var curKey: RouteBatchKey? = nil
+            var curBatch: [String] = []
+
+            func flushBatch() {
+                if let key = curKey, !curBatch.isEmpty {
                     routeRules.append(.object([
-                        "domain_suffix": .array([.string(entry.domain)]),
-                        "action": .string("reject"),
-                    ]))
-                } else {
-                    let outbound = entry.action == "proxy" ? "xray-upstream" : "direct"
-                    routeRules.append(.object([
-                        "domain_suffix": .array([.string(entry.domain)]),
-                        "outbound": .string(outbound),
+                        "domain_suffix": .array(curBatch.map(JSONValue.string)),
+                        key.kind: .string(key.val),
                     ]))
                 }
+                curKey = nil
+                curBatch = []
             }
+
+            for entry in entries {
+                let key: RouteBatchKey
+                if entry.action == "block" {
+                    key = RouteBatchKey(kind: "action", val: "reject")
+                } else {
+                    let outbound = entry.action == "proxy" ? "xray-upstream" : "direct"
+                    key = RouteBatchKey(kind: "outbound", val: outbound)
+                }
+                if key != curKey {
+                    flushBatch()
+                    curKey = key
+                }
+                curBatch.append(entry.domain)
+            }
+            flushBatch()
         }
 
         // Blocked domains (and the narrower exceptions inside them) sit ABOVE app rules: a block is stronger
@@ -196,7 +215,27 @@ public enum SingBoxBuilder {
         let (domainsAboveApps, domainsBelowApps) = DomainRules.splitForBlockPrecedence(compiledDomains)
         appendDomainRules(domainsAboveApps)
 
-        // App rules by process_path_regex (for .app bundles) or exact process_path (for CLI binaries)
+        // App rules by process_path_regex (for .app bundles) or exact process_path (for CLI binaries),
+        // grouped for adjacent entries sharing match type and action.
+        struct AppBatchKey: Equatable {
+            let matchField: String
+            let actionKey: String
+            let actionVal: String
+        }
+        var curAppKey: AppBatchKey? = nil
+        var curAppPatterns: [String] = []
+
+        func flushAppBatch() {
+            if let key = curAppKey, !curAppPatterns.isEmpty {
+                routeRules.append(.object([
+                    key.matchField: .array(curAppPatterns.map(JSONValue.string)),
+                    key.actionKey: .string(key.actionVal),
+                ]))
+            }
+            curAppKey = nil
+            curAppPatterns = []
+        }
+
         for appItem in apps {
             guard let appObj = appItem.objectValue else { continue }
             if case .bool(false)? = appObj["enabled"] { continue }
@@ -205,20 +244,25 @@ public enum SingBoxBuilder {
             guard !bp.isEmpty else { continue }
             let action = appObj["action"]?.stringValue ?? "proxy"
 
-            var ruleEntry: [String: JSONValue] = [:]
+            let matchField: String
+            let pattern: String
             if bp.hasSuffix(".app") {
-                let escaped = escapePythonRegex(bp)
-                ruleEntry["process_path_regex"] = .array([.string("^\(escaped)/.*")])
+                matchField = "process_path_regex"
+                pattern = "^\(escapePythonRegex(bp))/.*"
             } else {
-                ruleEntry["process_path"] = .array([.string(bp)])
+                matchField = "process_path"
+                pattern = bp
             }
-            if action == "block" {
-                ruleEntry["action"] = .string("reject")
-            } else {
-                ruleEntry["outbound"] = .string(action == "proxy" ? "xray-upstream" : "direct")
+            let actionKey = action == "block" ? "action" : "outbound"
+            let actionVal = action == "block" ? "reject" : (action == "proxy" ? "xray-upstream" : "direct")
+            let key = AppBatchKey(matchField: matchField, actionKey: actionKey, actionVal: actionVal)
+            if key != curAppKey {
+                flushAppBatch()
+                curAppKey = key
             }
-            routeRules.append(.object(ruleEntry))
+            curAppPatterns.append(pattern)
         }
+        flushAppBatch()
 
         // Remaining domain rules (same specificity-sorted order as dns.rules)
         appendDomainRules(domainsBelowApps)

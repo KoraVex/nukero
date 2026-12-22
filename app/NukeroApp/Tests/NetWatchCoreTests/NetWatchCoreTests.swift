@@ -19,6 +19,34 @@ private final class FakeHost: NetWatchHost {
 final class NetWatchSchedulerTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_000_000)
 
+    func testDirectoryWatchRetryAndUnknownState() {
+        var retry = DirectoryWatchRetry()
+        XCTAssertEqual((0..<6).map { _ in retry.nextDelay() }, [1, 2, 4, 8, 15, 15])
+        for raw in [nil, "", "error", "ON"] {
+            XCTAssertEqual(NetWatchDesiredState(raw: raw).pollDelay(active: 30, watching: true), 15)
+        }
+        XCTAssertEqual(NetWatchDesiredState(raw: "off\n").pollDelay(active: 30, watching: true), 600)
+        XCTAssertEqual(NetWatchDesiredState.off.pollDelay(active: 30, watching: false), 15)
+        XCTAssertEqual(NetWatchDesiredState.on.pollDelay(active: 5, watching: true), 5)
+    }
+
+    func testLongRecoveryMergesWakeAndIPv4WithoutEchoLoop() {
+        var scheduler = NetWatchScheduler()
+        _ = scheduler.wake()
+        XCTAssertNotNil(scheduler.beginRecovery())
+        XCTAssertFalse(scheduler.networkChanged(keys: ["State:/Network/Global/DNS"], now: t0))
+        for _ in 0..<100 {
+            _ = scheduler.wake()
+            _ = scheduler.networkChanged(keys: ["State:/Network/Global/IPv4"], now: t0)
+            XCTAssertNil(scheduler.beginRecovery())
+        }
+        XCTAssertTrue(scheduler.endRecovery(syncedAt: t0))
+        let request = scheduler.beginRecovery()
+        XCTAssertEqual(request?.wake, true)
+        XCTAssertEqual(request?.reasons.count, 2)
+        XCTAssertFalse(scheduler.endRecovery(syncedAt: nil))
+    }
+
     func testWakeFollowedByNetworkChangeKeepsWakeRecovery() {
         // After sleep Wi-Fi rejoins within the debounce window; the wake must not be lost.
         var scheduler = NetWatchScheduler()

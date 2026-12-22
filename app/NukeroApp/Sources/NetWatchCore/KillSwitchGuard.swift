@@ -33,6 +33,11 @@ public protocol KillSwitchGuardHost: AnyObject {
     func rearmKillSwitch() -> KillSwitchRearm
     func log(_ message: String)
     func notify(title: String, message: String)
+    var isLowPowerMode: Bool { get }
+}
+
+public extension KillSwitchGuardHost {
+    var isLowPowerMode: Bool { false }
 }
 
 public struct KillSwitchGuardPolicy: Equatable {
@@ -66,18 +71,19 @@ public final class KillSwitchGuard {
 
     /// One check. Returns the delay until the next one.
     public func tick() -> TimeInterval {
+        let interval = policy.checkInterval
         guard host.isDesiredStateOn, !host.hasPauseState else {
             settle("idle (protection off or paused)")
-            return policy.checkInterval
+            return interval
         }
 
         switch host.readKillSwitch() {
         case .armed:
             settle("in force")
-            return policy.checkInterval
+            return interval
         case .unknown(let detail):
             logOnce("cannot read PF state (\(detail)), will retry")
-            return policy.checkInterval
+            return interval
         case .disarmed(let missing):
             host.log("Kill-switch: disarmed while protection is on (\(missing)), re-arming")
             loggedState = nil
@@ -86,13 +92,13 @@ public final class KillSwitchGuard {
         switch host.rearmKillSwitch() {
         case .armed:
             settle("in force")
-            return policy.checkInterval
+            return interval
         case .notWanted:
             settle("idle (protection off or paused)")
-            return policy.checkInterval
+            return interval
         case .unknown(let detail):
             logOnce("cannot re-check under the state lock (\(detail)), will retry")
-            return policy.checkInterval
+            return interval
         case .rearmed(let missing):
             consecutiveFailures = 0
             loggedState = "in force"
@@ -105,7 +111,7 @@ public final class KillSwitchGuard {
                     message: "Другая программа выключила блокировку трафика (PF). Nukero включил её снова."
                 )
             }
-            return policy.checkInterval
+            return interval
         case .failed(let detail):
             consecutiveFailures += 1
             loggedState = nil

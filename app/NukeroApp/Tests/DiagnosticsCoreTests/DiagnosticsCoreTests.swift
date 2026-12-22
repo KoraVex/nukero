@@ -18,6 +18,7 @@ private struct MockDiagCommandRunner: CommandRunner {
 }
 
 private final class StubDiagRunner: CommandRunner, @unchecked Sendable {
+    var allowsConcurrentCommands = false
     var handler: ((String, [String], TimeInterval) -> CommandOutput)?
 
     func run(_ path: String, _ args: [String], timeout: TimeInterval) -> CommandOutput {
@@ -165,16 +166,22 @@ final class DiagnosticsCoreTests: XCTestCase {
             return CommandOutput(status: 1, stdout: "")
         }
 
-        let out = StatusReporter.collect(
-            fast: true,
-            includeHumanText: true,
-            paths: paths,
-            runner: runner,
-            prober: StubDiagProber(),
-            isRoot: true,
-            now: 1_700_000_000,
-            portChecker: { _, _, _ in true }
-        )
+        func collect() -> StatusReportOutcome {
+            StatusReporter.collect(
+                fast: true,
+                includeHumanText: true,
+                paths: paths,
+                runner: runner,
+                prober: StubDiagProber(),
+                isRoot: true,
+                now: 1_700_000_000,
+                portChecker: { _, _, _ in true }
+            )
+        }
+        let out = collect()
+        runner.allowsConcurrentCommands = true
+        XCTAssertEqual(out, collect())
+        runner.allowsConcurrentCommands = false
         XCTAssertEqual(out.exitCode, 0)
         XCTAssertTrue(out.isProtectionOn)
         XCTAssertTrue(out.humanText.contains("FAIL-CLOSED HEADLESS TUN PROTECTION ACTIVE"))
@@ -325,19 +332,25 @@ final class DiagnosticsCoreTests: XCTestCase {
             return CommandOutput(status: 1, stdout: "")
         }
 
-        let out = AuditRunner.run(
-            includeHumanText: true,
-            paths: paths,
-            runner: runner,
-            prober: StubDiagProber(),
-            isRoot: true,
-            env: [:],
-            probeBinaryPath: "/usr/local/bin/nukero",
-            portChecker: { _, _, _ in true },
-            socks5Checker: { _, _ in (true, nil) },
-            currentGroups: { [20, 501] },
-            referenceIP: { "203.0.113.5" }
-        )
+        func collect() -> AuditRunOutcome {
+            AuditRunner.run(
+                includeHumanText: true,
+                paths: paths,
+                runner: runner,
+                prober: StubDiagProber(),
+                isRoot: true,
+                env: [:],
+                probeBinaryPath: "/usr/local/bin/nukero",
+                portChecker: { _, _, _ in true },
+                socks5Checker: { _, _ in (true, nil) },
+                currentGroups: { [20, 501] },
+                referenceIP: { "203.0.113.5" }
+            )
+        }
+        let out = collect()
+        runner.allowsConcurrentCommands = true
+        XCTAssertEqual(out, collect())
+        runner.allowsConcurrentCommands = false
         XCTAssertEqual(out.report.total, 16)
         XCTAssertEqual(out.report.passedCount, 16, "Failed checks: \(out.report.tests.filter { !$0.passed })")
         XCTAssertTrue(out.report.passed)

@@ -52,14 +52,14 @@ public enum TunnelTransitionNotice: Equatable {
 
     public var title: String {
         switch self {
-        case .dropped: return L("Nukero: туннель прервался")
-        case .recovered: return L("Nukero: защита восстановлена")
+        case .dropped: return L("Связь с VPN потеряна")
+        case .recovered: return L("VPN снова подключён")
         }
     }
 
     public var message: String {
         switch self {
-        case .dropped: return L("Kill-Switch блокирует интернет, пока туннель не восстановится. Реальный IP не раскрыт.")
+        case .dropped: return L("Kill Switch блокирует трафик до восстановления связи.")
         case .recovered: return L("Туннель снова работает, трафик идёт через сервер.")
         }
     }

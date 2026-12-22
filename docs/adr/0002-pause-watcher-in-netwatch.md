@@ -42,13 +42,7 @@ PID в `/var/run/nukero/pause_watcher.pid`).
    Файл `pause_until` остаётся wall-clock Unix timestamp (обратная совместимость с UI,
    `status --json` и `resume-if-expired`).
 4. **Условия автовозврата и таймер.**
-   Пока пауза не активна, таймер паузы в `nukero-netwatch` остановлен; появление
-   `pause_until`/`pause_token` отслеживается через `DispatchSource.makeFileSystemObjectSource`
-   на `/var/run/nukero` (плюс проверка при старте, пробуждении и тике failover).
-   Пока пауза активна, на `syncQueue` работает `DispatchSourceTimer` (интервал 3 с, 2 с после
-   первого успешного ответа `captive.apple.com`). Защита возвращается вызовом
-   `/usr/local/bin/nukero on` (до 3 попыток с паузой 5 с; смена `pause_token` сбрасывает
-   серию и продолжает ожидание) при выполнении любого из условий:
+   За файлами паузы следит [NetWatch](../architecture/netwatch.md). Таймер работает на `pauseQueue`. Служба вызывает `on` в своём процессе с проверкой токена под блокировкой при выполнении любого из условий:
    - истечение таймера (`nowWall >= pause_until`);
    - выход из сна;
    - два подряд ответа HTTP 200 с `<BODY>Success</BODY>` или `<TITLE>Success</TITLE>` от
@@ -63,14 +57,14 @@ PID в `/var/run/nukero/pause_watcher.pid`).
    - При установке поверх `3.x` `install.sh` мягко останавливает живой legacy Python
      `pause-watcher` (`SIGTERM`) и удаляет `pause_watcher.pid`, сохраняя `pause_until` и
      `pause_token` — после перезапуска `nukero-netwatch` немедленно подхватывает активную паузу.
-   - При откате на версию до этого изменения (`< 3.10.0`) старый `nukero-netwatch` не следит
+   - При откате на прежнюю Python-ветку VPNGuard до переноса наблюдателя старый `nukero-netwatch` не следит
      за паузой, поэтому перед откатом необходимо выполнить `sudo nukero on` (снять паузу).
 
 ## Последствия
 
 - Нет отсоединённых процессов, утечки пайпов `sudo` и гонок за `pause_watcher.pid`.
 - Детекция сна устойчива к корректировкам NTP и реагирует мгновенно на `kIOMsgSystemHasPoweredOn`.
-- Логика паузы полностью покрывается быстрыми модульными тестами с виртуальными часами в
+- Переходы между состояниями паузы проверяются быстрыми модульными тестами с виртуальными часами в
   `NetWatchCoreTests` и `LifecycleCoreTests`.
 - `nukero-netwatch` становится обязательным условием для `nukero pause` (проверяется
   fail-closed до входа в `captive`-профиль).

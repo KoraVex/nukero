@@ -29,8 +29,8 @@ struct RuleProfilesBar: View {
     @State private var reveal: CGFloat = 0
     @State private var isMounted = false
     @State private var triggerSquash: CGFloat = 1
-    @State private var triggerRect: CGRect = .zero
-    @State private var cardRect: CGRect = .zero
+    @State private var triggerRect = StageFrameBox()
+    @State private var cardRect = StageFrameBox()
     @Environment(\.sakugaFX) private var fx
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
@@ -53,7 +53,7 @@ struct RuleProfilesBar: View {
                 if isMounted {
                     card
                         .modifier(SakugaScrollUnfurl(progress: reveal))
-                        .sakugaStageFrame($cardRect)
+                        .sakugaStageFrame(cardRect)
                         .offset(y: 40)
                         .zIndex(2)
                 }
@@ -135,7 +135,7 @@ struct RuleProfilesBar: View {
         }
         .buttonStyle(.plain)
         .fixedSize()
-        .sakugaStageFrame($triggerRect)
+        .sakugaStageFrame(triggerRect)
         .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isOpen)
         .accessibilityLabel(L("Профиль правил: %@", activeName))
         .accessibilityValue(isOpen ? L("Развёрнуто") : L("Свёрнуто"))
@@ -205,7 +205,7 @@ struct RuleProfilesBar: View {
             return
         }
         reveal = 0
-        let t = triggerRect
+        let t = triggerRect.rect
         fx?.puff(x: Double(t.minX) - 10, y: Double(t.maxY) + 14, n: 4, size: 11, vx: -62, vy: 8, life: 0.2)
         fx?.puff(x: Double(t.maxX) + 10, y: Double(t.maxY) + 14, n: 4, size: 11, vx: 62, vy: 8, life: 0.2)
         fx?.sfx(.pon, x: Double(t.minX) - 30, y: Double(t.minY) + 4, size: 46, rot: -0.1, life: 0.5)
@@ -214,7 +214,7 @@ struct RuleProfilesBar: View {
                 reveal = 1
             } completion: {
                 guard isOpen, !calm else { return }
-                fx?.kira(x: Double(cardRect.minX) + 12, y: Double(cardRect.maxY) - 4, r: 10, life: 0.35)
+                fx?.kira(x: Double(cardRect.rect.minX) + 12, y: Double(cardRect.rect.maxY) - 4, r: 10, life: 0.35)
             }
         }
     }
@@ -226,7 +226,7 @@ struct RuleProfilesBar: View {
             isMounted = false
             return
         }
-        let c = cardRect
+        let c = cardRect.rect
         withAnimation(.easeIn(duration: 0.26)) {
             reveal = 0
         } completion: {

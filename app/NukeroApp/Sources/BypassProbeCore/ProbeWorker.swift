@@ -162,90 +162,221 @@ public enum ProbeWorker {
         timeout: TimeInterval = 2.5,
         port: UInt16 = 53
     ) -> [String] {
-        let txId = UInt16.random(in: 1...UInt16.max)
-        guard let query = try? DNSCodec.buildAQuery(hostname: host, txId: txId) else {
-            return []
-        }
         let perServerTimeout = max(0.05, timeout)
 
+        // Hedged UDP DNS when >= 2 servers are configured: fire server 0 immediately,
+        // and if it hasn't answered with A-records within 250 ms, fire server 1 in parallel
+        // on a second IP_BOUND_IF socket with a distinct txId, polling both via poll().
+        struct PendingDNS {
+            let sock: Int32
+            let targetAddr: sockaddr_in
+            let txId: UInt16
+            var done: Bool = false
+        }
+
+        var validServers: [(ip: String, addr: sockaddr_in)] = []
         for dnsIP in dnsServers {
             var targetAddr = sockaddr_in()
             targetAddr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
             targetAddr.sin_family = sa_family_t(AF_INET)
             targetAddr.sin_port = port.bigEndian
-            guard inet_pton(AF_INET, dnsIP, &targetAddr.sin_addr) == 1 else {
-                continue
+            if inet_pton(AF_INET, dnsIP, &targetAddr.sin_addr) == 1 {
+                validServers.append((dnsIP, targetAddr))
             }
+        }
+        guard !validServers.isEmpty else { return [] }
 
+        func openAndSend(server: (ip: String, addr: sockaddr_in), usedTxIds: Set<UInt16>) -> PendingDNS? {
+            var txId = UInt16.random(in: 1...UInt16.max)
+            while usedTxIds.contains(txId) {
+                txId = UInt16.random(in: 1...UInt16.max)
+            }
+            guard let query = try? DNSCodec.buildAQuery(hostname: host, txId: txId) else { return nil }
             let sock = socket(AF_INET, SOCK_DGRAM, 0)
-            guard sock >= 0 else { continue }
-            defer { close(sock) }
-
+            guard sock >= 0 else { return nil }
             configureSocket(sock, ifIndex: ifIndex)
-
+            var target = server.addr
             let sent = query.withUnsafeBytes { raw -> Int in
                 guard let base = raw.baseAddress else { return -1 }
-                return withUnsafePointer(to: &targetAddr) { addrPtr in
+                return withUnsafePointer(to: &target) { addrPtr in
                     addrPtr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
                         sendto(sock, base, raw.count, 0, sa, socklen_t(MemoryLayout<sockaddr_in>.size))
                     }
                 }
             }
             if sent < 0 {
-                // Immediate ENETUNREACH / EHOSTUNREACH / EADDRNOTAVAIL on IPv6-only networks: fail closed.
-                continue
+                close(sock)
+                return nil
+            }
+            return PendingDNS(sock: sock, targetAddr: target, txId: txId)
+        }
+
+        // Fast path: 1 server (no hedging needed) or hedged path for >= 2 servers.
+        if validServers.count >= 2 {
+            var pending: [PendingDNS] = []
+            defer {
+                for p in pending { close(p.sock) }
+            }
+            var usedTxIds = Set<UInt16>()
+            var nextServerIdx = 0
+            let hedgeDelay = min(0.25, perServerTimeout * 0.5)
+            let start = monotonicNow()
+            let totalDeadline = start + perServerTimeout
+
+            if let first = openAndSend(server: validServers[0], usedTxIds: usedTxIds) {
+                usedTxIds.insert(first.txId)
+                pending.append(first)
+                nextServerIdx = 1
+            } else if let second = openAndSend(server: validServers[1], usedTxIds: usedTxIds) {
+                usedTxIds.insert(second.txId)
+                pending.append(second)
+                nextServerIdx = 2
+            } else {
+                return []
             }
 
-            let deadline = monotonicNow() + perServerTimeout
+            var hedgeAt: TimeInterval? = (nextServerIdx < validServers.count) ? (start + hedgeDelay) : nil
             var recvBuf = [UInt8](repeating: 0, count: 2048)
 
             while true {
-                let remaining = deadline - monotonicNow()
-                if remaining <= 0 { break }
+                let now = monotonicNow()
+                if now >= totalDeadline { break }
 
-                var pfd = pollfd(fd: sock, events: Int16(POLLIN), revents: 0)
+                if let hAt = hedgeAt, now >= hAt, nextServerIdx < validServers.count {
+                    if let extra = openAndSend(server: validServers[nextServerIdx], usedTxIds: usedTxIds) {
+                        usedTxIds.insert(extra.txId)
+                        pending.append(extra)
+                    }
+                    nextServerIdx += 1
+                    hedgeAt = (nextServerIdx < validServers.count) ? (now + hedgeDelay) : nil
+                }
+
+                let activeIndices = pending.indices.filter { !pending[$0].done }
+                if activeIndices.isEmpty {
+                    // All currently active sockets finished with empty/NXDOMAIN; launch next server immediately if any.
+                    if nextServerIdx < validServers.count {
+                        if let extra = openAndSend(server: validServers[nextServerIdx], usedTxIds: usedTxIds) {
+                            usedTxIds.insert(extra.txId)
+                            pending.append(extra)
+                        }
+                        nextServerIdx += 1
+                        hedgeAt = (nextServerIdx < validServers.count) ? (monotonicNow() + hedgeDelay) : nil
+                        continue
+                    }
+                    break
+                }
+
+                var pfds = activeIndices.map { pollfd(fd: pending[$0].sock, events: Int16(POLLIN), revents: 0) }
+                let nextWake = hedgeAt.map { min(totalDeadline, $0) } ?? totalDeadline
+                let remaining = max(0.001, nextWake - monotonicNow())
                 let waitMs = Int32(max(1.0, min(remaining * 1000.0, 60_000.0)))
-                let ready = poll(&pfd, 1, waitMs)
+                let ready = pfds.withUnsafeMutableBufferPointer { buf -> Int32 in
+                    guard let base = buf.baseAddress else { return -1 }
+                    return poll(base, nfds_t(buf.count), waitMs)
+                }
                 if ready < 0 {
                     if errno == EINTR { continue }
                     break
                 }
                 if ready == 0 {
-                    break
-                }
-                if (pfd.revents & Int16(POLLERR | POLLHUP | POLLNVAL)) != 0 {
-                    break
-                }
-
-                var senderAddr = sockaddr_in()
-                var senderLen = socklen_t(MemoryLayout<sockaddr_in>.size)
-                let n = recvBuf.withUnsafeMutableBytes { raw -> Int in
-                    guard let base = raw.baseAddress else { return -1 }
-                    return withUnsafeMutablePointer(to: &senderAddr) { addrPtr in
-                        addrPtr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-                            recvfrom(sock, base, raw.count, 0, sa, &senderLen)
-                        }
-                    }
-                }
-                if n < 0 {
-                    if errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK { continue }
-                    break
-                }
-                guard n > 0 else { break }
-
-                // Verify reply originated from the exact DNS server we queried.
-                guard senderAddr.sin_family == sa_family_t(AF_INET),
-                      senderAddr.sin_addr.s_addr == targetAddr.sin_addr.s_addr else {
                     continue
                 }
 
-                let packet = Data(recvBuf[0..<n])
-                let ips = DNSCodec.parseAResponse(packet: packet, expectedTxId: txId)
-                if !ips.isEmpty {
-                    return ips
+                for (pfdIdx, pIdx) in activeIndices.enumerated() {
+                    let rev = pfds[pfdIdx].revents
+                    if rev == 0 { continue }
+                    if (rev & Int16(POLLERR | POLLHUP | POLLNVAL)) != 0 {
+                        pending[pIdx].done = true
+                        continue
+                    }
+                    var senderAddr = sockaddr_in()
+                    var senderLen = socklen_t(MemoryLayout<sockaddr_in>.size)
+                    let n = recvBuf.withUnsafeMutableBytes { raw -> Int in
+                        guard let base = raw.baseAddress else { return -1 }
+                        return withUnsafeMutablePointer(to: &senderAddr) { addrPtr in
+                            addrPtr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                                recvfrom(pending[pIdx].sock, base, raw.count, 0, sa, &senderLen)
+                            }
+                        }
+                    }
+                    if n < 0 {
+                        if errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK { continue }
+                        pending[pIdx].done = true
+                        continue
+                    }
+                    guard n > 0 else {
+                        pending[pIdx].done = true
+                        continue
+                    }
+                    guard senderAddr.sin_family == sa_family_t(AF_INET),
+                          senderAddr.sin_addr.s_addr == pending[pIdx].targetAddr.sin_addr.s_addr,
+                          senderAddr.sin_port == pending[pIdx].targetAddr.sin_port else {
+                        continue
+                    }
+                    let packet = Data(recvBuf[0..<n])
+                    let ips = DNSCodec.parseAResponse(packet: packet, expectedTxId: pending[pIdx].txId)
+                    if !ips.isEmpty {
+                        return ips
+                    }
+                    // Empty/NXDOMAIN from this server: mark done and let the hedge/next server answer.
+                    pending[pIdx].done = true
+                    if nextServerIdx < validServers.count {
+                        hedgeAt = monotonicNow()
+                    }
                 }
+            }
+            return []
+        }
+
+        // Single-server path (no hedging)
+        let server = validServers[0]
+        guard let single = openAndSend(server: server, usedTxIds: []) else { return [] }
+        defer { close(single.sock) }
+        let deadline = monotonicNow() + perServerTimeout
+        var recvBuf = [UInt8](repeating: 0, count: 2048)
+
+        while true {
+            let remaining = deadline - monotonicNow()
+            if remaining <= 0 { break }
+
+            var pfd = pollfd(fd: single.sock, events: Int16(POLLIN), revents: 0)
+            let waitMs = Int32(max(1.0, min(remaining * 1000.0, 60_000.0)))
+            let ready = poll(&pfd, 1, waitMs)
+            if ready < 0 {
+                if errno == EINTR { continue }
                 break
             }
+            if ready == 0 { break }
+            if (pfd.revents & Int16(POLLERR | POLLHUP | POLLNVAL)) != 0 { break }
+
+            var senderAddr = sockaddr_in()
+            var senderLen = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let n = recvBuf.withUnsafeMutableBytes { raw -> Int in
+                guard let base = raw.baseAddress else { return -1 }
+                return withUnsafeMutablePointer(to: &senderAddr) { addrPtr in
+                    addrPtr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                        recvfrom(single.sock, base, raw.count, 0, sa, &senderLen)
+                    }
+                }
+            }
+            if n < 0 {
+                if errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK { continue }
+                break
+            }
+            guard n > 0 else { break }
+
+            guard senderAddr.sin_family == sa_family_t(AF_INET),
+                  senderAddr.sin_addr.s_addr == single.targetAddr.sin_addr.s_addr,
+                  senderAddr.sin_port == single.targetAddr.sin_port else {
+                continue
+            }
+
+            let packet = Data(recvBuf[0..<n])
+            let ips = DNSCodec.parseAResponse(packet: packet, expectedTxId: single.txId)
+            if !ips.isEmpty {
+                return ips
+            }
+            break
         }
         return []
     }
@@ -443,6 +574,44 @@ public enum ProbeWorker {
         if !xrayIndicesAndItems.isEmpty {
             group.enter()
             queue.async {
+                // Pre-resolve unique uncached hostnames in parallel (bounded concurrency 16)
+                var uniqueHosts = Set<String>()
+                for entry in xrayIndicesAndItems {
+                    let item = entry.item
+                    if (item.ip ?? "").isEmpty && !item.host.isEmpty {
+                        uniqueHosts.insert(item.host)
+                    }
+                }
+                var resolvedHosts: [String: String] = [:]
+                if !uniqueHosts.isEmpty {
+                    let dnsLock = NSLock()
+                    let dnsGroup = DispatchGroup()
+                    let dnsSem = DispatchSemaphore(value: 16)
+                    let dnsTimeout = min(timeout, 2.0)
+                    for host in uniqueHosts {
+                        dnsGroup.enter()
+                        queue.async {
+                            dnsSem.wait()
+                            defer {
+                                dnsSem.signal()
+                                dnsGroup.leave()
+                            }
+                            let ips = directUDPDNSLookup(
+                                host: host,
+                                ifIndex: ifIndex,
+                                dnsServers: dnsServers,
+                                timeout: dnsTimeout
+                            )
+                            if let first = ips.first, !first.isEmpty {
+                                dnsLock.lock()
+                                resolvedHosts[host] = first
+                                dnsLock.unlock()
+                            }
+                        }
+                    }
+                    dnsGroup.wait()
+                }
+
                 var batchItems: [XrayURLProber.BatchItem] = []
                 var batchIndexMap: [Int] = []
                 for entry in xrayIndicesAndItems {
@@ -451,13 +620,7 @@ public enum ProbeWorker {
                     if let cached = item.ip, !cached.isEmpty {
                         resolvedIP = cached
                     } else if !item.host.isEmpty {
-                        let ips = directUDPDNSLookup(
-                            host: item.host,
-                            ifIndex: ifIndex,
-                            dnsServers: dnsServers,
-                            timeout: min(timeout, 2.0)
-                        )
-                        resolvedIP = ips.first
+                        resolvedIP = resolvedHosts[item.host]
                     } else {
                         resolvedIP = nil
                     }

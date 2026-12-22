@@ -11,6 +11,7 @@ import (
 
 	"github.com/amnezia-vpn/amneziawg-go/v3/conn"
 
+	"nukero.local/awg/internal/bind"
 	"nukero.local/awg/internal/config"
 	"nukero.local/awg/internal/httpproxy"
 	"nukero.local/awg/internal/roam"
@@ -51,9 +52,9 @@ func Run(ctx context.Context, v *config.Validated, opts Options) error {
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
-	bind := opts.Bind
-	if bind == nil {
-		bind = conn.NewDefaultBind()
+	udpBind := opts.Bind
+	if udpBind == nil {
+		udpBind = bind.NewDefault()
 	}
 	interval := opts.StatusInterval
 	if interval <= 0 {
@@ -72,6 +73,8 @@ func Run(ctx context.Context, v *config.Validated, opts Options) error {
 		return fmt.Errorf("listen socks udp: %w", err)
 	}
 	udpConn := udpPC.(*net.UDPConn)
+	_ = udpConn.SetReadBuffer(4 * 1024 * 1024)
+	_ = udpConn.SetWriteBuffer(4 * 1024 * 1024)
 	defer udpConn.Close()
 	httpLn, err := lc.Listen(ctx, "tcp4", v.HTTPAddr.String())
 	if err != nil {
@@ -83,7 +86,7 @@ func Run(ctx context.Context, v *config.Validated, opts Options) error {
 	if v.Raw.Peer.PersistentKeepalive == "" {
 		uopts.ForceKeepalive = DefaultKeepalive
 	}
-	nbind := roam.NewNotifyingBind(bind)
+	nbind := roam.NewNotifyingBind(udpBind)
 	tun, err := tunnel.Start(v, nbind, tunnel.Options{UAPI: uopts, ErrorLog: logf})
 	if err != nil {
 		return err
@@ -119,13 +122,36 @@ func Run(ctx context.Context, v *config.Validated, opts Options) error {
 	hp.Serve(httpLn)
 	defer hp.Close()
 
-	if opts.Ready != nil {
-		close(opts.Ready)
+	var lastPublished status.Status
+	var lastPublishedAt time.Time
+	var lastIpcAt time.Time
+	hasPublished := false
+	wasBusy := false
+	dedupWindow := 30 * time.Second
+	idleIpcInterval := 15 * time.Second
+	if interval < time.Second {
+		dedupWindow = 0
+		idleIpcInterval = 0
 	}
 
-	publish := func(up bool) {
-		st := status.Status{PID: os.Getpid(), Up: up, UpdatedUnix: time.Now().Unix()}
+	publish := func(up, force bool) {
+		now := time.Now()
+		tcpConns := int64(budget.InUse())
+		udpFlows := socks.UDPFlows()
+		isBusy := tcpConns > 0 || udpFlows > 0
+		transitionToIdle := wasBusy && !isBusy
+		wasBusy = isBusy
+
+		// While completely idle (0 TCP/UDP) and production interval >= 1s, skip redundant
+		// IpcGet() calls between 15 s boundaries unless forced or transitioning active -> idle.
+		if !force && !isBusy && !transitionToIdle && hasPublished &&
+			idleIpcInterval > 0 && now.Sub(lastIpcAt) < idleIpcInterval {
+			return
+		}
+
+		st := status.Status{PID: os.Getpid(), Up: up, UpdatedUnix: now.Unix()}
 		if stats, err := tun.Stats(); err == nil {
+			lastIpcAt = now
 			if !stats.LastHandshake.IsZero() {
 				st.LastHandshakeUnix = stats.LastHandshake.Unix()
 			}
@@ -135,35 +161,57 @@ func Run(ctx context.Context, v *config.Validated, opts Options) error {
 			}
 			st.RxBytes, st.TxBytes = stats.RxBytes, stats.TxBytes
 		}
-		st.TCPConns = int64(budget.InUse())
-		st.UDPFlows = socks.UDPFlows()
+		st.TCPConns = tcpConns
+		st.UDPFlows = udpFlows
+
+		if !force && !transitionToIdle && hasPublished && dedupWindow > 0 && now.Sub(lastPublishedAt) < dedupWindow &&
+			st.Up == lastPublished.Up &&
+			st.LastHandshakeUnix == lastPublished.LastHandshakeUnix &&
+			st.RxBytes == lastPublished.RxBytes &&
+			st.TxBytes == lastPublished.TxBytes &&
+			st.TCPConns == lastPublished.TCPConns &&
+			st.UDPFlows == lastPublished.UDPFlows {
+			return
+		}
 		if err := status.Write(v.StatusPath, st); err != nil {
 			logf("%v", err)
+			return
 		}
+		lastPublished = st
+		lastPublishedAt = now
+		hasPublished = true
 	}
-	publish(true)
+	publish(true, true)
+	if opts.Ready != nil {
+		close(opts.Ready)
+	}
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
-	// Publish sooner while waiting for the first handshake.
-	fast := time.NewTicker(250 * time.Millisecond)
-	defer fast.Stop()
-	handshaken := false
+	// Event-driven first handshake publication (zero 250 ms polling).
+	firstHS := tun.FirstHandshake()
 	for {
 		select {
 		case <-ctx.Done():
-			publish(false)
+			publish(false, true)
 			return nil
-		case <-fast.C:
-			if handshaken {
-				fast.Stop()
-				continue
+		case <-firstHS:
+			firstHS = nil
+			// amneziawg-go logs "Received handshake response" just before storing lastHandshakeNano.
+			deadline := time.Now().Add(100 * time.Millisecond)
+			for time.Now().Before(deadline) {
+				if st, err := tun.Stats(); err == nil && !st.LastHandshake.IsZero() {
+					break
+				}
+				select {
+				case <-ctx.Done():
+					publish(false, true)
+					return nil
+				case <-time.After(2 * time.Millisecond):
+				}
 			}
-			if st, err := tun.Stats(); err == nil && !st.LastHandshake.IsZero() {
-				handshaken = true
-				publish(true)
-			}
+			publish(true, true)
 		case <-tick.C:
-			publish(true)
+			publish(true, false)
 		}
 	}
 }

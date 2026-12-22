@@ -200,7 +200,9 @@ main() {
 
     local tmpdir
     tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/nukero-install.XXXXXX")"
-    trap 'rm -rf "${tmpdir:-}"' EXIT
+    # EXIT runs after main returns and its local tmpdir has gone out of scope.
+    readonly NUKERO_INSTALL_TMPDIR="$tmpdir"
+    trap 'rm -rf -- "$NUKERO_INSTALL_TMPDIR"' EXIT
 
     echo "Downloading Nukero ${tag}..."
     curl --proto '=https' --tlsv1.2 --fail --location --retry 3 -sS \

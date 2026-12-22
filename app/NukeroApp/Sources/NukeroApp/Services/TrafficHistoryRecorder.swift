@@ -68,103 +68,186 @@ public struct TrafficHistoryStore: Sendable {
     }
 }
 
-/// Samples sing-box's cumulative counters while protection is on and folds them into `TrafficHistory`.
-///
-/// The status poller reports the protection state, sing-box PID and active server; the recorder samples
-/// every `interval` while protection is active and saves the file after each change.
+protocol TrafficHistoryStorage: Sendable {
+    func load() -> TrafficHistory
+    func save(_ history: TrafficHistory) throws
+}
+
+extension TrafficHistoryStore: TrafficHistoryStorage {}
+
+private actor TrafficHistoryIO {
+    private let store: any TrafficHistoryStorage
+    init(store: any TrafficHistoryStorage) { self.store = store }
+    func load() -> TrafficHistory { store.load() }
+    func save(_ history: TrafficHistory) throws { try store.save(history) }
+}
+
+/// Samples sing-box counters on a single session and coalesces disk updates.
 @MainActor
 @Observable
 public final class TrafficHistoryRecorder {
     public static let shared = TrafficHistoryRecorder()
     public static let enabledKey = "trafficHistoryEnabled"
     public static let interval: Duration = .seconds(30)
+    private static let minSaveInterval: TimeInterval = 180
 
-    public private(set) var history: TrafficHistory
+    public private(set) var history = TrafficHistory()
+    public private(set) var historyRevision: UInt64 = 0
 
-    @ObservationIgnored private let store: TrafficHistoryStore
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let io: TrafficHistoryIO
+    @ObservationIgnored private let snapshotProvider: @MainActor () async -> ClashConnectionSnapshot?
+    @ObservationIgnored private var loadTask: Task<Void, Never>?
+    @ObservationIgnored private var writeTask: Task<Void, Error>?
     @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var protectionActive = false
     @ObservationIgnored private var active = false
     @ObservationIgnored private var pid: Int?
     @ObservationIgnored private var serverId: String?
-    @ObservationIgnored private var sampling = false
+    @ObservationIgnored private var generation: UInt64 = 0
+    @ObservationIgnored private var pendingCursor: CursorChange?
+    @ObservationIgnored private var isDirty = false
+    @ObservationIgnored private var lastSavedAt: Date = .distantPast
 
-    public init(store: TrafficHistoryStore = TrafficHistoryStore()) {
-        self.store = store
-        self.history = store.load()
+    private enum CursorChange { case forget, end }
+
+    public convenience init(store: TrafficHistoryStore = TrafficHistoryStore()) {
+        self.init(storage: store, defaults: .standard)
+    }
+
+    init(storage: any TrafficHistoryStorage, defaults: UserDefaults,
+         snapshotProvider: @escaping @MainActor () async -> ClashConnectionSnapshot? = {
+            let monitor = TrafficMonitorService.shared
+            if let recent = monitor.recentSnapshot(maxAge: 5) { return recent }
+            return await monitor.fetchSnapshot()
+         }) {
+        self.defaults = defaults
+        self.snapshotProvider = snapshotProvider
+        self.io = TrafficHistoryIO(store: storage)
+        self.loadTask = Task { [weak self, io] in
+            let diskHistory = await io.load()
+            guard let self, !Task.isCancelled else { return }
+            self.history = diskHistory
+            self.historyRevision &+= 1
+            self.loadTask = nil
+            if let change = self.pendingCursor {
+                self.pendingCursor = nil
+                self.changeCursor(change)
+            }
+        }
     }
 
     public static var isEnabled: Bool {
         UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
     }
 
-    /// Called after every successful status refresh.
     public func statusDidChange(protectionActive: Bool, singboxPid: Int?, serverId: String?) {
+        self.protectionActive = protectionActive
+        let enabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
+        let next = protectionActive && enabled
+        guard active != next || pid != singboxPid || self.serverId != serverId else { return }
         let wasActive = active
-        active = protectionActive && Self.isEnabled
+        stopLoop()
+        pid = singboxPid
+        self.serverId = serverId
+        active = next
         if active {
-            pid = singboxPid
-            self.serverId = serverId
-            startLoopIfNeeded()
+            loop = Task { [weak self] in
+                while !Task.isCancelled {
+                    await self?.sample()
+                    try? await Task.sleep(for: Self.interval)
+                }
+            }
         } else if wasActive {
-            stopLoop()
-            history.endSession()
-            persist()
+            changeCursor(enabled ? .end : .forget)
         }
     }
 
-    /// The owner turned the setting on or off.
     public func setEnabled(_ enabled: Bool) {
-        UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
-        if !enabled {
+        defaults.set(enabled, forKey: Self.enabledKey)
+        if enabled {
+            statusDidChange(protectionActive: protectionActive, singboxPid: pid, serverId: serverId)
+        } else {
             stopLoop()
             active = false
-            history.forgetCursor()
-            persist()
+            changeCursor(.forget)
         }
+    }
+
+    private func changeCursor(_ change: CursorChange) {
+        if loadTask != nil {
+            if pendingCursor != .forget { pendingCursor = change }
+            return
+        }
+        switch change {
+        case .forget: history.forgetCursor()
+        case .end: history.endSession()
+        }
+        changed(force: true)
     }
 
     public func clear() {
-        // The cursor goes too: counting restarts from the current sing-box totals, never from the cleared past.
+        generation &+= 1
+        loadTask?.cancel()
+        loadTask = nil
+        pendingCursor = nil
         history.clear()
-        store.delete()
-        persist()
-    }
-
-    private func startLoopIfNeeded() {
-        guard loop == nil else { return }
-        loop = Task { [weak self] in
-            while !Task.isCancelled {
-                await self?.sample()
-                try? await Task.sleep(for: Self.interval)
-            }
-        }
+        // Atomic replacement avoids an intermediate file deletion and orders clear after any older write.
+        changed(force: true)
     }
 
     private func stopLoop() {
+        generation &+= 1
         loop?.cancel()
         loop = nil
     }
 
     private func sample() async {
-        guard active, !sampling else { return }
-        sampling = true
-        defer { sampling = false }
-        guard let snapshot = await TrafficMonitorService.shared.fetchSnapshot(), active else { return }
+        let expected = generation
+        await loadTask?.value
+        guard active, !Task.isCancelled, expected == generation,
+              let snapshot = await snapshotProvider(), active, !Task.isCancelled, expected == generation else { return }
         let connections = snapshot.connections.map {
             TrafficHistory.Connection(id: $0.id, bytes: max(0, $0.download) + max(0, $0.upload), isProxy: $0.isProxy)
         }
-        let changed = history.ingest(
-            pid: pid,
-            downloadTotal: snapshot.downloadTotal,
-            uploadTotal: snapshot.uploadTotal,
-            connections: connections,
-            serverId: serverId,
-            at: Date()
-        )
-        if changed { persist() }
+        if history.ingest(pid: pid, downloadTotal: snapshot.downloadTotal, uploadTotal: snapshot.uploadTotal,
+                          connections: connections, serverId: serverId, at: Date()) {
+            changed(force: false)
+        }
     }
 
-    private func persist() {
-        try? store.save(history)
+    private func changed(force: Bool) {
+        historyRevision &+= 1
+        isDirty = true
+        if force || Date().timeIntervalSince(lastSavedAt) >= Self.minSaveInterval {
+            startWrite()
+        }
+    }
+
+    /// One writer drains the newest revision. A failed write stays dirty for the next flush.
+    private func startWrite() {
+        guard writeTask == nil, isDirty else { return }
+        writeTask = Task {
+            defer { writeTask = nil }
+            while isDirty {
+                let revision = historyRevision
+                do {
+                    try await io.save(history)
+                } catch {
+                    if historyRevision != revision { continue }
+                    throw error
+                }
+                lastSavedAt = Date()
+                if historyRevision == revision { isDirty = false }
+            }
+        }
+    }
+
+    func flush() async throws {
+        await loadTask?.value
+        while isDirty {
+            startWrite()
+            try await writeTask?.value
+        }
     }
 }

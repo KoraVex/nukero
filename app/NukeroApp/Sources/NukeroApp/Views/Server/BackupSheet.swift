@@ -179,7 +179,7 @@ public struct BackupSheet: View {
                     catch { throw NukeroError.commandFailed(L("Системные данные восстановлены. Часть профилей правил не сохранена.")) }
                 }
                 password = ""
-                await vm.loadServers()
+                await vm.loadServers(force: true)
                 await vm.loadRules()
                 await vm.refreshStatus(fast: false)
                 resultMessage = L("Восстановлено: %@ серверов, %@ подписок", "\(result.serverCount)", "\(result.subscriptionCount)")

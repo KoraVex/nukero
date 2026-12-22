@@ -58,12 +58,13 @@ func DefaultConfig() Config {
 type Policy struct {
 	cfg Config
 
-	pendingAt     time.Time // zero: nothing pending
-	pendingReason Reason
-	lastSendError time.Time
-	lastRebind    time.Time
-	stallBackoff  time.Duration // zero until the first stall rebind
-	nextStallAt   time.Time
+	pendingAt      time.Time // zero: nothing pending
+	pendingReason  Reason
+	lastSendError  time.Time
+	lastRebind     time.Time
+	stallBackoff   time.Duration // zero until the first stall rebind
+	nextStallAt    time.Time
+	lastUnanswered time.Time
 }
 
 // NewPolicy returns a Policy with the given timings.
@@ -93,13 +94,17 @@ func (p *Policy) SendFailed(now time.Time) {
 // Due reports whether a rebind should run now. unansweredSince is the time of
 // the first handshake initiation not yet answered (zero when none is).
 func (p *Policy) Due(now, unansweredSince time.Time) (Reason, bool) {
+	// Retries retain their first initiation time. A different timestamp means
+	// a response arrived, even when the idle state was shorter than one tick.
+	if unansweredSince.IsZero() || !p.lastUnanswered.Equal(unansweredSince) {
+		p.lastUnanswered = unansweredSince
+		p.stallBackoff = 0
+		p.nextStallAt = time.Time{}
+	}
 	if !p.pendingAt.IsZero() && !now.Before(p.pendingAt) {
 		return p.pendingReason, true
 	}
 	if unansweredSince.IsZero() {
-		// Handshakes are answered again: the path works, start backoff afresh.
-		p.stallBackoff = 0
-		p.nextStallAt = time.Time{}
 		return "", false
 	}
 	base := unansweredSince
@@ -110,6 +115,11 @@ func (p *Policy) Due(now, unansweredSince time.Time) (Reason, bool) {
 		return ReasonStall, true
 	}
 	return "", false
+}
+
+// HasPending reports whether a debounced network or send-error rebind is scheduled.
+func (p *Policy) HasPending() bool {
+	return !p.pendingAt.IsZero()
 }
 
 // Rebound records a rebind that ran (successful or not).
@@ -129,4 +139,43 @@ func (p *Policy) Rebound(now time.Time, reason Reason) {
 		}
 	}
 	p.nextStallAt = now.Add(p.stallBackoff)
+}
+
+// NextCheckDelay returns how long Run should wait before re-evaluating Due.
+// When a debounce or unanswered handshake is active it wakes close to the exact
+// deadline; when completely idle it sleeps much longer (up to 2 s) to avoid
+// burning CPU wakeups.
+func (p *Policy) NextCheckDelay(now, unansweredSince time.Time) time.Duration {
+	const (
+		minDelay  = 10 * time.Millisecond
+		idleDelay = 2 * time.Second
+	)
+	delay := idleDelay
+	if p.cfg.StallAfter > 0 && p.cfg.StallAfter/4 < delay {
+		delay = p.cfg.StallAfter / 4
+	}
+	if !p.pendingAt.IsZero() {
+		d := p.pendingAt.Sub(now)
+		if d < delay {
+			delay = d
+		}
+	}
+	if !unansweredSince.IsZero() {
+		base := unansweredSince
+		if p.lastRebind.After(base) {
+			base = p.lastRebind
+		}
+		target := base.Add(p.cfg.StallAfter)
+		if p.nextStallAt.After(target) {
+			target = p.nextStallAt
+		}
+		d := target.Sub(now)
+		if d < delay {
+			delay = d
+		}
+	}
+	if delay < minDelay {
+		return minDelay
+	}
+	return delay
 }

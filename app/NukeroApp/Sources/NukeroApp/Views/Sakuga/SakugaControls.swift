@@ -36,7 +36,7 @@ public struct SakugaButton: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
 
-    @State private var stageRect: CGRect = .zero
+    @State private var stageRect = StageFrameBox()
     @State private var isInverted: Bool = false
     @State private var tiltDeg: Double = 0
     @State private var scaleX: CGFloat = 1
@@ -144,7 +144,7 @@ public struct SakugaButton: View {
         .scaleEffect(x: scaleX, y: scaleY)
         .rotationEffect(.degrees(tiltDeg))
         .opacity(isEnabled ? 1.0 : 0.48)
-        .sakugaStageFrame($stageRect)
+        .sakugaStageFrame(stageRect)
         .simultaneousGesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { _ in
@@ -156,7 +156,7 @@ public struct SakugaButton: View {
                             scaleY = variant == .primary ? 0.9 : 0.94
                         }
                         if impact == .high && !opensSheet {
-                            fx?.triggerButtonPress(rect: stageRect)
+                            fx?.triggerButtonPress(rect: stageRect.rect)
                         }
                     }
                 }
@@ -196,7 +196,7 @@ public struct SakugaButton: View {
                 tiltDeg = -1.5
                 scaleX = 1.06
                 scaleY = 0.94
-                fx?.triggerHighImpact(rect: stageRect, word: .don)
+                fx?.triggerHighImpact(rect: stageRect.rect, word: .don)
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 140_000_000)
                     isInverted = false
@@ -216,7 +216,7 @@ public struct SakugaButton: View {
                     scaleX = 1.035
                     scaleY = 0.96
                 }
-                fx?.triggerSecondaryClick(rect: stageRect)
+                fx?.triggerSecondaryClick(rect: stageRect.rect)
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 90_000_000)
                     withAnimation(.spring(response: 0.25, dampingFraction: 0.55)) {
@@ -256,7 +256,7 @@ public struct SakugaToggle: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
 
-    @State private var stageRect: CGRect = .zero
+    @State private var stageRect = StageFrameBox()
     @State private var sequence: [Int] = [0]
     @State private var seqPos: Int = 0
     @State private var isPlaying: Bool = false
@@ -328,7 +328,7 @@ public struct SakugaToggle: View {
         }
         .buttonStyle(.plain)
         .opacity(isEnabled ? 1.0 : 0.5)
-        .sakugaStageFrame($stageRect)
+        .sakugaStageFrame(stageRect)
         .accessibilityLabel(label)
         .accessibilityValue(isOn ? L("Включено") : L("Отключено"))
         .onAppear {
@@ -383,9 +383,9 @@ public struct SakugaToggle: View {
             isPlaying = true
             if fromUser && fireImpactBurst {
                 if on {
-                    fx?.triggerHighImpact(rect: stageRect, word: .don)
+                    fx?.triggerHighImpact(rect: stageRect.rect, word: .don)
                 } else {
-                    fx?.triggerMediumImpact(rect: stageRect, word: .kachi)
+                    fx?.triggerMediumImpact(rect: stageRect.rect, word: .kachi)
                 }
             }
         }
@@ -460,7 +460,7 @@ public struct SakugaCheckbox: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
 
-    @State private var stageRect: CGRect = .zero
+    @State private var stageRect = StageFrameBox()
     @State private var boxScale: CGFloat = 1.0
     @State private var boxRotation: Double = 0.0
     @State private var trimEnd: CGFloat = 0.0
@@ -502,7 +502,7 @@ public struct SakugaCheckbox: View {
                 }
                 .scaleEffect(boxScale)
                 .rotationEffect(.degrees(boxRotation))
-                .sakugaStageFrame($stageRect)
+                .sakugaStageFrame(stageRect)
 
                 if let label {
                     Text(label)
@@ -528,7 +528,7 @@ public struct SakugaCheckbox: View {
 
     private func animateChange(checked: Bool) {
         if !isCalm {
-            fx?.triggerCheckbox(rect: stageRect, checked: checked, light: lightMode)
+            fx?.triggerCheckbox(rect: stageRect.rect, checked: checked, light: lightMode)
             boxScale = 0.72
             boxRotation = 6.0
             withAnimation(.spring(response: 0.28, dampingFraction: 0.45)) {
@@ -652,7 +652,7 @@ public struct SakugaTabs<ID: Hashable>: View {
 
 // MARK: - 5. SakugaProgress (Surge Bar + Leading Storm Cloud)
 
-private struct SakugaWindowVisibilityProbe: NSViewRepresentable {
+struct SakugaWindowVisibilityProbe: NSViewRepresentable {
     @Binding var isWindowVisible: Bool
 
     func makeNSView(context: Context) -> VisibilityTrackingNSView {
@@ -675,38 +675,56 @@ private struct SakugaWindowVisibilityProbe: NSViewRepresentable {
 
     final class VisibilityTrackingNSView: NSView {
         var onVisibilityChanged: ((Bool) -> Void)?
-        private var occlusionObserver: NSObjectProtocol?
+        private var observers: [NSObjectProtocol] = []
+
+        private func removeObservers() {
+            for obs in observers {
+                NotificationCenter.default.removeObserver(obs)
+            }
+            observers.removeAll()
+        }
+
+        private func computeVisible(_ win: NSWindow?) -> Bool {
+            guard let win else { return false }
+            return !NSApp.isHidden && !win.isMiniaturized && win.occlusionState.contains(.visible)
+        }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if let obs = occlusionObserver {
-                NotificationCenter.default.removeObserver(obs)
-                occlusionObserver = nil
-            }
+            removeObservers()
             guard let win = window else {
                 DispatchQueue.main.async { [weak self] in
                     self?.onVisibilityChanged?(false)
                 }
                 return
             }
-            let currentVisible = win.occlusionState.contains(.visible)
+            let currentVisible = computeVisible(win)
             DispatchQueue.main.async { [weak self] in
                 self?.onVisibilityChanged?(currentVisible)
             }
-            occlusionObserver = NotificationCenter.default.addObserver(
-                forName: NSWindow.didChangeOcclusionStateNotification,
-                object: win,
-                queue: .main
-            ) { [weak self, weak win] _ in
-                let visible = win?.occlusionState.contains(.visible) ?? false
-                self?.onVisibilityChanged?(visible)
+            let notify: (Notification) -> Void = { [weak self, weak win] _ in
+                guard let self else { return }
+                self.onVisibilityChanged?(self.computeVisible(win))
+            }
+            let windowNames: [Notification.Name] = [
+                NSWindow.didChangeOcclusionStateNotification,
+                NSWindow.didMiniaturizeNotification,
+                NSWindow.didDeminiaturizeNotification,
+            ]
+            for name in windowNames {
+                observers.append(NotificationCenter.default.addObserver(forName: name, object: win, queue: .main, using: notify))
+            }
+            let appNames: [Notification.Name] = [
+                NSApplication.didHideNotification,
+                NSApplication.didUnhideNotification,
+            ]
+            for name in appNames {
+                observers.append(NotificationCenter.default.addObserver(forName: name, object: NSApp, queue: .main, using: notify))
             }
         }
 
         deinit {
-            if let obs = occlusionObserver {
-                NotificationCenter.default.removeObserver(obs)
-            }
+            removeObservers()
         }
     }
 }
@@ -820,13 +838,14 @@ public struct SakugaProgress: View {
 public struct SakugaCompactSpinner: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
+    @State private var isWindowVisible: Bool = true
 
     public init() {}
 
     private var isCalm: Bool { quietMode || reduceMotion }
 
     public var body: some View {
-        TimelineView(.animation(paused: isCalm)) { timeline in
+        TimelineView(.animation(paused: isCalm || !isWindowVisible)) { timeline in
             let angle = isCalm ? 45.0 : (timeline.date.timeIntervalSinceReferenceDate * 300.0)
                 .truncatingRemainder(dividingBy: 360.0)
             ZStack {
@@ -839,5 +858,6 @@ public struct SakugaCompactSpinner: View {
             }
             .frame(width: 12, height: 12)
         }
+        .background(SakugaWindowVisibilityProbe(isWindowVisible: $isWindowVisible))
     }
 }

@@ -88,3 +88,12 @@ extension NukeroViewModel {
         }
     }
 }
+
+extension NukeroViewModel {
+    var updateNotice: UpdateNotice? {
+        let updater = GitHubReleaseUpdater.shared
+        return .resolve(status: updater.status, backend: updater.backendSyncNeeded,
+                        local: repoBackendUpdateNeeded || updateCheckResult?.updateAvailable == true,
+                        busy: isUpdatingApp || updater.isInstalling || updater.isSyncingBackend)
+    }
+}

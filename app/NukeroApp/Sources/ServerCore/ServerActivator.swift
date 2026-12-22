@@ -196,7 +196,7 @@ public enum ServerActivator {
         let prevServer = RelayEndpointResolver.findServerById(store: store, serverId: prevActiveId)
         let prevEngine: UpstreamEngineKind = prevServer.map { UpstreamEngineRegistry.engineForServer(.object($0)) } ?? .xray
 
-        // Step 1: Validate new engine configuration
+        // Step 1 & Step 2: Build engine & sing-box configs, then validate them (in parallel when live).
         var xrayConfig: [String: JSONValue]? = nil
         var awgDaemonConfig: [String: JSONValue]? = nil
 
@@ -212,12 +212,6 @@ public enum ServerActivator {
                 )
             } catch {
                 return ActivationResult(ok: false, message: "AmneziaWG configuration is invalid: \(error)")
-            }
-            if let cfg = awgDaemonConfig {
-                let (ok, err) = AWGConfig.validateDaemonConfig(cfg, paths: paths, runner: runner)
-                if !ok {
-                    return ActivationResult(ok: false, message: "AmneziaWG validation failed: \(err)")
-                }
             }
         } else {
             guard let baseXray = server["xrayConfig"]?.objectValue else {
@@ -237,27 +231,10 @@ public enum ServerActivator {
             }
             if let raw = xrayConfig {
                 // Validate exactly what will be written to xray.json.
-                let cfg = XrayConfigBuilder.prepareForDaemon(raw, paths: paths)
-                xrayConfig = cfg
-                let (ok, err) = XrayConfigBuilder.validateConfig(cfg, paths: paths, runner: runner)
-                if !ok {
-                    return ActivationResult(ok: false, message: "Xray syntax validation failed: \(err)")
-                }
+                xrayConfig = XrayConfigBuilder.prepareForDaemon(raw, paths: paths)
             }
         }
 
-        func writeEngineConfig() throws {
-            if let awgDaemonConfig {
-                let data = try JSONValue.object(awgDaemonConfig).encodeData(pretty: true, sortedKeys: false)
-                try AtomicFile.write(data, to: paths.awgConfPath, mode: 0o640, groupName: "nukero-proxy")
-            } else if let xrayConfig {
-                let prepared = XrayConfigBuilder.prepareForDaemon(xrayConfig, paths: paths)
-                let data = try JSONValue.object(prepared).encodeData(pretty: true, sortedKeys: false)
-                try AtomicFile.write(data, to: paths.xrayConfPath, mode: 0o640, groupName: "nukero-proxy")
-            }
-        }
-
-        // Step 2: Validate new sing-box configuration
         let (currentRules, _) = SingBoxBuilder.readRules(paths: paths, createIfMissing: false)
         let updatedSB: JSONValue
         let updatedSBData: Data
@@ -268,26 +245,70 @@ public enum ServerActivator {
             return ActivationResult(ok: false, message: "Sing-box config generation failed: \(error)")
         }
 
-        do {
-            let handle = try PrivateValidationDir.create(prefix: "singbox_val_", data: updatedSBData, paths: paths)
-            defer { handle.cleanup() }
-            let (sbOk, sbErr) = SingBoxBuilder.validateConfigFile(configPath: handle.filePath, paths: paths, runner: runner)
-            if !sbOk {
-                return ActivationResult(ok: false, message: "Sing-box validation failed: \(sbErr)")
+        func validateEngine() -> String? {
+            if let cfg = awgDaemonConfig {
+                let (ok, err) = AWGConfig.validateDaemonConfig(cfg, paths: paths, runner: runner)
+                if !ok { return "AmneziaWG validation failed: \(err)" }
+            } else if let cfg = xrayConfig {
+                let (ok, err) = XrayConfigBuilder.validateConfig(cfg, paths: paths, runner: runner)
+                if !ok { return "Xray syntax validation failed: \(err)" }
             }
-        } catch {
-            return ActivationResult(ok: false, message: "Sing-box validation failed: \(error)")
+            return nil
+        }
+
+        func validateSingBox() -> String? {
+            do {
+                let handle = try PrivateValidationDir.create(prefix: "singbox_val_", data: updatedSBData, paths: paths)
+                defer { handle.cleanup() }
+                let (sbOk, sbErr) = SingBoxBuilder.validateConfigFile(configPath: handle.filePath, paths: paths, runner: runner)
+                if !sbOk { return "Sing-box validation failed: \(sbErr)" }
+                return nil
+            } catch {
+                return "Sing-box validation failed: \(error)"
+            }
+        }
+
+        if runner is BoundedProcess {
+            let group = DispatchGroup()
+            let queue = DispatchQueue.global(qos: .userInitiated)
+            var engineErr: String? = nil
+            var sbErr: String? = nil
+            group.enter(); queue.async { engineErr = validateEngine(); group.leave() }
+            group.enter(); queue.async { sbErr = validateSingBox(); group.leave() }
+            group.wait()
+            if let engineErr { return ActivationResult(ok: false, message: engineErr) }
+            if let sbErr { return ActivationResult(ok: false, message: sbErr) }
+        } else {
+            if let engineErr = validateEngine() { return ActivationResult(ok: false, message: engineErr) }
+            if let sbErr = validateSingBox() { return ActivationResult(ok: false, message: sbErr) }
+        }
+
+        func writeEngineConfig() throws {
+            if let awgDaemonConfig {
+                let data = try JSONValue.object(awgDaemonConfig).encodeData(pretty: true, sortedKeys: false)
+                try AtomicFile.write(data, to: paths.awgConfPath, mode: 0o640, groupName: "nukero-proxy")
+            } else if let xrayConfig {
+                let data = try JSONValue.object(xrayConfig).encodeData(pretty: true, sortedKeys: false)
+                try AtomicFile.write(data, to: paths.xrayConfPath, mode: 0o640, groupName: "nukero-proxy")
+            }
         }
 
         let desired = DesiredState.read(paths: paths)
-        let sbProc = DaemonStatusReader.getSingboxProcessStatus(runner: runner)
-        let pfInfo = PFControl.getStatus(paths: paths, runner: runner)
         let captiveActive = PauseStateStore.isCaptivePauseActive(paths: paths)
-        let vpnActive = (!captiveActive) && (desired != .off) && (sbProc.running || pfInfo.anchorLoaded)
+        let vpnActive: Bool
+        if captiveActive || desired == .off {
+            vpnActive = false
+        } else {
+            let sbProc = DaemonStatusReader.getSingboxProcessStatus(runner: runner)
+            let anchorLoaded = (runner is BoundedProcess)
+                ? PFControl.isAnchorLoaded(runner: runner)
+                : PFControl.getStatus(paths: paths, runner: runner).anchorLoaded
+            vpnActive = sbProc.running || anchorLoaded
+        }
 
         let serverName = server["name"]?.stringValue ?? "Unnamed"
 
-        // Offline activation: update configs & active_server.json without kickstarting daemons
+        // Offline activation: update configs & active_server.json without kickstarting daemons (single ServerStore.save).
         if !vpnActive || preparingStartup {
             do {
                 let portRange = RelayEndpointResolver.extractPortRange(from: servers[egressIdx].objectValue ?? server)
@@ -298,8 +319,14 @@ public enum ServerActivator {
                 try writeEngineConfig()
                 try AtomicFile.write(updatedSBData, to: paths.singboxConfPath, mode: 0o600)
                 store["activeId"] = .string(serverId)
+                if !preparingStartup, let pendingRev = store["pendingConfigRevision"]?.stringValue {
+                    store["appliedConfigRevision"] = .string(pendingRev)
+                    store.removeValue(forKey: "pendingConfigRevision")
+                }
                 try ServerStore.save(store, paths: paths, storePath: storePath)
-                if !preparingStartup { try ServerStore.confirmApplied(store, paths: paths) }
+                if !preparingStartup, FileManager.default.fileExists(atPath: paths.needsReconnectPath) {
+                    try? FileManager.default.removeItem(atPath: paths.needsReconnectPath)
+                }
                 return ActivationResult(ok: true, message: "Server '\(serverName)' activated (VPN is currently off)")
             } catch {
                 return ActivationResult(ok: false, message: "Failed saving offline server configuration: \(error)")
@@ -359,15 +386,18 @@ public enum ServerActivator {
             LogRotation.rotateDaemonLogIfNeeded(path: paths.logSingboxPath)
             daemonsRestarted = true
             let restartStarted = Date().timeIntervalSince1970
-            _ = UpstreamEngineRegistry.startEngine(engine, timeout: 10.0, paths: paths, runner: runner)
-            _ = Launchctl.startOrRestart(
+            let upstream = UpstreamEngineRegistry.startEngine(engine, timeout: 10.0, paths: paths, runner: runner)
+            guard upstream.ok else { throw ServerCoreError.message(upstream.error) }
+            let singbox = Launchctl.startOrRestart(
                 service: "system/com.nukero.singbox",
                 plistPath: "/Library/LaunchDaemons/com.nukero.singbox.plist",
                 timeout: 10.0,
                 runner: runner
             )
 
-            // 5. Monitor stability (6s Xray / 8s AWG + fresh handshake)
+            guard singbox.ok else { throw ServerCoreError.message(singbox.error) }
+
+            // 5. Monitor stability (6s Xray / 8s AWG + fresh handshake) — cheap-first polling
             var daemonsOK = false
             var lastFailures: [String] = []
             let maxAttempts = (engine == .amneziaWG) ? 16 : 12
@@ -375,11 +405,17 @@ public enum ServerActivator {
                 if pollIntervalSec > 0 {
                     Thread.sleep(forTimeInterval: pollIntervalSec)
                 }
-                let sStat = DaemonStatusReader.getSingboxProcessStatus(runner: runner)
                 let pSocks = IPProbes.checkPortListening(host: NukeroConstants.loopbackHost, port: NukeroConstants.socksPort, timeout: 0.3)
                 let pHttp = IPProbes.checkPortListening(host: NukeroConstants.loopbackHost, port: NukeroConstants.httpProxyPort, timeout: 0.3)
                 let uStat = DaemonStatusReader.getUtunStatus(runner: runner)
                 lastFailures = []
+                if !pSocks { lastFailures.append("127.0.0.1:18088 closed") }
+                if !pHttp { lastFailures.append("127.0.0.1:18089 closed") }
+                if !uStat.active { lastFailures.append("utun99 inactive") }
+                if runner is BoundedProcess && !lastFailures.isEmpty {
+                    continue
+                }
+                let sStat = DaemonStatusReader.getSingboxProcessStatus(runner: runner)
                 if engine == .amneziaWG {
                     let aStat = UpstreamEngineRegistry.getEngineProcessStatus(.amneziaWG, paths: paths, runner: runner)
                     if !aStat.running {
@@ -398,9 +434,6 @@ public enum ServerActivator {
                     lastFailures.append("xray stopped")
                 }
                 if !sStat.running { lastFailures.append("sing-box stopped") }
-                if !pSocks { lastFailures.append("127.0.0.1:18088 closed") }
-                if !pHttp { lastFailures.append("127.0.0.1:18089 closed") }
-                if !uStat.active { lastFailures.append("utun99 inactive") }
                 if lastFailures.isEmpty {
                     daemonsOK = true
                     break

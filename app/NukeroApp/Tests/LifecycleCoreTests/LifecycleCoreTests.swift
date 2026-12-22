@@ -16,10 +16,14 @@ private final class RecordingCommandRunner: CommandRunner, @unchecked Sendable {
         let timeout: TimeInterval
     }
 
+    var allowsConcurrentCommands = false
+    private let lock = NSLock()
     var calls: [Call] = []
     var handler: ((String, [String], TimeInterval) -> CommandOutput)?
 
     func run(_ path: String, _ args: [String], timeout: TimeInterval) -> CommandOutput {
+        lock.lock()
+        defer { lock.unlock() }
         calls.append(Call(path: path, args: args, timeout: timeout))
         if path == "/usr/sbin/networksetup", args.first == "-getdnsservers",
            let write = calls.last(where: { $0.path == path && $0.args.first == "-setdnsservers" && $0.args[1] == args[1] }) {
@@ -213,6 +217,8 @@ final class LifecycleCoreTests: XCTestCase {
     // MARK: - `nukero off` (ported from test_off_exit_status.py)
 
     private func runOffHelper(
+        parallel: Bool = false,
+        anchorUnreadable: Bool = false,
         pfBootResult: CommandOutput = CommandOutput(status: 0, stdout: ""),
         anchorStillArmed: Bool = false,
         singboxRunning: Bool = false,
@@ -228,6 +234,7 @@ final class LifecycleCoreTests: XCTestCase {
         try AtomicFile.writeText("1999999999\n", to: paths.pauseUntilFile, mode: 0o644)
 
         let runner = RecordingCommandRunner()
+        runner.allowsConcurrentCommands = parallel
         runner.handler = { path, args, _ in
             let base = (path as NSString).lastPathComponent
             if path == paths.pfBootScriptPath && args == ["off"] {
@@ -242,7 +249,8 @@ final class LifecycleCoreTests: XCTestCase {
             if base == "pfctl" && args == ["-s", "info"] {
                 return CommandOutput(status: 0, stdout: anchorStillArmed ? "Status: Enabled\n" : "Status: Disabled\n")
             }
-            if base == "pfctl" && args == ["-a", "nukero", "-s", "rules", "-v"] {
+            if base == "pfctl" && args.starts(with: ["-a", "nukero", "-s", "rules"]) {
+                if anchorUnreadable { return CommandOutput(status: 124, stdout: "", timedOut: true) }
                 return CommandOutput(status: 0, stdout: anchorStillArmed ? "block return out quick all\n" : "")
             }
             if base == "launchctl" && args.first == "print" {
@@ -277,6 +285,18 @@ final class LifecycleCoreTests: XCTestCase {
             sleepFn: { _ in }
         )
         return (out, paths, runner)
+    }
+
+    func testShutdownBothStrategiesCheckAnchorAndTimeout() throws {
+        for parallel in [false, true] {
+            XCTAssertEqual(try runOffHelper(parallel: parallel).output.exitCode, 0)
+            XCTAssertNotEqual(try runOffHelper(parallel: parallel, anchorStillArmed: true).output.exitCode, 0)
+            XCTAssertNotEqual(try runOffHelper(parallel: parallel, anchorUnreadable: true).output.exitCode, 0)
+            let calls = try runOffHelper(parallel: parallel, bootoutTimedOut: true).runner.calls
+            let lastStop = try XCTUnwrap(calls.lastIndex { $0.args.first == "bootout" })
+            let firstKill = try XCTUnwrap(calls.firstIndex { $0.path.hasSuffix("/pkill") })
+            XCTAssertLessThan(lastStop, firstKill)
+        }
     }
 
     func testCleanOffSucceeds() throws {

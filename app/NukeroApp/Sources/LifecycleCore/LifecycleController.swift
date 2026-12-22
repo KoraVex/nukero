@@ -102,33 +102,87 @@ public enum LifecycleController {
             outLines.append("[2/3] Stopping nukero-singbox & upstream engine daemons...")
         }
         let services = ["system/com.nukero.singbox"] + allEngineServices(paths: paths)
-        for svc in services {
-            let res = runner.run(Launchctl.binary, ["bootout", svc], timeout: 15.0)
-            if res.timedOut && !quiet {
-                errLines.append("    [!] launchctl bootout \(svc) warning: timed out after 15s")
-            }
-        }
-        sleepFn(0.5)
-
         let procNames = ["nukero-singbox"] + UpstreamEngineKind.allCases.map {
             UpstreamEngineRegistry.spec(for: $0, paths: paths).processName
         }
-        for procName in procNames {
-            let res = runner.run("/usr/bin/pkill", ["-9", "-x", procName], timeout: 5.0)
-            if res.timedOut && !quiet {
-                errLines.append("    [!] pkill \(procName) warning: timed out after 5s")
+
+        if runner.allowsConcurrentCommands {
+            let group = DispatchGroup()
+            let queue = DispatchQueue.global(qos: .userInitiated)
+            let errLock = NSLock()
+            for svc in services {
+                group.enter()
+                queue.async {
+                    let res = runner.run(Launchctl.binary, ["bootout", svc], timeout: 15.0)
+                    if res.timedOut && !quiet {
+                        errLock.lock()
+                        errLines.append("    [!] launchctl bootout \(svc) warning: timed out after 15s")
+                        errLock.unlock()
+                    }
+                    group.leave()
+                }
+            }
+            group.wait()
+            sleepFn(0.5)
+            for procName in procNames {
+                group.enter()
+                queue.async {
+                    let res = runner.run("/usr/bin/pkill", ["-9", "-x", procName], timeout: 5.0)
+                    if res.timedOut && !quiet {
+                        errLock.lock()
+                        errLines.append("    [!] pkill \(procName) warning: timed out after 5s")
+                        errLock.unlock()
+                    }
+                    group.leave()
+                }
+            }
+            group.wait()
+        } else {
+            for svc in services {
+                let res = runner.run(Launchctl.binary, ["bootout", svc], timeout: 15.0)
+                if res.timedOut && !quiet {
+                    errLines.append("    [!] launchctl bootout \(svc) warning: timed out after 15s")
+                }
+            }
+            sleepFn(0.5)
+            for procName in procNames {
+                let res = runner.run("/usr/bin/pkill", ["-9", "-x", procName], timeout: 5.0)
+                if res.timedOut && !quiet {
+                    errLines.append("    [!] pkill \(procName) warning: timed out after 5s")
+                }
             }
         }
 
         // End state, read back from the kernel and the process table rather than trusted from exit codes.
-        if PFControl.getStatus(paths: paths, runner: runner).anchorLoaded {
+        let anchorStillLoaded: Bool?
+        let procChecks: [(String, EngineProcessSnapshot)]
+        if runner.allowsConcurrentCommands {
+            let group = DispatchGroup()
+            let queue = DispatchQueue.global(qos: .userInitiated)
+            var _anchorLoaded: Bool?
+            var _sb = EngineProcessSnapshot()
+            var _xray = EngineProcessSnapshot()
+            var _awg = EngineProcessSnapshot()
+            group.enter(); queue.async { _anchorLoaded = PFControl.anchorPresence(runner: runner); group.leave() }
+            group.enter(); queue.async { _sb = DaemonStatusReader.getSingboxProcessStatus(runner: runner); group.leave() }
+            group.enter(); queue.async { _xray = DaemonStatusReader.getXrayProcessStatus(runner: runner); group.leave() }
+            group.enter(); queue.async { _awg = UpstreamEngineRegistry.getEngineProcessStatus(.amneziaWG, paths: paths, runner: runner); group.leave() }
+            group.wait()
+            anchorStillLoaded = _anchorLoaded
+            procChecks = [("nukero-singbox", _sb), ("nukero-xray", _xray), ("nukero-awg", _awg)]
+        } else {
+            anchorStillLoaded = PFControl.anchorPresence(runner: runner)
+            procChecks = [
+                ("nukero-singbox", DaemonStatusReader.getSingboxProcessStatus(runner: runner)),
+                ("nukero-xray", DaemonStatusReader.getXrayProcessStatus(runner: runner)),
+                ("nukero-awg", UpstreamEngineRegistry.getEngineProcessStatus(.amneziaWG, paths: paths, runner: runner)),
+            ]
+        }
+        if anchorStillLoaded == nil {
+            problems.append("Could not verify PF anchor removal")
+        } else if anchorStillLoaded == true {
             problems.append("PF kill-switch is still armed (anchor nukero has rules)")
         }
-        let procChecks: [(String, EngineProcessSnapshot)] = [
-            ("nukero-singbox", DaemonStatusReader.getSingboxProcessStatus(runner: runner)),
-            ("nukero-xray", DaemonStatusReader.getXrayProcessStatus(runner: runner)),
-            ("nukero-awg", UpstreamEngineRegistry.getEngineProcessStatus(.amneziaWG, paths: paths, runner: runner)),
-        ]
         for (name, status) in procChecks {
             if status.running {
                 let pidStr = status.pid.map(String.init) ?? "None"
@@ -229,10 +283,30 @@ public enum LifecycleController {
             return result(1)
         }
         // Guard against active third-party VPN tunnels, FakeIP DNS, or foreign system proxies.
-        let (dnsConflicts, dnsWarnings) = NetworkConflicts.detectForeignDNSResolvers(timeout: 1.5, runner: runner)
+        let dnsConflicts: [String]
+        let dnsWarnings: [String]
+        let conflicts: [String]
+        let foreignProxies: [String]
+        if runner.allowsConcurrentCommands && !force {
+            let group = DispatchGroup()
+            let queue = DispatchQueue.global(qos: .userInitiated)
+            var _dns: (conflicts: [String], warnings: [String]) = ([], [])
+            var _conflicts: [String] = []
+            var _proxies: [String] = []
+            group.enter(); queue.async { _dns = NetworkConflicts.detectForeignDNSResolvers(timeout: 1.5, runner: runner); group.leave() }
+            group.enter(); queue.async { _conflicts = NetworkConflicts.detectConflictingVPNTunnels(timeout: 1.5, runner: runner); group.leave() }
+            group.enter(); queue.async { _proxies = NetworkConflicts.detectForeignSystemProxies(timeout: 1.5, runner: runner); group.leave() }
+            group.wait()
+            dnsConflicts = _dns.conflicts
+            dnsWarnings = _dns.warnings
+            conflicts = _conflicts
+            foreignProxies = _proxies
+        } else {
+            (dnsConflicts, dnsWarnings) = NetworkConflicts.detectForeignDNSResolvers(timeout: 1.5, runner: runner)
+            conflicts = force ? [] : NetworkConflicts.detectConflictingVPNTunnels(timeout: 1.5, runner: runner)
+            foreignProxies = force ? [] : NetworkConflicts.detectForeignSystemProxies(timeout: 1.5, runner: runner)
+        }
         if !force {
-            let conflicts = NetworkConflicts.detectConflictingVPNTunnels(timeout: 1.5, runner: runner)
-            let foreignProxies = NetworkConflicts.detectForeignSystemProxies(timeout: 1.5, runner: runner)
             var reasons: [String] = []
             if !conflicts.isEmpty {
                 reasons.append("VPN tunnel(s): \(conflicts.joined(separator: ", "))")
@@ -267,6 +341,7 @@ public enum LifecycleController {
 
         // 1. Resolve active relay and prepare pf.egress.conf + sing-box.json BEFORE arming PF.
         outLines.append("[1/5] Preparing relay egress & sing-box configuration...")
+        var preparedByActivator = false
         if ServerStore.needsReconnect(serverStore, paths: paths),
            let id = serverStore["activeId"]?.stringValue, !id.isEmpty {
             let prepared = ServerActivator.activate(serverId: id, paths: paths, runner: runner,
@@ -275,99 +350,100 @@ public enum LifecycleController {
                 errLines.append("[!] Pending server configuration could not be prepared")
                 return result(1)
             }
+            preparedByActivator = true
         }
-        let (currentRules, _) = SingBoxBuilder.readRules(paths: paths, createIfMissing: false)
+        if !preparedByActivator {
+            let (currentRules, _) = SingBoxBuilder.readRules(paths: paths, createIfMissing: false)
 
-        var (relayIPs, relayPort) = RelayEndpointResolver.getActiveRelayEndpoint(paths: paths, prober: resolvedProber)
-        if relayIPs.isEmpty {
-            var activeHost = ""
-            let fm = FileManager.default
-            if fm.fileExists(atPath: paths.serversFilePath),
-               let data = try? Data(contentsOf: URL(fileURLWithPath: paths.serversFilePath)),
-               let parsed = try? JSONValue.parse(data: data),
-               let store = parsed.objectValue,
-               let activeSrv = RelayEndpointResolver.findServerById(store: store, serverId: store["activeId"]?.stringValue) {
-                let egress = RelayEndpointResolver.effectiveEgressServer(store: store, server: activeSrv)
-                activeHost = (egress["host"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                relayPort = egress["port"]?.intValue ?? 443
+            var (relayIPs, relayPort) = RelayEndpointResolver.getActiveRelayEndpoint(paths: paths, prober: resolvedProber)
+            if relayIPs.isEmpty {
+                var activeHost = ""
+                let fm = FileManager.default
+                if let activeSrv = RelayEndpointResolver.findServerById(store: serverStore, serverId: serverStore["activeId"]?.stringValue) {
+                    let egress = RelayEndpointResolver.effectiveEgressServer(store: serverStore, server: activeSrv)
+                    activeHost = (egress["host"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    relayPort = egress["port"]?.intValue ?? 443
+                }
+                if activeHost.isEmpty,
+                   fm.fileExists(atPath: paths.xrayConfPath),
+                   let data = try? Data(contentsOf: URL(fileURLWithPath: paths.xrayConfPath)),
+                   let parsed = try? JSONValue.parse(data: data),
+                   let xrayRoot = parsed.objectValue {
+                    let extracted = RelayEndpointResolver.extractXrayEndpoint(xrayRoot)
+                    activeHost = extracted.address
+                    relayPort = extracted.port
+                }
+                if !activeHost.isEmpty {
+                    relayIPs = resolvedProber.resolveIPv4DirectViaGID890(hostname: activeHost)
+                }
             }
-            if activeHost.isEmpty,
-               fm.fileExists(atPath: paths.xrayConfPath),
-               let data = try? Data(contentsOf: URL(fileURLWithPath: paths.xrayConfPath)),
-               let parsed = try? JSONValue.parse(data: data),
-               let xrayRoot = parsed.objectValue {
-                let extracted = RelayEndpointResolver.extractXrayEndpoint(xrayRoot)
-                activeHost = extracted.address
-                relayPort = extracted.port
-            }
-            if !activeHost.isEmpty {
-                relayIPs = resolvedProber.resolveIPv4DirectViaGID890(hostname: activeHost)
-            }
-        }
 
-        if !relayIPs.isEmpty {
-            let portRange = RelayEndpointResolver.getActiveRelayPortRange(paths: paths)
-            let egressRes = PFEgress.apply(
-                ips: relayIPs,
-                port: String(relayPort),
-                udpPortRange: portRange,
-                file: paths.pfEgressFile,
-                load: false,
-                runner: runner
-            )
-            if !egressRes.ok {
-                errLines.append("    [!] Error updating pf.egress.conf: \(egressRes.message)")
-                return result(1)
-            }
-        }
-
-        let tmpSB = "\(paths.singboxConfPath).tmp_\(getpid())"
-        defer {
-            if FileManager.default.fileExists(atPath: tmpSB) {
-                try? FileManager.default.removeItem(atPath: tmpSB)
-            }
-        }
-        do {
-            let sbCfg = try SingBoxBuilder.buildConfig(rules: currentRules, relayIPs: relayIPs, paths: paths)
-            let sbData = try sbCfg.encodeData(pretty: true, sortedKeys: false)
-            try AtomicFile.write(sbData, to: tmpSB, mode: 0o600)
-
-            let sbBin = FileManager.default.fileExists(atPath: paths.singboxBin) ? paths.singboxBin : "sing-box"
-            let resSB = runner.run(sbBin, ["check", "-c", tmpSB], timeout: 10.0)
-            if resSB.succeeded {
-                guard rename(tmpSB, paths.singboxConfPath) == 0 else {
-                    errLines.append("    [!] Error rebuilding sing-box.json: rename failed (errno \(errno))")
+            if !relayIPs.isEmpty {
+                let portRange = RelayEndpointResolver.getActiveRelayPortRange(paths: paths)
+                let egressRes = PFEgress.apply(
+                    ips: relayIPs,
+                    port: String(relayPort),
+                    udpPortRange: portRange,
+                    file: paths.pfEgressFile,
+                    load: false,
+                    runner: runner
+                )
+                if !egressRes.ok {
+                    errLines.append("    [!] Error updating pf.egress.conf: \(egressRes.message)")
                     return result(1)
                 }
-                _ = chmod(paths.singboxConfPath, 0o600)
-            } else {
-                let errTrim = resSB.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-                let outTrim = resSB.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-                let detail = !errTrim.isEmpty ? errTrim : (!outTrim.isEmpty ? outTrim : "exit \(resSB.status)")
-                errLines.append("    [!] sing-box config check failed: \(detail)")
+            }
+
+            let tmpSB = "\(paths.singboxConfPath).tmp_\(getpid())"
+            defer {
+                if FileManager.default.fileExists(atPath: tmpSB) {
+                    try? FileManager.default.removeItem(atPath: tmpSB)
+                }
+            }
+            do {
+                let sbCfg = try SingBoxBuilder.buildConfig(rules: currentRules, relayIPs: relayIPs, paths: paths)
+                let sbData = try sbCfg.encodeData(pretty: true, sortedKeys: false)
+                try AtomicFile.write(sbData, to: tmpSB, mode: 0o600)
+
+                let sbBin = FileManager.default.fileExists(atPath: paths.singboxBin) ? paths.singboxBin : "sing-box"
+                let resSB = runner.run(sbBin, ["check", "-c", tmpSB], timeout: 10.0)
+                if resSB.succeeded {
+                    guard rename(tmpSB, paths.singboxConfPath) == 0 else {
+                        errLines.append("    [!] Error rebuilding sing-box.json: rename failed (errno \(errno))")
+                        return result(1)
+                    }
+                    _ = chmod(paths.singboxConfPath, 0o600)
+                } else {
+                    let errTrim = resSB.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let outTrim = resSB.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let detail = !errTrim.isEmpty ? errTrim : (!outTrim.isEmpty ? outTrim : "exit \(resSB.status)")
+                    errLines.append("    [!] sing-box config check failed: \(detail)")
+                    return result(1)
+                }
+            } catch {
+                errLines.append("    [!] Error rebuilding sing-box.json: \(SecretRedactor.redact("\(error)"))")
                 return result(1)
             }
-        } catch {
-            errLines.append("    [!] Error rebuilding sing-box.json: \(SecretRedactor.redact("\(error)"))")
-            return result(1)
-        }
 
-        RelayEndpointResolver.syncActiveServerMetadata(paths: paths)
+            RelayEndpointResolver.syncActiveServerMetadata(paths: paths)
+
+            let engineForAWG = UpstreamEngineRegistry.activeEngine(paths: paths)
+            if engineForAWG == .amneziaWG {
+                let awgServer = RelayEndpointResolver.findServerById(store: serverStore, serverId: serverStore["activeId"]?.stringValue) ?? [:]
+                let (_, awgErr) = ServerActivator.syncAWGDaemonConfig(
+                    server: awgServer,
+                    relayIPs: relayIPs,
+                    paths: paths,
+                    runner: runner
+                )
+                if !awgErr.isEmpty {
+                    errLines.append("    [!] AmneziaWG config error: \(awgErr)")
+                    return result(1)
+                }
+            }
+        }
 
         let engine = UpstreamEngineRegistry.activeEngine(paths: paths)
-        if engine == .amneziaWG {
-            let awgServer = RelayEndpointResolver.findServerById(store: serverStore, serverId: serverStore["activeId"]?.stringValue) ?? [:]
-            let (_, awgErr) = ServerActivator.syncAWGDaemonConfig(
-                server: awgServer,
-                relayIPs: relayIPs,
-                paths: paths,
-                runner: runner
-            )
-            if !awgErr.isEmpty {
-                errLines.append("    [!] AmneziaWG config error: \(awgErr)")
-                return result(1)
-            }
-        }
 
         // Persist desired_state='on' strictly AFTER config validation and BEFORE calling nukero-pf-boot.sh on.
         do {
@@ -404,15 +480,10 @@ public enum LifecycleController {
         let spec = UpstreamEngineRegistry.spec(for: engine, paths: paths)
         outLines.append("")
         outLines.append("[3/5] Starting \(spec.processName) LaunchDaemon (GID 889)...")
-        for other in UpstreamEngineRegistry.otherEngines(than: engine) {
-            UpstreamEngineRegistry.stopEngine(other, disable: true, paths: paths, runner: runner)
-        }
-        LogRotation.rotateDaemonLogIfNeeded(path: spec.logPath, ownerUser: "_nukero_proxy", groupName: "nukero-proxy")
-        let engineSvc = UpstreamEngineRegistry.engineService(engine, paths: paths)
-        Launchctl.setServiceEnabled(engineSvc, enabled: true, runner: runner)
-        let (engineLcOk, engineLcErr) = Launchctl.startOrRestart(service: engineSvc, plistPath: spec.plistPath, runner: runner)
-        if !engineLcOk && !engineLcErr.isEmpty {
-            errLines.append("    [!] \(engineLcErr)")
+        let start = UpstreamEngineRegistry.startEngine(engine, paths: paths, runner: runner)
+        guard start.ok else {
+            errLines.append("    [!] \(start.error) (PF Kill-Switch remains armed)")
+            return result(1)
         }
 
         var engineReady = false
@@ -577,9 +648,18 @@ public enum LifecycleController {
 
         do {
             return try StateLock.withLock(timeout: 15.0, paths: paths) {
+                guard DesiredState.read(paths: paths) == .on else {
+                    return LifecycleOutput(
+                        exitCode: 0,
+                        stdout: encodeJSON(.object([
+                            "status": .string("skipped"),
+                            "message": .string("Protection is not active"),
+                        ]))
+                    )
+                }
                 let pfInfo = PFControl.getStatus(paths: paths, runner: runner)
                 let sbProc = DaemonStatusReader.getSingboxProcessStatus(runner: runner)
-                if !(pfInfo.enabled && pfInfo.anchorLoaded && DesiredState.read(paths: paths) == .on && sbProc.running) {
+                if !(pfInfo.enabled && pfInfo.anchorLoaded && sbProc.running) {
                     return LifecycleOutput(
                         exitCode: 0,
                         stdout: encodeJSON(.object([

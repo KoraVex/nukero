@@ -1,6 +1,17 @@
 import SwiftUI
 import AppKit
 
+private struct WindowVisuallyVisibleKey: EnvironmentKey {
+    static let defaultValue: Bool = true
+}
+
+extension EnvironmentValues {
+    var isWindowVisuallyVisible: Bool {
+        get { self[WindowVisuallyVisibleKey.self] }
+        set { self[WindowVisuallyVisibleKey.self] = newValue }
+    }
+}
+
 public struct MainContainerView: View {
     @Bindable var vm: NukeroViewModel
     private let releaseUpdater = GitHubReleaseUpdater.shared
@@ -19,6 +30,12 @@ public struct MainContainerView: View {
     @State private var showingCommandPalette: Bool = false
     @AppStorage(SubscriptionAlertNotifier.enabledKey) private var warnAboutSubscriptionExpiry: Bool = true
     @State private var deepLinkSendHwid: Bool = false
+    @State private var isWindowAppeared: Bool = false
+    @State private var isWindowVisuallyVisible: Bool = true
+
+    private var isWindowEffectivelyVisible: Bool {
+        isWindowAppeared && isWindowVisuallyVisible
+    }
 
     public init(vm: NukeroViewModel) {
         self.vm = vm
@@ -46,6 +63,8 @@ public struct MainContainerView: View {
                     .background(VGTokens.Colors.backgroundContent)
             }
             .background(SakugaWindowChromeAccessor())
+            .background(SakugaWindowVisibilityProbe(isWindowVisible: $isWindowVisuallyVisible))
+            .environment(\.isWindowVisuallyVisible, isWindowEffectivelyVisible)
             .frame(minWidth: 820, minHeight: 560)
             .onChange(of: vm.requestedNavigationSection) { _, next in
                 if let next {
@@ -62,8 +81,13 @@ public struct MainContainerView: View {
                 }
             }
             .onChange(of: vm.isProtectionActive) { _, _ in syncSessionLedgerMonitoring() }
+            .onChange(of: isWindowVisuallyVisible) { _, _ in
+                vm.setControlCenterVisible(isWindowEffectivelyVisible)
+                syncSessionLedgerMonitoring()
+            }
             .onAppear {
-                vm.setControlCenterVisible(true)
+                isWindowAppeared = true
+                vm.setControlCenterVisible(isWindowEffectivelyVisible)
                 syncSessionLedgerMonitoring()
                 consumePendingDeepLink()
                 GitHubReleaseUpdater.shared.checkBundledBackendSync()
@@ -89,6 +113,7 @@ public struct MainContainerView: View {
                 }
             }
             .onDisappear {
+                isWindowAppeared = false
                 vm.setControlCenterVisible(false)
                 TrafficMonitorService.shared.stopMonitoring()
             }
@@ -219,15 +244,17 @@ public struct MainContainerView: View {
 
             // Sidebar footer: protection status + session clock, settings and feedback.
             VStack(alignment: .leading, spacing: VGPrimitives.Space.s10) {
+                if let notice = vm.updateNotice {
+                    updateButton(notice, compact: false)
+                }
+
                 sidebarStatusLine
                 .padding(VGPrimitives.Space.s10)
                 .background(RoundedRectangle(cornerRadius: SakugaTheme.Metrics.controlRadius, style: .continuous).fill(SakugaTheme.card))
                 .overlay(RoundedRectangle(cornerRadius: SakugaTheme.Metrics.controlRadius, style: .continuous).strokeBorder(SakugaTheme.divider, lineWidth: 1))
 
-                // Updates live in «Настройки → О программе»; the settings item carries the update badge.
-                let hasUpdate = releaseUpdater.isUpdateAvailable || releaseUpdater.backendSyncNeeded || vm.repoBackendUpdateNeeded || (vm.updateCheckResult?.updateAvailable == true)
                 HStack(spacing: VGPrimitives.Space.s8) {
-                    sidebarItem(.settings, badge: hasUpdate ? L("Обновить") : nil)
+                    sidebarItem(.settings)
 
                     Button {
                         vm.showingFeedbackSheet = true
@@ -249,17 +276,51 @@ public struct MainContainerView: View {
     }
 
 
+    private func updateButton(_ notice: UpdateNotice, compact: Bool) -> some View {
+        Button {
+            showingUpdateSheet = true
+        } label: {
+            HStack(spacing: VGPrimitives.Space.s8) {
+                Image(systemName: notice.icon)
+                    .font(VGTokens.Typography.iconMedium)
+                    .foregroundStyle(SakugaTheme.accentText)
+                VStack(alignment: .leading, spacing: VGPrimitives.Space.s2) {
+                    Text(notice.title)
+                        .font(VGTokens.Typography.cardTitle)
+                        .foregroundStyle(SakugaTheme.ink)
+                    if !compact {
+                        Text(notice.detail)
+                            .font(VGTokens.Typography.caption)
+                            .foregroundStyle(SakugaTheme.dim)
+                            .monospacedDigit()
+                    }
+                }
+                .lineLimit(1)
+                if !compact { Spacer(minLength: 0) }
+                Image(systemName: "chevron.right")
+                    .font(VGTokens.Typography.iconSmall)
+                    .foregroundStyle(SakugaTheme.dim)
+            }
+            .padding(.horizontal, VGPrimitives.Space.s10)
+            .padding(.vertical, compact ? VGPrimitives.Space.s4 : VGPrimitives.Space.s8)
+        }
+        .buttonStyle(VGSurfaceButtonStyle())
+        .accessibilityLabel(Text(notice.title + ", " + notice.detail))
+        .help(L("Обновление и обслуживание"))
+        .transition(.opacity)
+    }
+
     private var serversBadge: String? {
         guard warnAboutSubscriptionExpiry, let alert = vm.activeSubscriptionAlert, let days = alert.state.daysLeft else { return nil }
         return L("%@ дн.", "\(days)")
     }
 
-    private func sidebarItem(_ section: NavigationSection, badge: String? = nil) -> some View {
+    private func sidebarItem(_ section: NavigationSection) -> some View {
         SakugaSidebarItem(
             section: section,
             isSelected: selectedSection == section,
             isCalm: isCalm,
-            badge: badge ?? (section == .server ? serversBadge : nil)
+            badge: section == .server ? serversBadge : nil
         ) { rect in
             guard selectedSection != section else { return }
             let all = NavigationSection.allCases
@@ -283,36 +344,46 @@ public struct MainContainerView: View {
             : ((vm.presentation.unconfirmed || vm.isPauseActive || vm.isTunnelRecovering) ? VGTokens.Colors.statusWarning : VGTokens.Colors.statusDanger)
     }
 
+    @ViewBuilder
     private var sidebarStatusLine: some View {
-        TimelineView(.periodic(from: .now, by: 1.0)) { context in
-            HStack(spacing: VGPrimitives.Space.s6) {
-                Circle()
-                    .fill(sidebarStatusTint)
-                    .frame(width: 8, height: 8)
-                    .accessibilityHidden(true)
+        let needsClock = (vm.pauseEndDate != nil && vm.presentation == .paused) || vm.protectionSessionStart != nil
+        if needsClock && isWindowEffectivelyVisible {
+            TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                sidebarStatusRow(now: context.date)
+            }
+        } else {
+            sidebarStatusRow(now: Date())
+        }
+    }
 
-                Group {
-                    if let pauseEnd = vm.pauseEndDate, vm.presentation == .paused {
-                        Text(L("Пауза Wi-Fi (%@)", VGFormatters.formatCountdown(until: pauseEnd, now: context.date) ?? "00:00"))
-                            .foregroundStyle(VGTokens.Colors.statusWarning)
-                    } else {
-                        Text(vm.presentation.title)
-                            .accessibilityLabel(vm.presentation.title + ". " + vm.protectionDetail)
-                            .foregroundStyle(SakugaTheme.ink)
-                    }
+    private func sidebarStatusRow(now: Date) -> some View {
+        HStack(spacing: VGPrimitives.Space.s6) {
+            Circle()
+                .fill(sidebarStatusTint)
+                .frame(width: 8, height: 8)
+                .accessibilityHidden(true)
+
+            Group {
+                if let pauseEnd = vm.pauseEndDate, vm.presentation == .paused {
+                    Text(L("Пауза Wi-Fi (%@)", VGFormatters.formatCountdown(until: pauseEnd, now: now) ?? "00:00"))
+                        .foregroundStyle(VGTokens.Colors.statusWarning)
+                } else {
+                    Text(vm.presentation.title)
+                        .accessibilityLabel(vm.presentation.title + ". " + vm.protectionDetail)
+                        .foregroundStyle(SakugaTheme.ink)
                 }
-                .font(VGTokens.Typography.captionEmphasis)
-                .monospacedDigit()
-                .lineLimit(1)
+            }
+            .font(VGTokens.Typography.captionEmphasis)
+            .monospacedDigit()
+            .lineLimit(1)
 
-                Spacer(minLength: 0)
+            Spacer(minLength: 0)
 
-                if let start = vm.protectionSessionStart {
-                    Text(VGFormatters.formatElapsed(since: start, now: context.date))
-                        .font(VGTokens.Typography.monoCaption)
-                        .foregroundStyle(SakugaTheme.dim)
-                        .help(L("Длительность сессии"))
-                }
+            if let start = vm.protectionSessionStart {
+                Text(VGFormatters.formatElapsed(since: start, now: now))
+                    .font(VGTokens.Typography.monoCaption)
+                    .foregroundStyle(SakugaTheme.dim)
+                    .help(L("Длительность сессии"))
             }
         }
     }
@@ -340,6 +411,9 @@ public struct MainContainerView: View {
                             .foregroundStyle(VGTokens.Colors.textSecondary)
 
                         Spacer()
+                        if let notice = vm.updateNotice {
+                            updateButton(notice, compact: true)
+                        }
                     }
                     .padding(.leading, 78)
                     .padding(.trailing, VGTokens.Spacing.pagePadding)
@@ -387,11 +461,11 @@ public struct MainContainerView: View {
         .animation(VGTokens.Motion.snappy(reduceMotion: reduceMotion), value: vm.hasUnappliedChanges)
     }
 
-    /// While the window is open and protection is on, keep the `/connections` stream for the Overview's
-    /// session ledger (the Traffic Monitor view adds its own demand on top).
+    /// While the window is visually visible and protection is on, keep the `/connections` stream
+    /// for the Overview's session ledger (the Traffic Monitor view adds its own demand on top).
     private func syncSessionLedgerMonitoring() {
         let monitor = TrafficMonitorService.shared
-        if vm.isProtectionActive {
+        if vm.isProtectionActive && isWindowEffectivelyVisible {
             if let url = vm.status.clashApiUrl, let secret = vm.status.clashApiSecret {
                 monitor.configure(url: url, secret: secret)
             }

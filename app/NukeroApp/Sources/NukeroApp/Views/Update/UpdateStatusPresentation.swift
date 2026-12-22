@@ -98,3 +98,48 @@ struct UpdateStatusPresentation: Equatable {
         )
     }
 }
+
+/// Only advertise actions that the update sheet can offer.
+enum UpdateNotice: Equatable {
+    case release(String)
+    case restart(String)
+    case components
+    case local
+
+    static func resolve(status: GitHubReleaseStatus, backend: Bool, local: Bool, busy: Bool) -> Self? {
+        guard !busy else { return nil }
+        switch status {
+        case .restartRequired(_, let version): return .restart(version)
+        case .updateAvailable(let release): return .release(release.cleanVersion)
+        default:
+            if backend { return .components }
+            return local ? .local : nil
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .release: return L("Новая версия")
+        case .restart: return L("Нужен перезапуск")
+        case .components: return L("Обновить компоненты")
+        case .local: return L("Локальная сборка")
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .release(let version), .restart(let version): return "Nukero " + version
+        case .components: return L("Системные службы")
+        case .local: return L("Есть изменения")
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .release: return "arrow.down.circle.fill"
+        case .restart: return "arrow.clockwise.circle.fill"
+        case .components: return "shippingbox.fill"
+        case .local: return "hammer.fill"
+        }
+    }
+}

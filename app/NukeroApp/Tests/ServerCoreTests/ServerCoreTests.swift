@@ -354,6 +354,52 @@ final class ServerCoreTests: XCTestCase {
 
     // MARK: - Server names, Store, Commands, Ping
 
+    func testRulesApplySerializesWithActivation() throws {
+        let root = try XCTUnwrap(paths)
+        try DesiredState.write(.off, paths: root)
+        let prober = StaticProber()
+        let runner = MockServerCommandRunner { _, _ in CommandOutput(status: 0, stdout: "", stderr: "") }
+        let imported = ServerCommands.importServer(
+            rawInput: "vless://\(testUUID)@relay.example.com:443?security=tls&sni=relay.example.com#Relay",
+            paths: root, runner: runner, prober: prober)
+        let id = try XCTUnwrap(imported.payload["server"]?["id"]?.stringValue)
+        let validating = DispatchSemaphore(value: 0)
+        let resume = DispatchSemaphore(value: 0)
+        let rulesDone = DispatchSemaphore(value: 0)
+        let activationStarted = DispatchSemaphore(value: 0)
+        let activationDone = DispatchSemaphore(value: 0)
+        let checking = MockServerCommandRunner { _, args in
+            if args.contains("check") {
+                validating.signal()
+                XCTAssertEqual(resume.wait(timeout: .now() + 5), .success)
+            }
+            return CommandOutput(status: 0, stdout: "", stderr: "")
+        }
+        DispatchQueue.global().async {
+            defer { rulesDone.signal() }
+            do {
+                try SingBoxBuilder.applyRules(DomainRules.defaultRulesJSON(), paths: root, runner: checking, prober: prober)
+            } catch { XCTFail("rules apply failed: \(error)") }
+        }
+        XCTAssertEqual(validating.wait(timeout: .now() + 5), .success)
+        DispatchQueue.global().async {
+            activationStarted.signal()
+            let result = ServerCommands.activateServer(rawInput: id, fromStdin: true, paths: root,
+                                                       runner: runner, prober: prober, pollIntervalSec: 0)
+            XCTAssertEqual(result.exitCode, 0)
+            activationDone.signal()
+        }
+        XCTAssertEqual(activationStarted.wait(timeout: .now() + 5), .success)
+        let early = activationDone.wait(timeout: .now() + .milliseconds(100))
+        resume.signal()
+        XCTAssertEqual(early, .timedOut)
+        XCTAssertEqual(rulesDone.wait(timeout: .now() + 5), .success)
+        if early == .timedOut { XCTAssertEqual(activationDone.wait(timeout: .now() + 5), .success) }
+        XCTAssertEqual(try ServerStore.load(paths: root)["activeId"]?.stringValue, id)
+        let data = try Data(contentsOf: URL(fileURLWithPath: root.rulesFilePath))
+        XCTAssertEqual(try JSONValue.parse(data: data), DomainRules.defaultRulesJSON())
+    }
+
     func testServerNamesAndCommandsLifecycle() throws {
         XCTAssertEqual(try ServerImport.normalizeServerName("  🇩🇪 DE · Relay  "), "🇩🇪 DE · Relay")
         XCTAssertThrowsError(try ServerImport.normalizeServerName("   "))
@@ -562,6 +608,35 @@ final class ServerCoreTests: XCTestCase {
         XCTAssertEqual(captured.get("xray-exit")?.0, "entry.example.com")
         XCTAssertEqual(captured.get("xray-exit")?.1, 443)
         XCTAssertEqual(results[2]["engine"]?.stringValue, "xray")
+
+        let targeted = StaticProber(onPing: { servers in
+            XCTAssertEqual(servers.count, 1)
+            XCTAssertEqual(servers.first?["id"]?.stringValue, "xray-exit")
+            XCTAssertEqual(servers.first?["host"]?.stringValue, "entry.example.com")
+            XCTAssertEqual(servers.first?["port"]?.intValue, 443)
+            XCTAssertEqual(servers.first?["xrayProbeOutbounds"]?.arrayValue?.count, 2)
+            return [ProbeServerResult(id: "xray-exit", name: "Exit", host: "entry.example.com",
+                                      ip: "203.0.113.71", port: 443, latencyMs: 22, reachable: true, error: nil)]
+        })
+        let selected = ServerCommands.pingServers(
+            servers: [awgSrv, entrySrv, exitSrv], activeId: "awg-active", targetIDs: ["xray-exit"],
+            paths: paths, runner: runner, prober: targeted, now: now
+        )
+        XCTAssertEqual(selected.count, 1)
+        XCTAssertEqual(selected.first?["reachable"]?.boolValue, true)
+
+        let noProbe = StaticProber(onPing: { _ in XCTFail("No direct fallback for a broken chain"); return [] })
+        var nested = entrySrv
+        nested["relayServerId"] = .string("xray-exit")
+        var invalid = entrySrv
+        invalid["xrayConfig"] = nil
+        for catalog in [[exitSrv], [exitSrv, nested], [exitSrv, invalid]] {
+            let result = ServerCommands.pingServers(
+                servers: catalog, activeId: "awg-active", targetIDs: ["xray-exit"],
+                paths: paths, runner: runner, prober: noProbe, now: now
+            )
+            XCTAssertEqual(result.first?["reachable"]?.boolValue, false)
+        }
     }
 
     func testSyncAWGDaemonConfigPreservesStableIP() throws {

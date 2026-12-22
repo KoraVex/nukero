@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <signal.h>
 #include <string.h>
 #include <errno.h>
 #include <pwd.h>
@@ -30,6 +31,11 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <fcntl.h>
+#include <poll.h>
+#include <time.h>
+#include <stdint.h>
+
+#define PF_JOB_TIMEOUT_MS 5000
 #include <sys/select.h>
 #include <sys/stat.h>
 #include <ctype.h>
@@ -55,7 +61,25 @@ static void print_usage(const char *progname) {
  * Safely execute an internal /sbin/pfctl query with an empty environment
  * to prevent PATH hijacking and environment pollution.
  */
-static int run_pfctl_query(const char *const args[], char *output, size_t out_len) {
+typedef struct {
+    const char *const *args;
+    char *output;
+    size_t out_len;
+    size_t total;
+    pid_t pid;
+    int fd;
+    int rc;
+} pfctl_job_t;
+
+static int spawn_pfctl_job(pfctl_job_t *job) {
+    job->pid = -1;
+    job->fd = -1;
+    job->total = 0;
+    job->rc = -1;
+    if (job->out_len > 0) {
+        job->output[0] = '\0';
+    }
+
     int pipefd[2];
     if (pipe(pipefd) != 0) {
         return -1;
@@ -79,25 +103,90 @@ static int run_pfctl_query(const char *const args[], char *output, size_t out_le
         close(pipefd[1]);
 
         char *const env[] = { NULL };
-        execve("/sbin/pfctl", (char *const *)args, env);
+        execve("/sbin/pfctl", (char *const *)job->args, env);
         _exit(127);
     }
 
     close(pipefd[1]);
-    size_t total = 0;
-    ssize_t n;
-    while ((n = read(pipefd[0], output + total, out_len - 1 - total)) > 0) {
-        total += (size_t)n;
-        if (total >= out_len - 1) {
-            break;
+    int flags = fcntl(pipefd[0], F_GETFL, 0);
+    if (flags < 0 || fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK) < 0) {
+        close(pipefd[0]);
+        job->pid = pid;
+        (void)kill(pid, SIGKILL);
+        return -1;
+    }
+    job->pid = pid;
+    job->fd = pipefd[0];
+    return 0;
+}
+
+static uint64_t pf_now_ms(void) {
+    return clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1000000;
+}
+
+/* One deadline covers every pipe, including a writer that never closes or
+ * closes stdout before exiting. Only a confirmed clean exit with EOF passes. */
+static void run_pfctl_jobs_parallel(pfctl_job_t *jobs, size_t count) {
+    const uint64_t deadline = pf_now_ms() + PF_JOB_TIMEOUT_MS;
+    struct pollfd pfds[4];
+    int eof[4] = {0};
+    if (count > sizeof(pfds) / sizeof(pfds[0])) {
+        for (size_t i = 0; i < count; ++i) jobs[i].rc = -1;
+        return;
+    }
+    for (size_t i = 0; i < count; ++i) (void)spawn_pfctl_job(&jobs[i]);
+
+    for (;;) {
+        int open_count = 0;
+        for (size_t i = 0; i < count; ++i) {
+            pfds[i] = (struct pollfd){ .fd = jobs[i].fd, .events = POLLIN };
+            if (jobs[i].fd >= 0) ++open_count;
+        }
+        uint64_t now = pf_now_ms();
+        if (!open_count || now >= deadline) break;
+        int ready = poll(pfds, (nfds_t)count, (int)(deadline - now));
+        if (ready < 0 && errno == EINTR) continue;
+        if (ready <= 0) break;
+        for (size_t i = 0; i < count; ++i) {
+            if (!pfds[i].revents) continue;
+            pfctl_job_t *job = &jobs[i];
+            char discard[4096];
+            size_t room = job->out_len > job->total ? job->out_len - job->total - 1 : 0;
+            ssize_t n = read(job->fd, room ? job->output + job->total : discard,
+                             room ? room : sizeof(discard));
+            if (n > 0) {
+                if (room) job->total += (size_t)n;
+                continue;
+            }
+            if (n < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) continue;
+            eof[i] = (n == 0);
+            close(job->fd);
+            job->fd = -1;
         }
     }
-    output[total] = '\0';
-    close(pipefd[0]);
 
-    int status = 0;
-    waitpid(pid, &status, 0);
-    return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? 0 : -1;
+    for (size_t i = 0; i < count; ++i) {
+        pfctl_job_t *job = &jobs[i];
+        if (job->fd >= 0) close(job->fd);
+        job->fd = -1;
+        if (job->out_len) job->output[job->total] = '\0';
+        if (job->pid <= 0) continue;
+        int status = 0;
+        for (;;) {
+            pid_t result = waitpid(job->pid, &status, WNOHANG);
+            if (result == job->pid) {
+                if (eof[i] && WIFEXITED(status) && WEXITSTATUS(status) == 0) job->rc = 0;
+                break;
+            }
+            if (result < 0 && errno != EINTR) break;
+            if (!eof[i] || pf_now_ms() >= deadline) {
+                (void)kill(job->pid, SIGKILL);
+                while (waitpid(job->pid, &status, 0) < 0 && errno == EINTR) {}
+                break;
+            }
+            usleep(1000);
+        }
+    }
 }
 
 /*
@@ -122,53 +211,64 @@ static int has_line_with_prefix(const char *text, const char *prefix) {
 }
 
 static int verify_pf_anchor_3point(void) {
-    char buf[8192];
+    char info_buf[4096];
+    char sr_buf[8192];
+    char anchor_buf[8192];
+    char egress_buf[4096];
+
+    const char *args_info[]   = { "/sbin/pfctl", "-s", "info", NULL };
+    const char *args_sr[]     = { "/sbin/pfctl", "-sr", NULL };
+    const char *args_anchor[] = { "/sbin/pfctl", "-a", "nukero", "-sr", NULL };
+    const char *args_egress[] = { "/sbin/pfctl", "-a", "nukero/egress", "-sr", NULL };
+
+    pfctl_job_t jobs[4] = {
+        { args_info,   info_buf,   sizeof(info_buf),   0, -1, -1, -1 },
+        { args_sr,     sr_buf,     sizeof(sr_buf),     0, -1, -1, -1 },
+        { args_anchor, anchor_buf, sizeof(anchor_buf), 0, -1, -1, -1 },
+        { args_egress, egress_buf, sizeof(egress_buf), 0, -1, -1, -1 },
+    };
+    run_pfctl_jobs_parallel(jobs, 4);
 
     /* Check 1: PF subsystem enabled */
-    const char *args_info[] = { "/sbin/pfctl", "-s", "info", NULL };
-    if (run_pfctl_query(args_info, buf, sizeof(buf)) != 0 || strstr(buf, "Status: Enabled") == NULL) {
+    if (jobs[0].rc != 0 || strstr(info_buf, "Status: Enabled") == NULL) {
         fprintf(stderr, "nukero-exec: [!] Check 1 failed: PF firewall is DISABLED in macOS kernel!\n");
         return 0;
     }
 
     /* Check 2: Anchor is referenced by main ruleset */
-    const char *args_sr[] = { "/sbin/pfctl", "-sr", NULL };
-    if (run_pfctl_query(args_sr, buf, sizeof(buf)) != 0 || strstr(buf, "nukero") == NULL) {
+    if (jobs[1].rc != 0 || strstr(sr_buf, "nukero") == NULL) {
         fprintf(stderr, "nukero-exec: [!] Check 2 failed: anchor 'nukero' is NOT linked in /etc/pf.conf!\n");
         return 0;
     }
 
     /* Check 3: Anchor rules exist and enforce group 888 & 889 killswitch */
-    const char *args_anchor[] = { "/sbin/pfctl", "-a", "nukero", "-sr", NULL };
-    if (run_pfctl_query(args_anchor, buf, sizeof(buf)) != 0 ||
-        strstr(buf, "group = 888") == NULL ||
-        strstr(buf, "group = 889") == NULL ||
-        strstr(buf, "block return out quick") == NULL ||
-        strstr(buf, "block drop out quick") == NULL) {
+    if (jobs[2].rc != 0 ||
+        strstr(anchor_buf, "group = 888") == NULL ||
+        strstr(anchor_buf, "group = 889") == NULL ||
+        strstr(anchor_buf, "block return out quick") == NULL ||
+        strstr(anchor_buf, "block drop out quick") == NULL) {
         fprintf(stderr, "nukero-exec: [!] Check 3 failed: anchor 'nukero' rules are missing or inactive!\n");
         return 0;
     }
 
     /* Check 3a: Reject the captive-portal anchor (nukero-captive): it blocks GID 888/889 too,
      * but lacks the utun99 tunnel pass and contains a global "pass out quick all". */
-    if (strstr(buf, "group = 890") == NULL ||
-        strstr(buf, "utun99") == NULL ||
-        has_line_with_prefix(buf, "pass out quick all")) {
+    if (strstr(anchor_buf, "group = 890") == NULL ||
+        strstr(anchor_buf, "utun99") == NULL ||
+        has_line_with_prefix(anchor_buf, "pass out quick all")) {
         fprintf(stderr, "nukero-exec: [!] Check 3a failed: anchor is the captive-portal profile (or lacks GID 890/utun99 rules)!\n");
         return 0;
     }
 
     /* Check 3b: Verify egress rule for GID 889 exists either in sub-anchor nukero/egress or main anchor */
-    if (strstr(buf, "egress") != NULL) {
-        char egress_buf[4096];
-        const char *args_egress[] = { "/sbin/pfctl", "-a", "nukero/egress", "-sr", NULL };
-        if (run_pfctl_query(args_egress, egress_buf, sizeof(egress_buf)) != 0 ||
+    if (strstr(anchor_buf, "egress") != NULL) {
+        if (jobs[3].rc != 0 ||
             strstr(egress_buf, "group = 889") == NULL ||
             strstr(egress_buf, "pass out quick") == NULL) {
             fprintf(stderr, "nukero-exec: [!] Check 3b failed: sub-anchor 'nukero/egress' has no active GID 889 egress rule!\n");
             return 0;
         }
-    } else if (strstr(buf, "pass out quick") == NULL) {
+    } else if (strstr(anchor_buf, "pass out quick") == NULL) {
         fprintf(stderr, "nukero-exec: [!] Check 3b failed: no active GID 889 egress rule!\n");
         return 0;
     }
@@ -430,11 +530,11 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    /* 4. Pre-flight health check: Verify dedicated Xray proxy listeners */
-    int http_up = check_port_open("127.0.0.1", XRAY_HTTP_PORT, 250);
-    int socks_up = check_port_open("127.0.0.1", XRAY_SOCKS_PORT, 250);
+    /* 4. Pre-flight health check: Verify dedicated Xray proxy listeners (short-circuit on HTTP port) */
+    int proxy_up = check_port_open("127.0.0.1", XRAY_HTTP_PORT, 250)
+                || check_port_open("127.0.0.1", XRAY_SOCKS_PORT, 250);
 
-    if (!http_up && !socks_up) {
+    if (!proxy_up) {
         fprintf(stderr, "nukero-exec: [!] Pre-flight Check Failed: Dedicated Xray proxy is not listening on 127.0.0.1:%d / %d!\n",
                 XRAY_HTTP_PORT, XRAY_SOCKS_PORT);
         fprintf(stderr, "nukero-exec: [i] Please ensure com.nukero.xray LaunchDaemon is running.\n");

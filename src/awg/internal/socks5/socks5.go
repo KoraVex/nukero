@@ -52,6 +52,9 @@ const (
 	DefaultUDPIdle      = 120 * time.Second
 	handshakeTimeout    = 15 * time.Second
 	maxUDPDatagramBytes = 65535
+	// A read sees a reassembled UDP payload. Reserve the SOCKS header too.
+	maxIPv4Payload   = 65535 - 20 - 8
+	flowReadBufBytes = maxIPv4Payload + 10
 )
 
 // Server is a SOCKS5 server bound to one TCP listener and one UDP socket on
@@ -70,15 +73,18 @@ type Server struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 
-	mu           sync.Mutex
-	assocs       map[*association]struct{}
-	unbound      []*association // FIFO of associations without a bound source
-	sources      map[netip.AddrPort]*association
-	flows        map[flowKey]*udpFlow
-	pending      map[flowKey]struct{}
-	flowCount    atomic.Int64
-	tcpConnCount atomic.Int64
-	closed       bool
+	mu                sync.RWMutex
+	assocs            map[*association]struct{}
+	unbound           []*association // FIFO of associations without a bound source
+	sources           map[netip.AddrPort]*association
+	flows             map[flowKey]*udpFlow
+	pending           map[flowKey]struct{}
+	flowCount         atomic.Int64
+	droppedUDPReplies atomic.Uint64
+	ownerlessCount    atomic.Int64
+	tcpConnCount      atomic.Int64
+	touchGranNs       int64
+	closed            bool
 }
 
 type association struct {
@@ -87,15 +93,29 @@ type association struct {
 }
 
 type flowKey struct {
-	src netip.AddrPort
-	dst string // "host:port" as requested by the client
+	src    netip.AddrPort
+	dst    netip.AddrPort // populated for IP destinations (zero allocations)
+	domain string         // populated only for domain destinations
+	port   uint16         // populated only when domain != ""
+}
+
+var flowBufPool = sync.Pool{
+	New: func() any { b := make([]byte, flowReadBufBytes); return &b },
 }
 
 type udpFlow struct {
 	key      flowKey
 	conn     net.Conn
-	replyHdr []byte
+	replyHdr [10]byte
 	lastUsed atomic.Int64
+}
+
+func (f *udpFlow) touch(granularityNs int64) {
+	now := time.Now().UnixNano()
+	prev := f.lastUsed.Load()
+	if now-prev >= granularityNs {
+		f.lastUsed.Store(now)
+	}
 }
 
 // Serve starts accepting on ln and relaying UDP on udp. Both must be bound to
@@ -114,6 +134,11 @@ func (s *Server) Serve(ln net.Listener, udp *net.UDPConn) {
 	if s.UDPIdle <= 0 {
 		s.UDPIdle = DefaultUDPIdle
 	}
+	gran := s.UDPIdle / 2
+	if gran > time.Second {
+		gran = time.Second
+	}
+	s.touchGranNs = gran.Nanoseconds()
 	if s.Conns == nil {
 		s.Conns = upstream.NewLimiter(DefaultMaxConns)
 	}
@@ -148,6 +173,9 @@ func (s *Server) Close() error {
 
 // TCPConns reports live TCP sessions (CONNECT and UDP ASSOCIATE controls).
 func (s *Server) TCPConns() int64 { return s.tcpConnCount.Load() }
+
+// DroppedUDPReplies counts replies that cannot be sent intact to the client.
+func (s *Server) DroppedUDPReplies() uint64 { return s.droppedUDPReplies.Load() }
 
 // UDPFlows reports live UDP flows.
 func (s *Server) UDPFlows() int64 { return s.flowCount.Load() }
@@ -215,7 +243,7 @@ func (s *Server) handleConn(c net.Conn) {
 	if err := negotiate(c); err != nil {
 		return
 	}
-	cmd, host, port, err := readRequest(c)
+	cmd, ip, host, port, err := readRequest(c)
 	if err != nil {
 		if errors.Is(err, errUnsupportedAddr) {
 			_ = writeReply(c, repAddressUnsupported, netip.AddrPort{})
@@ -224,9 +252,9 @@ func (s *Server) handleConn(c net.Conn) {
 	}
 	switch cmd {
 	case cmdConnect:
-		s.handleConnect(c, host, port)
+		s.handleConnect(c, ip, host, port)
 	case cmdUDPAssociate:
-		s.handleAssociate(c, host, port)
+		s.handleAssociate(c, ip, host, port)
 	default:
 		_ = writeReply(c, repCommandUnsupported, netip.AddrPort{})
 	}
@@ -235,6 +263,8 @@ func (s *Server) handleConn(c net.Conn) {
 var (
 	errUnsupportedAddr = errors.New("socks5: unsupported address type")
 	errProtocol        = errors.New("socks5: protocol error")
+	replyNoAuth        = []byte{version5, methodNoAuth}
+	replyNoAcceptable  = []byte{version5, methodNoAcceptable}
 )
 
 func negotiate(c net.Conn) error {
@@ -245,23 +275,24 @@ func negotiate(c net.Conn) error {
 	if hdr[0] != version5 || hdr[1] == 0 {
 		return errProtocol
 	}
-	methods := make([]byte, hdr[1])
+	var methodsBuf [256]byte
+	methods := methodsBuf[:hdr[1]]
 	if _, err := io.ReadFull(c, methods); err != nil {
 		return err
 	}
 	for _, m := range methods {
 		if m == methodNoAuth {
-			_, err := c.Write([]byte{version5, methodNoAuth})
+			_, err := c.Write(replyNoAuth)
 			return err
 		}
 	}
-	_, _ = c.Write([]byte{version5, methodNoAcceptable})
+	_, _ = c.Write(replyNoAcceptable)
 	return errProtocol
 }
 
-// readRequest returns the command and the destination. host is an IPv4
-// literal or a domain name; an IPv6 destination yields errUnsupportedAddr.
-func readRequest(c net.Conn) (cmd byte, host string, port uint16, err error) {
+// readRequest returns the command and the destination. For IPv4 addresses ip is
+// valid and host is empty (zero allocations); for domain names host is set.
+func readRequest(c net.Conn) (cmd byte, ip netip.Addr, host string, port uint16, err error) {
 	var hdr [4]byte
 	if _, err = io.ReadFull(c, hdr[:]); err != nil {
 		return
@@ -271,58 +302,58 @@ func readRequest(c net.Conn) (cmd byte, host string, port uint16, err error) {
 		return
 	}
 	cmd = hdr[1]
-	host, port, err = readAddr(c, hdr[3])
+	ip, host, port, err = readAddr(c, hdr[3])
 	return
 }
 
-func readAddr(r io.Reader, atyp byte) (string, uint16, error) {
+func readAddr(r io.Reader, atyp byte) (netip.Addr, string, uint16, error) {
+	var ip netip.Addr
 	var host string
 	switch atyp {
 	case atypIPv4:
 		var b [4]byte
 		if _, err := io.ReadFull(r, b[:]); err != nil {
-			return "", 0, err
+			return netip.Addr{}, "", 0, err
 		}
-		host = netip.AddrFrom4(b).String()
+		ip = netip.AddrFrom4(b)
 	case atypDomain:
 		var l [1]byte
 		if _, err := io.ReadFull(r, l[:]); err != nil {
-			return "", 0, err
+			return netip.Addr{}, "", 0, err
 		}
 		if l[0] == 0 {
-			return "", 0, errProtocol
+			return netip.Addr{}, "", 0, errProtocol
 		}
-		b := make([]byte, l[0])
+		var buf [256]byte
+		b := buf[:l[0]]
 		if _, err := io.ReadFull(r, b); err != nil {
-			return "", 0, err
+			return netip.Addr{}, "", 0, err
 		}
 		host = string(b)
 	case atypIPv6:
-		var b [16]byte
+		var b [18]byte
 		if _, err := io.ReadFull(r, b[:]); err != nil {
-			return "", 0, err
+			return netip.Addr{}, "", 0, err
 		}
-		var p [2]byte
-		_, _ = io.ReadFull(r, p[:])
-		return "", 0, errUnsupportedAddr
+		return netip.Addr{}, "", 0, errUnsupportedAddr
 	default:
-		return "", 0, errProtocol
+		return netip.Addr{}, "", 0, errProtocol
 	}
 	var p [2]byte
 	if _, err := io.ReadFull(r, p[:]); err != nil {
-		return "", 0, err
+		return netip.Addr{}, "", 0, err
 	}
-	return host, binary.BigEndian.Uint16(p[:]), nil
+	return ip, host, binary.BigEndian.Uint16(p[:]), nil
 }
 
 func writeReply(w io.Writer, rep byte, bound netip.AddrPort) error {
-	b := []byte{version5, rep, 0x00, atypIPv4, 0, 0, 0, 0, 0, 0}
+	var b = [10]byte{version5, rep, 0x00, atypIPv4, 0, 0, 0, 0, 0, 0}
 	if bound.Addr().Is4() {
 		a := bound.Addr().As4()
 		copy(b[4:8], a[:])
 		binary.BigEndian.PutUint16(b[8:10], bound.Port())
 	}
-	_, err := w.Write(b)
+	_, err := w.Write(b[:])
 	return err
 }
 
@@ -341,8 +372,14 @@ func replyFor(err error) byte {
 	}
 }
 
-func (s *Server) handleConnect(c net.Conn, host string, port uint16) {
-	out, err := s.Dialer.DialTCP(s.ctx, host, port)
+func (s *Server) handleConnect(c net.Conn, ip netip.Addr, host string, port uint16) {
+	var out net.Conn
+	var err error
+	if ip.IsValid() {
+		out, err = s.Dialer.DialTCPAddr(s.ctx, netip.AddrPortFrom(ip, port))
+	} else {
+		out, err = s.Dialer.DialTCP(s.ctx, host, port)
+	}
 	if err != nil {
 		_ = writeReply(c, replyFor(err), netip.AddrPort{})
 		return
@@ -361,9 +398,14 @@ func (s *Server) handleConnect(c net.Conn, host string, port uint16) {
 	upstream.Relay(c, out)
 }
 
-func (s *Server) handleAssociate(c net.Conn, host string, port uint16) {
+func (s *Server) handleAssociate(c net.Conn, ip netip.Addr, host string, port uint16) {
 	a := &association{sources: make(map[netip.AddrPort]struct{})}
-	if ip, err := netip.ParseAddr(host); err == nil && ip.IsLoopback() && port != 0 {
+	if !ip.IsValid() && host != "" {
+		if parsed, err := netip.ParseAddr(host); err == nil {
+			ip = parsed
+		}
+	}
+	if ip.IsValid() && ip.IsLoopback() && port != 0 {
 		a.declared = netip.AddrPortFrom(ip, port)
 	}
 	relay := s.udp.LocalAddr().(*net.UDPAddr).AddrPort()
@@ -437,6 +479,7 @@ func (s *Server) bindSourceLocked(src netip.AddrPort) bool {
 		// Live associations exist but none is free: accept without a
 		// lifecycle owner; the idle reaper closes the flows.
 		s.sources[src] = nil
+		s.ownerlessCount.Add(1)
 		return true
 	}
 	owner.sources[src] = struct{}{}
@@ -470,40 +513,73 @@ func (s *Server) udpLoop() {
 	}
 }
 
-// parseDatagram splits a SOCKS5 UDP request header from the payload.
-func parseDatagram(p []byte) (host string, port uint16, hdrLen int, err error) {
+// parseDatagram splits a SOCKS5 UDP request header from the payload without heap
+// allocations for IPv4/IPv6 destinations.
+func parseDatagram(p []byte) (ip netip.Addr, domain string, port uint16, hdrLen int, err error) {
 	if len(p) < 4 || p[0] != 0 || p[1] != 0 {
-		return "", 0, 0, errProtocol
+		return netip.Addr{}, "", 0, 0, errProtocol
 	}
 	if p[2] != 0 {
-		return "", 0, 0, errProtocol // fragmentation is not supported
+		return netip.Addr{}, "", 0, 0, errProtocol // fragmentation is not supported
 	}
-	r := &sliceReader{b: p[4:]}
-	host, port, err = readAddr(r, p[3])
-	if err != nil {
-		return "", 0, 0, err
+	switch p[3] {
+	case atypIPv4:
+		if len(p) < 10 {
+			return netip.Addr{}, "", 0, 0, errProtocol
+		}
+		var a [4]byte
+		copy(a[:], p[4:8])
+		return netip.AddrFrom4(a), "", binary.BigEndian.Uint16(p[8:10]), 10, nil
+	case atypDomain:
+		if len(p) < 5 {
+			return netip.Addr{}, "", 0, 0, errProtocol
+		}
+		n := int(p[4])
+		if n == 0 || len(p) < 7+n {
+			return netip.Addr{}, "", 0, 0, errProtocol
+		}
+		return netip.Addr{}, string(p[5 : 5+n]), binary.BigEndian.Uint16(p[5+n : 7+n]), 7 + n, nil
+	case atypIPv6:
+		if len(p) < 22 {
+			return netip.Addr{}, "", 0, 0, errProtocol
+		}
+		var a [16]byte
+		copy(a[:], p[4:20])
+		return netip.AddrFrom16(a), "", binary.BigEndian.Uint16(p[20:22]), 22, nil
+	default:
+		return netip.Addr{}, "", 0, 0, upstream.ErrAddressType
 	}
-	return host, port, len(p) - len(r.b), nil
-}
-
-type sliceReader struct{ b []byte }
-
-func (r *sliceReader) Read(p []byte) (int, error) {
-	if len(r.b) == 0 {
-		return 0, io.EOF
-	}
-	n := copy(p, r.b)
-	r.b = r.b[n:]
-	return n, nil
 }
 
 func (s *Server) handleDatagram(src netip.AddrPort, p []byte) {
-	host, port, hdrLen, err := parseDatagram(p)
+	ip, domain, port, hdrLen, err := parseDatagram(p)
 	if err != nil || port == 0 {
 		return
 	}
 	payload := p[hdrLen:]
-	key := flowKey{src: src, dst: net.JoinHostPort(host, itoa(port))}
+	var key flowKey
+	if ip.IsValid() {
+		ip = ip.Unmap()
+		if !ip.Is4() {
+			return
+		}
+		key = flowKey{src: src, dst: netip.AddrPortFrom(ip, port)}
+	} else {
+		key = flowKey{src: src, domain: domain, port: port}
+	}
+
+	// Fast path: flow already open (src was bound when flow opened, and dropAssociation
+	// removes both sources and flows under mu.Lock). Single map lookup under RLock, 0 allocs.
+	s.mu.RLock()
+	if !s.closed {
+		if f := s.flows[key]; f != nil {
+			s.mu.RUnlock()
+			f.touch(s.touchGranNs)
+			_, _ = f.conn.Write(payload)
+			return
+		}
+	}
+	s.mu.RUnlock()
 
 	s.mu.Lock()
 	if s.closed || !s.bindSourceLocked(src) {
@@ -521,15 +597,22 @@ func (s *Server) handleDatagram(src netip.AddrPort, p []byte) {
 	s.mu.Unlock()
 
 	if f != nil {
-		f.lastUsed.Store(time.Now().UnixNano())
+		f.touch(s.touchGranNs)
 		_, _ = f.conn.Write(payload)
 		return
 	}
-	if ip, err := netip.ParseAddr(host); err == nil {
-		if !ip.Unmap().Is4() {
+	if ip.IsValid() {
+		if f = s.openFlow(key, ip, port); f != nil {
+			_, _ = f.conn.Write(payload)
+		}
+		return
+	}
+	if parsed, err := netip.ParseAddr(domain); err == nil {
+		parsed = parsed.Unmap()
+		if !parsed.Is4() {
 			return
 		}
-		if f = s.openFlow(key, ip.Unmap(), port); f != nil {
+		if f = s.openFlow(key, parsed, port); f != nil {
 			_, _ = f.conn.Write(payload)
 		}
 		return
@@ -548,7 +631,7 @@ func (s *Server) handleDatagram(src netip.AddrPort, p []byte) {
 	go func() {
 		defer s.wg.Done()
 		ctx, cancel := context.WithTimeout(s.ctx, upstream.DialTimeout)
-		ip, err := s.Dialer.ResolveIPv4(ctx, host)
+		resolved, err := s.Dialer.ResolveIPv4(ctx, domain)
 		cancel()
 		s.mu.Lock()
 		delete(s.pending, key)
@@ -556,7 +639,7 @@ func (s *Server) handleDatagram(src netip.AddrPort, p []byte) {
 		if err != nil {
 			return
 		}
-		if f := s.openFlow(key, ip, port); f != nil {
+		if f := s.openFlow(key, resolved, port); f != nil {
 			_, _ = f.conn.Write(data)
 		}
 	}()
@@ -574,7 +657,7 @@ func (s *Server) openFlow(key flowKey, ip netip.Addr, port uint16) *udpFlow {
 	if err != nil {
 		return nil
 	}
-	hdr := make([]byte, 10)
+	var hdr [10]byte
 	a := ip.As4()
 	hdr[3] = atypIPv4
 	copy(hdr[4:8], a[:])
@@ -611,17 +694,27 @@ func (s *Server) openFlow(key flowKey, ip netip.Addr, port uint16) *udpFlow {
 func (s *Server) flowReader(f *udpFlow) {
 	defer s.wg.Done()
 	defer s.removeFlow(f)
-	buf := make([]byte, maxUDPDatagramBytes)
-	copy(buf, f.replyHdr)
+	bp := flowBufPool.Get().(*[]byte)
+	defer flowBufPool.Put(bp)
+	buf := *bp
+	copy(buf, f.replyHdr[:])
 	room := buf[len(f.replyHdr):]
 	for {
 		n, err := f.conn.Read(room)
 		if err != nil {
 			return
 		}
-		f.lastUsed.Store(time.Now().UnixNano())
-		if _, err := s.udp.WriteToUDPAddrPort(buf[:len(f.replyHdr)+n], f.key.src); err != nil && s.ctx.Err() != nil {
-			return
+		f.touch(s.touchGranNs)
+		size := len(f.replyHdr) + n
+		if size > maxIPv4Payload {
+			s.droppedUDPReplies.Add(1)
+			continue
+		}
+		if _, err := s.udp.WriteToUDPAddrPort(buf[:size], f.key.src); err != nil {
+			if s.ctx.Err() != nil {
+				return
+			}
+			s.droppedUDPReplies.Add(1)
 		}
 	}
 }
@@ -652,7 +745,27 @@ func (s *Server) reapLoop() {
 		case <-s.ctx.Done():
 			return
 		case now := <-t.C:
+			if s.flowCount.Load() == 0 && s.ownerlessCount.Load() == 0 {
+				continue
+			}
 			deadline := now.Add(-s.UDPIdle).UnixNano()
+
+			// RLock pre-check so active UDP traffic is not stalled by a write lock when nothing is idle.
+			needsWork := s.ownerlessCount.Load() > 0
+			if !needsWork {
+				s.mu.RLock()
+				for _, f := range s.flows {
+					if f.lastUsed.Load() < deadline {
+						needsWork = true
+						break
+					}
+				}
+				s.mu.RUnlock()
+			}
+			if !needsWork {
+				continue
+			}
+
 			var idle []*udpFlow
 			s.mu.Lock()
 			for k, f := range s.flows {
@@ -662,19 +775,22 @@ func (s *Server) reapLoop() {
 				}
 			}
 			// Forget owner-less sources that have no flows left.
-			for src, owner := range s.sources {
-				if owner != nil {
-					continue
-				}
-				has := false
-				for k := range s.flows {
-					if k.src == src {
-						has = true
-						break
+			if s.ownerlessCount.Load() > 0 {
+				for src, owner := range s.sources {
+					if owner != nil {
+						continue
 					}
-				}
-				if !has {
-					delete(s.sources, src)
+					has := false
+					for k := range s.flows {
+						if k.src == src {
+							has = true
+							break
+						}
+					}
+					if !has {
+						delete(s.sources, src)
+						s.ownerlessCount.Add(-1)
+					}
 				}
 			}
 			s.mu.Unlock()
@@ -683,18 +799,4 @@ func (s *Server) reapLoop() {
 			}
 		}
 	}
-}
-
-func itoa(p uint16) string {
-	var b [5]byte
-	i := len(b)
-	for {
-		i--
-		b[i] = byte('0' + p%10)
-		p /= 10
-		if p == 0 {
-			break
-		}
-	}
-	return string(b[i:])
 }

@@ -19,53 +19,31 @@
 ---
 
 
-## Архитектура Triple-GID и топология сетевых зон
+## Путь трафика
 
+```mermaid
+flowchart TD
+    app["Обычная программа"] -->|перехваченный IPv4| tun["utun99 · sing-box · GID 890"]
+    app -->|локальные исключения| lan["Локальная сеть"]
+    tun -->|правило direct| direct["Прямой выход"]
+    tun -->|правило reject| reject["Отказ"]
+    tun -->|SOCKS5| engine["Xray или AWG · GID 889"]
+    jail["Песочница · GID 888"] -->|локальный прокси| engine
+    jail -->|явно разрешённые узлы| lan
+    engine -->|nukero/egress| relay["Сервер или входной релей"]
 ```
-┌────────────────────────────────────────────────────────────────────────┐
-│ macOS Приложения (LaunchServices, Dock, Spotlight, CLI)                 │
-│ Claude.app, Cursor.app, Codex.app, Chrome, zsh, Git, etc.              │
-└───────────────────────────────────┬────────────────────────────────────┘
-                                    │ (Пример для раздельной маршрутизации через utun99)
-                                    ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│ ЗОНА 3: Headless sing-box TUN Daemon (GID 890: nukero-tun, root)     │
-│ • Интерфейс: utun99 (172.19.0.1/30, стек gVisor, auto_route: true)     │
-│ • Hijack-DNS: перехват DNS -> DoH 1.1.1.1 (detour: xray-upstream)      │
-│ • Прямой РФ-DNS: DoH (type: https, server: 77.88.8.8:443, без detour)  │
-│ • Split-Tunneling: rules.json (process_path_regex и process_path)      │
-│ • Встроенный Clash API: 127.0.0.1:9090 (secret из api_secret 0640)     │
-│ • Отслеживание процессов: route.find_process: true                     │
-└──────────────────┬─────────────────────────────────┬───────────────────┘
-                   │ .ru / Госуслуги / LAN (IPv4)    │ Зарубежный / AI трафик
-                   ▼                                 ▼
-           [Выход direct]               [Локальный сокет: 127.0.0.1:18088]
-                   │                                 │
-                   │                                 ▼
-                   │   ┌─────────────────────────────────────────────────────────────┐
-                   │   │ ЗОНА 2: движок Xray-core ИЛИ AmneziaWG (GID 889)            │
-                   │   │ • Вход: SOCKS5 (18088) и HTTP (18089) строго lo0 (127.0.0.1)│
-                   │   │ • Xray: VLESS Reality (Vision), TLS (TCP/xhttp/WS/gRPC)     │
-                   │   │ • nukero-awg: AmneziaWG / WireGuard (UDP), userspace netstack     │
-                   │   │ • Выход: ТОЛЬКО sub-anchor nukero/egress (<ip>:<port>)    │
-                   │   │ • Правила: proxy и block (freedom/direct исключены)         │
-                   │   └───────────────────────┬─────────────────────────────────────┘
-                   │                           │
-                   ▼                           ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│ ЯДРО macOS XNU PF (/etc/pf.anchors/nukero + nukero/egress)        │
-│ • GID 888 (nukero-exec): lo0 + <gid888_lan_allow> (без :53/:853) + block │
-│ • GID 889 (_nukero_proxy): lo0:18088/18089 + anchor "egress" + drop  │
-│ • GID 890 (sing-box & bypass workers): pass out inet TCP/UDP   │
-│ • lo0 & utun99: pass quick all                                         │
-│ • <lan_networks> ports 53, 853: block return out quick proto {tcp, udp}      │
-│ • LAN IPv4 + DHCP + mDNS + link-local IPv6 (fe80<->fe80, без DNS)      │
-│ • ULA IPv6 fd00::/8<->fd00::/8 (Xcode/CoreDevice), без DNS             │
-│ • Kill-Switch: block return out quick inet6 all + block return out all │
-└────────────────────────────────────────────────────────────────────────┘
-```
+
+Схема показывает основные направления при активной защите. Точный порядок исключений задают правила PF. При прямом выходе адрес видит получатель. При проксировании адрес подключения клиента видит входной сервер. DNS выбирается отдельно от маршрута программы.
 
 ### Зона 1: `GID 888` (`nukero`)
 - Обычный пользователь **исключён** из группы `nukero` в DirectoryService.
-- В `GID 888` процесс попадает только через `nukero-exec` (`04750 root:admin`), который проверяет 3-точечный статус PF и порты `18088/18089`, сбрасывает привилегии, очищает supplementary groups (`setgroups(1, &888)`), выставляет прокси-переменные, `TZ`, `LANG`, `BROWSER=/usr/local/bin/nukero-browser` и запрещает запуск от `real_uid == 0`.
+- В штатной установке [nukero-exec](../../src/nukero_exec.c) (`04750 root:admin`) запрещает запуск от реального UID 0. С эффективным UID 0 он проверяет PF и отвергает профиль паузы. Проверка доступности локального прокси сначала обращается к HTTP 18089, затем при необходимости к SOCKS5 18088. Достаточно одного слушателя. Это не проверка внешнего соединения. Перед запуском команды помощник оставляет группу 888, сбрасывает права до UID пользователя и устанавливает переменные окружения прокси, `TZ`, `LANG` и `BROWSER`.
 - Изолированный профиль Chromium расположен в `/var/db/nukero/browser-profile` (`0770 root:nukero`).
+
+### Зона 2 · GID 889
+
+`_nukero_proxy` обслуживает локальные входы движка. Прямой выход ограничен адресами и портами из `nukero/egress`. Для двух серверов Xray в этот список попадает входной релей. Для Hysteria 2 возможен согласованный диапазон UDP-портов.
+
+### Зона 3 · GID 890
+
+sing-box обрабатывает трафик `utun99` и выбирает маршрут по политике. Для IPv4 TCP/UDP эта группа получает широкий доступ к физической сети. Его используют также [служебные пробы](packet-filter.md) с привязкой к интерфейсу. Загрузчик подписок запускается без обходных групп.

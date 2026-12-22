@@ -152,10 +152,10 @@ final class SubscriptionAlertsTests: XCTestCase {
         let defaults = makeDefaults()
         let subs = [sub("a", name: "Мой VPN", info: expiring(in: 2 * day))]
         var sent: [String] = []
-        SubscriptionAlertNotifier(defaults: defaults).process(subscriptions: subs, now: now) { sent.append($1) }
-        XCTAssertEqual(sent, ["«Мой VPN»: Истекает через 2 дня"])
+        SubscriptionAlertNotifier(defaults: defaults).process(subscriptions: subs, now: now) { sent.append($0 + " / " + $1) }
+        XCTAssertEqual(sent, ["Истекает через 2 дня / Подписка «Мой VPN»"])
         // Fresh instance = app restart: nothing new.
-        SubscriptionAlertNotifier(defaults: defaults).process(subscriptions: subs, now: now) { sent.append($1) }
+        SubscriptionAlertNotifier(defaults: defaults).process(subscriptions: subs, now: now) { sent.append($0 + " / " + $1) }
         XCTAssertEqual(sent.count, 1)
     }
 

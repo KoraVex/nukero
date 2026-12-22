@@ -15,7 +15,7 @@ public enum AtomicFile {
 
     /// Writes `data` atomically to `path` with explicit `mode` (ignoring umask via `fchmod`).
     /// When running as root, sets owner to `root` and group to `groupName` (or `wheel` when nil/missing).
-    public static func write(_ data: Data, to path: String, mode: mode_t = 0o644, groupName: String? = nil) throws {
+    public static func write(_ data: Data, to path: String, mode: mode_t = 0o644, groupName: String? = nil, sync: Bool = true) throws {
         let dir = (path as NSString).deletingLastPathComponent
         if !dir.isEmpty {
             try? FileManager.default.createDirectory(
@@ -54,7 +54,9 @@ public enum AtomicFile {
             let gid = resolveGid(groupName: groupName)
             _ = fchown(fd, 0, gid)
         }
-        ok = ok && (fsync(fd) == 0)
+        if sync {
+            ok = ok && (fsync(fd) == 0)
+        }
         close(fd)
 
         guard ok, rename(tmp, path) == 0 else {

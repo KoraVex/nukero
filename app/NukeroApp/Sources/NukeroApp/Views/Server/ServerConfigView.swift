@@ -30,6 +30,7 @@ public struct ServerConfigView: View {
     @State private var dragOffset: CGFloat = 0
     @State private var groupHeights: [String: CGFloat] = [:]
     @State private var slamWord: (id: String, text: String)? = nil
+    @State private var groupsMemo = GroupsMemo()
     @Environment(\.sakugaFX) private var fx
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
@@ -42,6 +43,21 @@ public struct ServerConfigView: View {
         let title: String
         let servers: [ServerProfile]
         let subscription: SubscriptionInfo?
+    }
+
+    private final class GroupsMemo {
+        struct Key: Equatable {
+            let servers: [ServerProfile]
+            let subscriptions: [SubscriptionInfo]
+            let sortMode: ServerSortMode
+            let latencies: [String: ServerPingResult]
+            let searchQuery: String
+            let groupOrderRaw: String
+            let languageCode: String
+        }
+        var lastKey: Key?
+        var cachedMatching: [ServerProfile] = []
+        var cachedGroups: [ServerGroup] = []
     }
 
     public var body: some View {
@@ -216,7 +232,7 @@ public struct ServerConfigView: View {
         guard !isRefreshingAll else { return }
         isRefreshingAll = true
         Task {
-            await vm.loadServers()
+            await vm.loadServers(force: true)
             for sub in vm.subscriptions {
                 _ = await vm.refreshSubscription(id: sub.id)
             }
@@ -373,9 +389,28 @@ public struct ServerConfigView: View {
         !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private var matchingServers: [ServerProfile] {
+    /// Memoized filter + grouping so unrelated state changes (hover, drag, expand, latency in manual mode)
+    /// skip rebuilding and sorting server groups on every body evaluation.
+    private func resolveMatchingAndGroups() -> (matching: [ServerProfile], groups: [ServerGroup]) {
+        let key = GroupsMemo.Key(
+            servers: vm.servers,
+            subscriptions: vm.subscriptions,
+            sortMode: vm.sortMode,
+            latencies: vm.sortMode == .latencyAsc ? vm.serverLatencies : [:],
+            searchQuery: searchQuery,
+            groupOrderRaw: groupOrderRaw,
+            languageCode: L10n.languageCode
+        )
+        if groupsMemo.lastKey == key {
+            return (groupsMemo.cachedMatching, groupsMemo.cachedGroups)
+        }
         let subNames = Dictionary(vm.subscriptions.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-        return ServerListSorting.filter(vm.servers, query: searchQuery, subscriptionNames: subNames)
+        let matching = ServerListSorting.filter(vm.servers, query: searchQuery, subscriptionNames: subNames)
+        let groups = buildGroups(from: matching)
+        groupsMemo.lastKey = key
+        groupsMemo.cachedMatching = matching
+        groupsMemo.cachedGroups = groups
+        return (matching, groups)
     }
 
     /// The groups in the owner's order; the active server is pinned above them, not repeated inside.
@@ -406,8 +441,9 @@ public struct ServerConfigView: View {
 
     @ViewBuilder
     private var serverList: some View {
-        let matching = matchingServers
-        let groups = buildGroups(from: matching)
+        let resolved = resolveMatchingAndGroups()
+        let matching = resolved.matching
+        let groups = resolved.groups
         let active = matching.first(where: \.isActive)
 
         VStack(alignment: .leading, spacing: 14) {
@@ -829,8 +865,8 @@ public struct ServerConfigView: View {
         var parts: [String] = []
         if total > 0 {
             parts.append(L("%@ из %@",
-                           ByteCountFormatter.string(fromByteCount: ui.usedBytes, countStyle: .binary),
-                           ByteCountFormatter.string(fromByteCount: total, countStyle: .binary)))
+                           VGFormatters.formatBytes(ui.usedBytes),
+                           VGFormatters.formatBytes(total)))
         }
         if let expiry {
             parts.append(L("до %@", expiry.formatted(.dateTime.day().month(.abbreviated))))

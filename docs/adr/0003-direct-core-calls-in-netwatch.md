@@ -27,11 +27,9 @@
    `FailoverMonitor`, `NetWatchFailover` и `NetWatchPauseWatcher` по-прежнему работает через
    протоколы (`NetWatchHost`, `FailoverHost`, `PauseWatcherHost`) и тестируется на виртуальных часах.
 2. **Исполняемый таргет `NukeroNetWatch` вызывает ядро напрямую.**
-   `NukeroNetWatch` линкует `LifecycleCore` и `ServerCore` и на последовательной очереди
-   `syncQueue` вызывает `LifecycleController.turnOn(force: false)`,
-   `LifecycleController.resumeIfExpired()`, `LifecycleController.dnsSync()`,
-   `ServerCommands.syncPF()`, `ServerCommands.pingServers(...)` и
-   `ServerCommands.activateServer(rawInput:fromStdin:)` напрямую в своём процессе.
+   `NukeroNetWatch` вызывает `LifecycleCore` и `ServerCore` в своём процессе. Восстановление сети,
+   наблюдение за паузой, автопереключение и обновление подписок обслуживают разные очереди.
+   [Распределение работы и интервалы](../architecture/netwatch.md) описаны отдельно.
    Все мутирующие вызовы, как и прежде, берут межпроцессный `StateLock` (`/var/run/nukero/state.lock`),
    поэтому параллельные команды от CLI/приложения и от `nukero-netwatch` остаются строго сериализованы.
 3. **Отказ от `Foundation.Process` в `NukeroNetWatch`.**

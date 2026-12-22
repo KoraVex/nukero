@@ -4,6 +4,7 @@ import XCTest
 private final class FakeGuardHost: KillSwitchGuardHost {
     var now = Date(timeIntervalSince1970: 1_000_000)
     var isDesiredStateOn = true
+    var isLowPowerMode = false
     var hasPauseState = false
     var probe: KillSwitchProbe = .armed
     var rearmResults: [KillSwitchRearm] = []
@@ -24,7 +25,9 @@ final class KillSwitchGuardTests: XCTestCase {
     func testArmedKillSwitchIsLeftAlone() {
         let host = FakeGuardHost()
         let guardian = KillSwitchGuard(host: host)
-        XCTAssertEqual(guardian.tick(), guardian.policy.checkInterval)
+        XCTAssertEqual(guardian.tick(), 15)
+        host.isLowPowerMode = true
+        XCTAssertEqual(guardian.tick(), 15)
         XCTAssertEqual(host.rearmCalls, 0)
         XCTAssertTrue(host.notifications.isEmpty)
     }

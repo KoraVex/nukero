@@ -5,6 +5,7 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -14,7 +15,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/amnezia-vpn/amneziawg-go/v3/conn"
 	"github.com/amnezia-vpn/amneziawg-go/v3/device"
@@ -35,9 +38,10 @@ const (
 // :80 with /bulk, TCP and UDP echo on :7, DNS on :53) and a matching client
 // configuration whose listeners are free loopback ports.
 type Pair struct {
-	Client  *config.Config
-	Secrets []string // every key in base64 and hex, for leak checks
-	Server  *device.Device
+	Client         *config.Config
+	Secrets        []string // every key in base64 and hex, for leak checks
+	Server         *device.Device
+	DNSUDP, DNSTCP atomic.Int64
 }
 
 // KeyPair is a Curve25519 key pair.
@@ -81,13 +85,27 @@ func FreePort(t testing.TB, network string) uint16 {
 }
 
 // NewPair starts an AmneziaWG 3.1 server peer (full obfuscation); it is closed by t.Cleanup.
-func NewPair(t testing.TB) *Pair { return newPair(t, false) }
+func NewPair(t testing.TB) *Pair { return newPair(t, mixedOffsets) }
 
 // NewPlainPair starts a server peer that speaks standard WireGuard: no obfuscation
 // field is set on either side, as in a plain wg-quick client config.
-func NewPlainPair(t testing.TB) *Pair { return newPair(t, true) }
+func NewPlainPair(t testing.TB) *Pair { return newPair(t, plainWG) }
 
-func newPair(t testing.TB, plain bool) *Pair {
+// NewThroughputPair keeps AWG padding, random trailers and header ranges.
+// With mixed offsets, a bulk frame can match a control type at another
+// offset before the receiver checks its transport type. Read all four
+// disjoint ranges at the same offset for repeatable throughput measurements.
+func NewThroughputPair(t testing.TB) *Pair { return newPair(t, alignedOffsets) }
+
+type pairProfile uint8
+
+const (
+	mixedOffsets pairProfile = iota
+	alignedOffsets
+	plainWG
+)
+
+func newPair(t testing.TB, profile pairProfile) *Pair {
 	t.Helper()
 	srv, cli := NewKeyPair(t), NewKeyPair(t)
 	psk, hpk := random32(t), random32(t)
@@ -119,7 +137,11 @@ func newPair(t testing.TB, plain bool) *Pair {
 		},
 		StatusPath: filepath.Join(t.TempDir(), "status.json"),
 	}
-	if plain {
+	switch profile {
+	case alignedOffsets:
+		o := &cfg.Obfuscation
+		o.S1, o.S2, o.S3 = o.S4, o.S4, o.S4
+	case plainWG:
 		cfg.Obfuscation = config.Obfuscation{}
 	}
 	v, err := config.Validate(cfg)
@@ -150,15 +172,15 @@ func newPair(t testing.TB, plain bool) *Pair {
 		t.Fatal(err)
 	}
 	t.Cleanup(sdev.Close)
-	startServices(t, snet)
 	p := &Pair{Client: cfg, Server: sdev}
+	startServices(t, snet, p)
 	for _, k := range [][]byte{cli.Priv, psk, hpk, srv.Priv} {
 		p.Secrets = append(p.Secrets, b64(k), hex.EncodeToString(k))
 	}
 	return p
 }
 
-func startServices(t testing.TB, snet *netstack.Net) {
+func startServices(t testing.TB, snet *netstack.Net, pair *Pair) {
 	t.Helper()
 	// HTTP: /bulk streams BulkBytes, everything else answers "hello".
 	hl, err := snet.ListenTCP(&net.TCPAddr{Port: 80})
@@ -219,14 +241,42 @@ func startServices(t testing.TB, snet *netstack.Net) {
 			if err != nil {
 				return
 			}
-			if reply := answerDNS(buf[:n]); reply != nil {
+			pair.DNSUDP.Add(1)
+			if reply := answerDNS(buf[:n], false); reply != nil {
 				_, _ = dns.WriteTo(reply, src)
 			}
 		}
 	}()
+	tcpDNS, err := snet.ListenTCP(&net.TCPAddr{Port: 53})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		for {
+			c, err := tcpDNS.Accept()
+			if err != nil {
+				return
+			}
+			func() {
+				defer c.Close()
+				_ = c.SetDeadline(time.Now().Add(2 * time.Second))
+				var size uint16
+				if binary.Read(c, binary.BigEndian, &size) != nil {
+					return
+				}
+				query := make([]byte, size)
+				if _, err := io.ReadFull(c, query); err != nil {
+					return
+				}
+				pair.DNSTCP.Add(1)
+				reply := answerDNS(query, true)
+				_, _ = c.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(reply))), reply...))
+			}()
+		}
+	}()
 }
 
-func answerDNS(q []byte) []byte {
+func answerDNS(q []byte, tcp bool) []byte {
 	var p dnsmessage.Parser
 	hdr, err := p.Start(q)
 	if err != nil {
@@ -236,14 +286,37 @@ func answerDNS(q []byte) []byte {
 	if err != nil {
 		return nil
 	}
-	b := dnsmessage.NewBuilder(nil, dnsmessage.Header{ID: hdr.ID, Response: true, Authoritative: true, RecursionDesired: hdr.RecursionDesired})
+	host := strings.ToLower(question.Name.String())
+	alias := dnsmessage.MustNewName("target.example.com.")
+	owner := question.Name
+	switch host {
+	case "silent.example.com.":
+		return nil
+	case "wrong-id.example.com.":
+		hdr.ID++
+	case "wrong-question.example.com.":
+		question.Name = alias
+	case "foreign.example.com.":
+		owner = alias
+	}
+	truncated := host == "truncated.example.com." && !tcp
+	b := dnsmessage.NewBuilder(nil, dnsmessage.Header{ID: hdr.ID, Response: true, Truncated: truncated, RecursionDesired: hdr.RecursionDesired})
 	b.EnableCompression()
 	_ = b.StartQuestions()
 	_ = b.Question(question)
 	_ = b.StartAnswers()
-	if question.Type == dnsmessage.TypeA && strings.EqualFold(question.Name.String(), TestDomain+".") {
-		_ = b.AResource(dnsmessage.ResourceHeader{Name: question.Name, Class: dnsmessage.ClassINET, TTL: 60},
-			dnsmessage.AResource{A: netip.MustParseAddr(ServerIP).As4()})
+	if host == "alias.example.com." || host == "cycle.example.com." {
+		if host == "cycle.example.com." {
+			alias = question.Name
+		}
+		_ = b.CNAMEResource(dnsmessage.ResourceHeader{Name: owner, Class: dnsmessage.ClassINET}, dnsmessage.CNAMEResource{CNAME: alias})
+		owner = alias
+	}
+	switch host {
+	case TestDomain + ".", "wrong-id.example.com.", "wrong-question.example.com.", "foreign.example.com.", "alias.example.com.", "truncated.example.com.":
+		if !truncated && question.Type == dnsmessage.TypeA {
+			_ = b.AResource(dnsmessage.ResourceHeader{Name: owner, Class: dnsmessage.ClassINET, TTL: 60}, dnsmessage.AResource{A: netip.MustParseAddr(ServerIP).As4()})
+		}
 	}
 	out, err := b.Finish()
 	if err != nil {

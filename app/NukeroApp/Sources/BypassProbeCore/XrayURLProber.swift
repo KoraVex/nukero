@@ -17,7 +17,7 @@ import NukeroSchema
 /// - Also supports probing an already-active local HTTP proxy (`127.0.0.1:18089`) with the exact
 ///   same `generate_204` URL-test metric so every server in the list is directly comparable.
 public enum XrayURLProber {
-    public static let batchSize = 16
+    public static let batchSize = 32
     public static let defaultProbeURL = "https://www.gstatic.com/generate_204"
     public static let defaultProbeTimeout: TimeInterval = 4.0
     public static let startupWaitTimeout: TimeInterval = 2.0
@@ -198,19 +198,56 @@ public enum XrayURLProber {
         var allResults: [ProbeServerResult] = []
         allResults.reserveCapacity(items.count)
 
+        var chunks: [[BatchItem]] = []
         var startIdx = 0
         while startIdx < safeItems.count {
             let endIdx = min(startIdx + batchSize, safeItems.count)
-            let chunk = Array(safeItems[startIdx..<endIdx])
-            let chunkResults = probeBatch(
-                items: chunk,
-                xrayBin: xrayBin,
-                iface: iface,
-                probeURL: probeURL,
-                timeout: timeout
-            )
-            allResults.append(contentsOf: chunkResults)
+            chunks.append(Array(safeItems[startIdx..<endIdx]))
             startIdx = endIdx
+        }
+
+        if chunks.count <= 1 {
+            if let chunk = chunks.first {
+                allResults.append(contentsOf: probeBatch(
+                    items: chunk,
+                    xrayBin: xrayBin,
+                    iface: iface,
+                    probeURL: probeURL,
+                    timeout: timeout
+                ))
+            }
+        } else {
+            // Run up to 2 ephemeral Xray batches concurrently; `startupLock` serializes only the
+            // brief port-allocation + bind window so the kernel never hands out colliding ports.
+            var chunkResults = [[ProbeServerResult]](repeating: [], count: chunks.count)
+            let resultsLock = NSLock()
+            let sem = DispatchSemaphore(value: 2)
+            let group = DispatchGroup()
+            let queue = DispatchQueue.global(qos: .userInitiated)
+            for (idx, chunk) in chunks.enumerated() {
+                group.enter()
+                queue.async {
+                    sem.wait()
+                    defer {
+                        sem.signal()
+                        group.leave()
+                    }
+                    let res = probeBatch(
+                        items: chunk,
+                        xrayBin: xrayBin,
+                        iface: iface,
+                        probeURL: probeURL,
+                        timeout: timeout
+                    )
+                    resultsLock.lock()
+                    chunkResults[idx] = res
+                    resultsLock.unlock()
+                }
+            }
+            group.wait()
+            for res in chunkResults {
+                allResults.append(contentsOf: res)
+            }
         }
         allResults.append(contentsOf: blockedResults)
         return allResults
@@ -293,6 +330,10 @@ public enum XrayURLProber {
 
     // MARK: - Private batch runner
 
+    /// Serializes `allocateEphemeralPorts -> spawnXrayWithStdin -> waitForLoopbackPorts` across
+    /// concurrent batches so two ephemeral Xray processes never race for the same loopback port.
+    private static let startupLock = NSLock()
+
     private static func probeBatch(
         items: [BatchItem],
         xrayBin: String,
@@ -300,7 +341,9 @@ public enum XrayURLProber {
         probeURL: String,
         timeout: TimeInterval
     ) -> [ProbeServerResult] {
+        startupLock.lock()
         guard let ports = allocateEphemeralPorts(count: items.count) else {
+            startupLock.unlock()
             return items.map {
                 ProbeServerResult(
                     id: $0.input.id, name: $0.input.name, host: $0.input.host,
@@ -312,6 +355,7 @@ public enum XrayURLProber {
 
         let config = buildBatchConfig(items: items, ports: ports, iface: iface)
         guard let configData = try? config.encodeData(pretty: false, sortedKeys: false) else {
+            startupLock.unlock()
             return items.map {
                 ProbeServerResult(
                     id: $0.input.id, name: $0.input.name, host: $0.input.host,
@@ -322,6 +366,7 @@ public enum XrayURLProber {
         }
 
         guard let pid = spawnXrayWithStdin(xrayBin: xrayBin, configData: configData) else {
+            startupLock.unlock()
             return items.map {
                 ProbeServerResult(
                     id: $0.input.id, name: $0.input.name, host: $0.input.host,
@@ -338,7 +383,10 @@ public enum XrayURLProber {
             while Darwin.waitpid(pid, &status, 0) < 0 && errno == EINTR {}
         }
 
-        guard waitForLoopbackPorts(ports, pid: pid, timeout: startupWaitTimeout) else {
+        let portsReady = waitForLoopbackPorts(ports, pid: pid, timeout: startupWaitTimeout)
+        startupLock.unlock()
+
+        guard portsReady else {
             return items.map {
                 ProbeServerResult(
                     id: $0.input.id, name: $0.input.name, host: $0.input.host,
@@ -524,7 +572,7 @@ public enum XrayURLProber {
             if readyIdx == ports.count {
                 return true
             }
-            usleep(25_000)
+            usleep(5_000)
         }
         return false
     }
@@ -533,6 +581,10 @@ public enum XrayURLProber {
         let sock = Darwin.socket(AF_INET, SOCK_STREAM, 0)
         guard sock >= 0 else { return false }
         defer { Darwin.close(sock) }
+        let flags = Darwin.fcntl(sock, F_GETFL, 0)
+        if flags >= 0 {
+            _ = Darwin.fcntl(sock, F_SETFL, flags | O_NONBLOCK)
+        }
         var addr = sockaddr_in()
         addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         addr.sin_family = sa_family_t(AF_INET)
@@ -543,7 +595,18 @@ public enum XrayURLProber {
                 Darwin.connect(sock, sa, socklen_t(MemoryLayout<sockaddr_in>.size))
             }
         }
-        return rc == 0
+        if rc == 0 { return true }
+        guard errno == EINPROGRESS else { return false }
+        var pfd = pollfd(fd: sock, events: Int16(POLLOUT), revents: 0)
+        guard Darwin.poll(&pfd, 1, 20) > 0, (pfd.revents & Int16(POLLOUT)) != 0 else {
+            return false
+        }
+        var soErr: Int32 = 0
+        var soLen = socklen_t(MemoryLayout<Int32>.size)
+        guard Darwin.getsockopt(sock, SOL_SOCKET, SO_ERROR, &soErr, &soLen) == 0 else {
+            return false
+        }
+        return soErr == 0
     }
 
     private static func pinOutboundAddress(_ outbound: inout [String: JSONValue], resolvedIP: String) {

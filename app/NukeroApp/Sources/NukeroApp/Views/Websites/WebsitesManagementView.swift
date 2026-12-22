@@ -250,9 +250,10 @@ public struct WebsitesManagementView: View {
     @ViewBuilder
     private var groups: some View {
         let filtering = !filterText.isEmpty
-        let total = Self.groupOrder.reduce(0) { $0 + rows(for: $1).count }
+        let grouped: [RuleAction: [DomainRule]] = Dictionary(uniqueKeysWithValues: Self.groupOrder.map { ($0, rows(for: $0)) })
+        let total = grouped.values.reduce(0) { $0 + $1.count }
         ForEach(Self.groupOrder, id: \.self) { action in
-            let list = rows(for: action)
+            let list = grouped[action] ?? []
             if !filtering || !list.isEmpty {
                 groupCard(action, rows: list, expanded: filtering || !collapsed.contains(action))
             }
@@ -321,15 +322,17 @@ public struct WebsitesManagementView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
                 }
-                ForEach(list) { rule in
-                    Hairline()
-                    SiteRuleRow(
-                        rule: rule,
-                        isConfirmed: confirmedId == rule.id,
-                        onSelect: { setMode(rule, $0) },
-                        onTogglePause: { togglePause(rule) },
-                        onDelete: { remove(rule) }
-                    )
+                LazyVStack(spacing: 0) {
+                    ForEach(list) { rule in
+                        Hairline()
+                        SiteRuleRow(
+                            rule: rule,
+                            isConfirmed: confirmedId == rule.id,
+                            onSelect: { setMode(rule, $0) },
+                            onTogglePause: { togglePause(rule) },
+                            onDelete: { remove(rule) }
+                        )
+                    }
                 }
             }
         }
@@ -690,7 +693,7 @@ private struct SiteFinderField: View {
     @Environment(\.sakugaFX) private var fx
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
-    @State private var rect: CGRect = .zero
+    @State private var rectBox = StageFrameBox()
     @State private var scale: CGFloat = 1
 
     private var calm: Bool { quietMode || reduceMotion }
@@ -739,9 +742,10 @@ private struct SiteFinderField: View {
                 .strokeBorder(focus.wrappedValue ? SakugaTheme.accent : SakugaTheme.divider, lineWidth: 1.5)
         )
         .scaleEffect(scale)
-        .sakugaStageFrame($rect)
+        .sakugaStageFrame(rectBox)
         .onChange(of: text) { old, new in
             guard !calm, new.count > old.count else { return }
+            let rect = rectBox.rect
             let width = (new as NSString).size(withAttributes: [.font: Self.font]).width
             let x = Double(rect.minX) + 12 + 16 + 10 + min(Double(width), Double(rect.width) - 90)
             fx?.puff(x: x, y: Double(rect.midY) + 6, n: 2, size: 5, vx: Double.random(in: -10...10), vy: -22, life: 0.4)
@@ -749,6 +753,7 @@ private struct SiteFinderField: View {
         }
         .onChange(of: focus.wrappedValue) { _, focused in
             guard focused, !calm else { return }
+            let rect = rectBox.rect
             fx?.lines(x: Double(rect.maxX) - 10, y: Double(rect.minY) - 2, n: 3, dir: -1.05, len: 16, spread: 10, life: 0.4)
             bounce(from: 1.02)
         }
@@ -770,7 +775,7 @@ private struct SiteRuleRow: View {
 
     @State private var hovering = false
     @State private var word = false
-    @State private var stageRect: CGRect = .zero
+    @State private var stageRect = StageFrameBox()
     @Environment(\.sakugaFX) private var fx
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
@@ -864,11 +869,11 @@ private struct SiteRuleRow: View {
         )
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .sakugaStageFrame($stageRect)
+        .sakugaStageFrame(stageRect)
         .onChange(of: isConfirmed) { _, now in
             guard now, !calm else { return }
             withAnimation(.spring(response: 0.14, dampingFraction: 0.5)) { word = true }
-            fx?.kira(x: Double(stageRect.maxX) - 60, y: Double(stageRect.minY) + 8, r: 10, life: 0.6)
+            fx?.kira(x: Double(stageRect.rect.maxX) - 60, y: Double(stageRect.rect.minY) + 8, r: 10, life: 0.6)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 withAnimation(.easeOut(duration: 0.2)) { word = false }
             }
@@ -884,7 +889,7 @@ private struct PresetChip: View {
     let action: () -> Void
 
     @State private var squash: CGFloat = 1
-    @State private var rect: CGRect = .zero
+    @State private var rectBox = StageFrameBox()
     @State private var hovering = false
     @Environment(\.sakugaFX) private var fx
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -896,7 +901,7 @@ private struct PresetChip: View {
             if !calm {
                 squash = 0.9
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.45)) { squash = 1 }
-                if !isOn { fx?.kira(x: Double(rect.maxX) - 8, y: Double(rect.minY) + 2, r: 8, life: 0.45) }
+                if !isOn { fx?.kira(x: Double(rectBox.rect.maxX) - 8, y: Double(rectBox.rect.minY) + 2, r: 8, life: 0.45) }
             }
             action()
         } label: {
@@ -925,7 +930,7 @@ private struct PresetChip: View {
         .buttonStyle(.plain)
         .fixedSize()
         .onHover { hovering = $0 }
-        .sakugaStageFrame($rect)
+        .sakugaStageFrame(rectBox)
         .help(hint)
         .animation(.easeOut(duration: 0.15), value: isOn)
         .accessibilityLabel(title)

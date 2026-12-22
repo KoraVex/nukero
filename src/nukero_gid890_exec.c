@@ -18,6 +18,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <grp.h>
+#include <libproc.h>
 #include <limits.h>
 #include <pwd.h>
 #include <stdio.h>
@@ -33,6 +34,35 @@
 #define TARGET_PROBE_BIN "/usr/local/libexec/nukero-probe"
 
 static void close_inherited_fds(void) {
+    pid_t self_pid = getpid();
+    int needed = proc_pidinfo(self_pid, PROC_PIDLISTFDS, 0, NULL, 0);
+    if (needed > 0) {
+        size_t cap = (size_t)needed + 16 * sizeof(struct proc_fdinfo);
+        struct proc_fdinfo stack_buf[256];
+        struct proc_fdinfo *fds = stack_buf;
+        if (cap > sizeof(stack_buf)) {
+            fds = (struct proc_fdinfo *)malloc(cap);
+        }
+        if (fds != NULL) {
+            int nbytes = proc_pidinfo(self_pid, PROC_PIDLISTFDS, 0, fds, (int)cap);
+            if (nbytes >= 0) {
+                int count = nbytes / (int)sizeof(struct proc_fdinfo);
+                for (int i = 0; i < count; ++i) {
+                    if (fds[i].proc_fd >= 3) {
+                        (void)close(fds[i].proc_fd);
+                    }
+                }
+                if (fds != stack_buf) {
+                    free(fds);
+                }
+                return;
+            }
+            if (fds != stack_buf) {
+                free(fds);
+            }
+        }
+    }
+
     long max_fd = 4096;
     struct rlimit rl;
     if (getrlimit(RLIMIT_NOFILE, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY) {

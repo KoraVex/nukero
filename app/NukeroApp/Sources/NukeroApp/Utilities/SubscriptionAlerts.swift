@@ -217,7 +217,9 @@ public final class SubscriptionAlertNotifier {
             let state = SubscriptionAlertEvaluator.evaluate(sub.userInfo, now: now)
             for kind in result.newAlerts {
                 let text = SubscriptionAlertText.message(for: kind, state: state)
-                sent.append((L("Nukero — подписка"), "«\(sub.name)»: \(text)"))
+                let name = sub.name.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+                let label = name.count > 40 ? String(name.prefix(39)) + "…" : name
+                sent.append((text, label.isEmpty ? L("Подписка") : L("Подписка «%@»", label)))
             }
         }
         ledger = next // forgets deleted subscriptions

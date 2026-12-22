@@ -104,7 +104,7 @@ public enum StateLock {
                         close(fd)
                         throw LockError.timedOut(timeout)
                     }
-                    usleep(50_000)
+                    usleep(15_000)
                     continue
                 }
                 close(fd)

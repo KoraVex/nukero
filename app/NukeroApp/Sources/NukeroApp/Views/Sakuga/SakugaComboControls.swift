@@ -75,7 +75,7 @@ struct SakugaStarRating: View {
     @State private var shown = 0
     @State private var hover = 0
     @State private var seq = 0
-    @State private var rect: CGRect = .zero
+    @State private var rectBox = StageFrameBox()
     @State private var sy = 1.0
     @State private var pop = 1.0
     @State private var starScale: [Double] = Array(repeating: 1, count: 5)
@@ -118,7 +118,7 @@ struct SakugaStarRating: View {
         )
         .background(SakugaBackLayer(holder: back, pad: Self.backPad))
         .scaleEffect(x: (1 + (1 - sy) * 0.2) * pop, y: sy * pop)
-        .sakugaStageFrame($rect)
+        .sakugaStageFrame(rectBox)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L("Оценка"))
         .onAppear { shown = value; back.engine.isCalm = calm }
@@ -134,7 +134,8 @@ struct SakugaStarRating: View {
 
     /// Center of star `i` (1-based) in stage coordinates.
     private func starCenter(_ i: Int) -> CGPoint {
-        CGPoint(x: rect.minX + Self.hPad + Self.starSize / 2 + CGFloat(i - 1) * (Self.starSize + Self.gap), y: rect.midY)
+        let rect = rectBox.rect
+        return CGPoint(x: rect.minX + Self.hPad + Self.starSize / 2 + CGFloat(i - 1) * (Self.starSize + Self.gap), y: rect.midY)
     }
 
     // Beat 2: hover charge — lavender stars, a star pop and a wind swoosh under the pill.
@@ -142,6 +143,7 @@ struct SakugaStarRating: View {
         guard n != hover else { return }
         hover = n
         guard n > 0, !calm else { return }
+        let rect = rectBox.rect
         sakugaKick({ starScale[n - 1] = $0 }, from: 1.22, stiffness: 520, damping: 13, calm: calm)
         back.engine.swoosh(x: Self.backPad + rect.width / 2, y: Self.backPad + rect.height / 2, w: rect.width)
     }
@@ -153,6 +155,7 @@ struct SakugaStarRating: View {
         let n = seq
         guard !calm, let fx else { shown = val; return }
 
+        let rect = rectBox.rect
         let c = CGPoint(x: rect.midX, y: rect.midY)
         // Beat 3: Z-slash chain across the stars + シャキン.
         sakugaKick({ sy = $0 }, from: 0.82, stiffness: 500, damping: 15, calm: calm)
@@ -169,6 +172,7 @@ struct SakugaStarRating: View {
             sakugaKick({ sy = $0 }, from: 0.86, stiffness: 500, damping: 15, calm: calm)
             sakugaKick({ pop = $0 }, from: 1.14, stiffness: 360, damping: 13, calm: calm)
             let tip = starCenter(max(1, val))
+            let rect = rectBox.rect
             let w = rect.width
             if val >= 5 {
                 let bc = CGPoint(x: Self.backPad + w / 2, y: Self.backPad + rect.height / 2)
@@ -185,7 +189,7 @@ struct SakugaStarRating: View {
             // Beat 5: rated — two small sparkles at the top-right.
             fx.later(ms: 320) {
                 guard n == seq else { return }
-                let tr = CGPoint(x: rect.maxX, y: rect.minY)
+                let tr = CGPoint(x: rectBox.rect.maxX, y: rectBox.rect.minY)
                 fx.kira(x: tr.x - 4, y: tr.y - 14, r: 14, life: 0.80)
                 fx.later(ms: 55) { fx.kira(x: tr.x + 12, y: tr.y - 2, r: 8.5, life: 0.65) }
             }
@@ -226,7 +230,7 @@ struct SakugaHoldButton: View {
     @State private var jit = 0.0
     @State private var critical = false
     @State private var showHint = false
-    @State private var rect: CGRect = .zero
+    @State private var rectBox = StageFrameBox()
     @State private var sy = 1.0
     @State private var pop = 1.0
     @State private var heldSquash = 1.0
@@ -251,7 +255,7 @@ struct SakugaHoldButton: View {
         sizedLabel
         .background {
             if critical {
-                cracks
+                HoldButtonCracksShape()
                     .stroke(SakugaTheme.accent, style: StrokeStyle(lineWidth: 3.4, lineCap: .round, lineJoin: .round))
             }
         }
@@ -286,7 +290,7 @@ struct SakugaHoldButton: View {
             startHold(rate: 1.85)
             return .handled
         }
-        .sakugaStageFrame($rect)
+        .sakugaStageFrame(rectBox)
         .help(hint)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
@@ -352,20 +356,22 @@ struct SakugaHoldButton: View {
     }
 
     /// hold-button.js cracks, scaled from a 200×54 box.
-    private var cracks: Path {
-        let segments: [[(Double, Double)]] = [
-            [(0, 24), (26, 20), (38, 29), (56, 19)], [(26, 20), (42, 0)], [(38, 29), (30, 54)],
-            [(200, 30), (170, 25), (154, 33), (138, 22)], [(170, 25), (156, 0)], [(154, 33), (166, 54)],
-        ]
-        let w = Double(rect.width), h = Double(rect.height)
-        var p = Path()
-        for seg in segments {
-            for (i, q) in seg.enumerated() {
-                let pt = CGPoint(x: q.0 / 200 * w, y: q.1 / 54 * h)
-                if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+    private struct HoldButtonCracksShape: Shape {
+        func path(in rect: CGRect) -> Path {
+            let segments: [[(Double, Double)]] = [
+                [(0, 24), (26, 20), (38, 29), (56, 19)], [(26, 20), (42, 0)], [(38, 29), (30, 54)],
+                [(200, 30), (170, 25), (154, 33), (138, 22)], [(170, 25), (156, 0)], [(154, 33), (166, 54)],
+            ]
+            let w = Double(rect.width), h = Double(rect.height)
+            var p = Path()
+            for seg in segments {
+                for (i, q) in seg.enumerated() {
+                    let pt = CGPoint(x: q.0 / 200 * w, y: q.1 / 54 * h)
+                    if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+                }
             }
+            return p
         }
-        return p
     }
 
     private func startHold(rate: Double) {
@@ -425,6 +431,7 @@ struct SakugaHoldButton: View {
     // Charging (22 %): suction lines, rocks pulled in, ギギギ.
     private func chargeEffects() {
         guard !calm, let fx else { return }
+        let rect = rectBox.rect
         let c = CGPoint(x: rect.midX, y: rect.midY)
         fx.suctionLines(x: c.x, y: c.y, rx: rect.width * 0.46, ry: rect.height * 0.46, n: 18, len: 42, life: 0.20)
         for (ox, oy) in [(-78.0, -42.0), (78, -46), (-72, 46), (80, 44)] {
@@ -444,6 +451,7 @@ struct SakugaHoldButton: View {
             }
         }
         guard !calm, let fx else { return }
+        let rect = rectBox.rect
         let c = CGPoint(x: rect.midX, y: rect.midY), hw = rect.width * 0.48
         fx.ticks(x: c.x - hw, y: c.y - 28, n: 2, r: 6, len: 18, dir: -2.35, life: 0.16)
         fx.ticks(x: c.x + hw, y: c.y - 28, n: 2, r: 6, len: 18, dir: -0.78, life: 0.16)
@@ -464,6 +472,7 @@ struct SakugaHoldButton: View {
 
         sakugaKick({ sy = $0 }, from: 0.68, stiffness: 520, damping: 14, calm: calm)
         sakugaKick({ pop = $0 }, from: 1.24, stiffness: 340, damping: 12, calm: calm)
+        let rect = rectBox.rect
         let c = CGPoint(x: rect.midX, y: rect.midY)
         back.engine.inkBurst(x: Self.backPad + rect.width / 2, y: Self.backPad + rect.height / 2, r: 128, spikes: 14, life: 0.28, doubleLayer: true)
         fx.ring(x: c.x, y: c.y, rx: 108, ry: 34, rot: -0.34, life: 0.28, w: 12)
@@ -479,6 +488,7 @@ struct SakugaHoldButton: View {
             phase = busy ? .done : .idle
             charge = 0
             sakugaKick({ sy = $0 }, from: 1.12, stiffness: 520, damping: 14, calm: calm)
+            let rect = rectBox.rect
             let topR = CGPoint(x: rect.maxX, y: rect.minY), botL = CGPoint(x: rect.minX, y: rect.maxY)
             fx.kira(x: topR.x + 12, y: topR.y - 6, r: 19, life: 0.85)
             fx.kira(x: topR.x - 10, y: topR.y - 24, r: 10, life: 0.70)

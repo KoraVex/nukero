@@ -44,7 +44,7 @@ public final class FeedbackService {
         }
     }
 
-    public struct PendingCrash: Identifiable, Equatable {
+    public struct PendingCrash: Identifiable, Equatable, Sendable {
         public let id: String
         public let summary: CrashSummary
     }
@@ -84,6 +84,7 @@ public final class FeedbackService {
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let transport: (URLRequest) async throws -> (Data, URLResponse)
     @ObservationIgnored private var maintenanceTask: Task<Void, Never>?
+    @ObservationIgnored private var isScanningCrashes = false
     @ObservationIgnored private let endpoint: () -> URL?
 
     init(
@@ -236,23 +237,21 @@ public final class FeedbackService {
     }
 
     public func runMaintenance() async {
-        scanForNewCrashes()
+        await scanForNewCrashesAsync()
         guard autoReportsEnabled, isConfigured else { return }
         await sendPendingCrashes(requireAutoConsent: true)
         await sendErrorDigestIfDue()
     }
 
-    /// Finds crash reports of Nukero processes newer than the baseline that were not handled yet.
-    /// The first scan only sets the baseline: older crashes are never offered.
-    public func scanForNewCrashes() {
-        guard let baseline = defaults.object(forKey: Self.crashBaselineKey) as? Date else {
-            defaults.set(now(), forKey: Self.crashBaselineKey)
-            return
-        }
-        let handled = Set(defaults.stringArray(forKey: Self.handledCrashesKey) ?? [])
+    nonisolated private static func collectCrashes(
+        in directories: [URL],
+        baseline: Date,
+        handled: Set<String>
+    ) -> (found: [PendingCrash], invalidNames: [String]) {
         var found: [PendingCrash] = []
+        var invalidNames: [String] = []
         let fm = FileManager.default
-        for directory in crashDirectories {
+        for directory in directories {
             guard let names = try? fm.contentsOfDirectory(atPath: directory.path) else { continue }
             for name in names where CrashReportSummarizer.mayBeOwned(fileName: name) && !handled.contains(name) {
                 let url = directory.appendingPathComponent(name)
@@ -263,12 +262,49 @@ public final class FeedbackService {
                 if let summary = CrashReportSummarizer.summarize(data) {
                     found.append(PendingCrash(id: name, summary: summary))
                 } else {
-                    markHandled([name])
+                    invalidNames.append(name)
                 }
             }
         }
+        return (found, invalidNames)
+    }
+
+    /// Finds crash reports of Nukero processes newer than the baseline that were not handled yet.
+    /// The first scan only sets the baseline: older crashes are never offered.
+    public func scanForNewCrashes() {
+        guard let baseline = defaults.object(forKey: Self.crashBaselineKey) as? Date else {
+            defaults.set(now(), forKey: Self.crashBaselineKey)
+            return
+        }
+        let handled = Set(defaults.stringArray(forKey: Self.handledCrashesKey) ?? [])
+        let result = Self.collectCrashes(in: crashDirectories, baseline: baseline, handled: handled)
+        if !result.invalidNames.isEmpty {
+            markHandled(result.invalidNames)
+        }
         let known = Set(pendingCrashes.map(\.id))
-        pendingCrashes.append(contentsOf: found.filter { !known.contains($0.id) })
+        pendingCrashes.append(contentsOf: result.found.filter { !known.contains($0.id) })
+    }
+
+    /// Off-main crash directory scan used by periodic maintenance so disk I/O never stalls the UI.
+    public func scanForNewCrashesAsync() async {
+        guard !isScanningCrashes else { return }
+        guard let baseline = defaults.object(forKey: Self.crashBaselineKey) as? Date else {
+            defaults.set(now(), forKey: Self.crashBaselineKey)
+            return
+        }
+        isScanningCrashes = true
+        defer { isScanningCrashes = false }
+        let handledSnapshot = Set(defaults.stringArray(forKey: Self.handledCrashesKey) ?? [])
+        let dirs = crashDirectories
+        let result = await Task.detached(priority: .utility) {
+            Self.collectCrashes(in: dirs, baseline: baseline, handled: handledSnapshot)
+        }.value
+        if !result.invalidNames.isEmpty {
+            markHandled(result.invalidNames)
+        }
+        let handledNow = Set(defaults.stringArray(forKey: Self.handledCrashesKey) ?? [])
+        let known = Set(pendingCrashes.map(\.id))
+        pendingCrashes.append(contentsOf: result.found.filter { !known.contains($0.id) && !handledNow.contains($0.id) })
     }
 
     /// `requireAutoConsent`: the automatic path re-checks the owner's setting before EVERY request, so

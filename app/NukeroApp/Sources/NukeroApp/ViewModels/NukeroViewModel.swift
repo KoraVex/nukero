@@ -26,6 +26,7 @@ public final class NukeroViewModel {
                 active: protectionState.isProtectionActive,
                 recovering: protectionState.isTunnelRecovering
             )
+            syncTimersForActivity()
         }
     }
     /// Feedback sheet, opened from the sidebar or the rating prompt on the dashboard (ADR 0009).
@@ -33,6 +34,8 @@ public final class NukeroViewModel {
     @ObservationIgnored private var lastTunnelNotificationAt: Date = .distantPast
     var lastSuccessfulStatusAt: Date?
     @ObservationIgnored var statusRequest: UInt64 = 0
+    @ObservationIgnored var isStatusRefreshInFlight: Bool = false
+    @ObservationIgnored var periodicSyncInterval: TimeInterval = 0
     public var statusError: String? = nil
 
     public var isProtectionActive: Bool { presentation == .active }
@@ -85,6 +88,8 @@ public final class NukeroViewModel {
     @ObservationIgnored var wakeGraceUntil: Date? = nil
     @ObservationIgnored var isControlCenterVisible: Bool = false
     @ObservationIgnored var isPopoverVisible: Bool = false
+    @ObservationIgnored var timersStarted: Bool = false
+    @ObservationIgnored var cachedProcessStart: (pid: Int32, date: Date)? = nil
     @ObservationIgnored var lastPeriodicSyncAt: Date = .distantPast
     /// Last out-of-app server switch the list was re-read for (throttles repeated reloads).
     @ObservationIgnored var lastServerListResync: (activeId: String, at: Date)? = nil
@@ -114,28 +119,10 @@ public final class NukeroViewModel {
     internal init(service: NukeroService, startBackgroundTasks: Bool = true) {
         self.service = service
         let home = FileManager.default.homeDirectoryForCurrentUser
-        var candidates: [String] = []
-        if let envRepo = ProcessInfo.processInfo.environment["NUKERO_REPO_PATH"]?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !envRepo.isEmpty {
-            candidates.append(envRepo)
-        }
-        candidates.append(contentsOf: [
-            home.appendingPathComponent("Developer/nukero").path,
-            home.appendingPathComponent("Developer/Nukero").path,
-            home.appendingPathComponent("Projects/nukero").path,
-            home.appendingPathComponent("nukero").path
-        ])
-        let defaultRepo = candidates.first(where: {
-            FileManager.default.fileExists(atPath: ($0 as NSString).appendingPathComponent("update.sh"))
-        }) ?? home.appendingPathComponent("Developer/nukero").path
+        let defaultFallbackRepo = home.appendingPathComponent("Developer/nukero").path
         let storedRepo = UserDefaults.standard.string(forKey: Self.sourceRepoPathKey)
-        if let storedRepo, !storedRepo.isEmpty,
-           FileManager.default.fileExists(atPath: (storedRepo as NSString).appendingPathComponent("update.sh")) {
-            self.sourceRepoPath = storedRepo
-        } else {
-            self.sourceRepoPath = defaultRepo
-        }
-        self.hasSupportedBrowser = (service.findSupportedChromiumBrowser() != nil)
+        self.sourceRepoPath = (storedRepo?.isEmpty == false) ? storedRepo! : defaultFallbackRepo
+        self.hasSupportedBrowser = true
 
         self.diagnosticsController = DiagnosticsController(
             service: service,
@@ -259,11 +246,51 @@ public final class NukeroViewModel {
                 TrafficMonitorService.shared.configure(url: "127.0.0.1:9090", secret: localSecret)
             }
 
-            Task { [weak self] in
+            Task { [weak self, service] in
+                let envRepo = ProcessInfo.processInfo.environment["NUKERO_REPO_PATH"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let (resolvedRepo, browserFound) = await Task.detached(priority: .utility) { () -> (String, Bool) in
+                    let fm = FileManager.default
+                    let home = fm.homeDirectoryForCurrentUser
+                    var candidates: [String] = []
+                    if let envRepo, !envRepo.isEmpty {
+                        candidates.append(envRepo)
+                    }
+                    candidates.append(contentsOf: [
+                        home.appendingPathComponent("Developer/nukero").path,
+                        home.appendingPathComponent("Developer/Nukero").path,
+                        home.appendingPathComponent("Projects/nukero").path,
+                        home.appendingPathComponent("nukero").path
+                    ])
+                    let defaultRepo = candidates.first(where: {
+                        fm.fileExists(atPath: ($0 as NSString).appendingPathComponent("update.sh"))
+                    }) ?? home.appendingPathComponent("Developer/nukero").path
+                    let repo: String
+                    if let storedRepo, !storedRepo.isEmpty,
+                       fm.fileExists(atPath: (storedRepo as NSString).appendingPathComponent("update.sh")) {
+                        repo = storedRepo
+                    } else {
+                        repo = defaultRepo
+                    }
+                    return (repo, service.findSupportedChromiumBrowser() != nil)
+                }.value
                 guard let self else { return }
-                await self.refreshStatus(fast: true)
+                if self.sourceRepoPath != resolvedRepo {
+                    self.sourceRepoPath = resolvedRepo
+                }
+                self.hasSupportedBrowser = browserFound
+                GitHubReleaseUpdater.shared.setDevRepoActive(self.hasLocalUpdateScript)
+            }
+
+            let initialStatus: Task<Void, Never> = Task { @MainActor [weak self] in
+                await self?.refreshStatus(fast: true)
+            }
+            self.statusTask = initialStatus
+
+            Task { [weak self] in
+                await initialStatus.value
+                guard let self else { return }
                 async let rulesTask: () = self.loadRules()
-                async let serversTask: () = self.loadServers()
+                async let serversTask: () = self.loadServers(force: false)
                 async let lanTask: () = self.loadLanAllowStatus()
                 async let healthTask: () = self.refreshTunnelHealth()
                 async let updateTask: () = UpdatePreferences.autoCheckEnabled()

@@ -615,6 +615,7 @@ public enum ServerCommands {
     public static func pingServers(
         servers: [[String: JSONValue]],
         activeId: String,
+        targetIDs: Set<String>? = nil,
         paths: NukeroPaths = .system,
         runner: CommandRunner = BoundedProcess(),
         prober: BypassProbing? = nil,
@@ -623,13 +624,15 @@ public enum ServerCommands {
     ) -> [JSONValue] {
         let resolvedProber = prober ?? BypassProbeClient(paths: paths, runner: runner)
         let storeView: [String: JSONValue] = ["servers": .array(servers.map(JSONValue.object))]
+        // Keep the entire catalog available for relay and active-engine resolution.
+        let targets = targetIDs.map { ids in servers.filter { ids.contains($0["id"]?.stringValue ?? "") } } ?? servers
         var byId: [String: [String: JSONValue]] = [:]
         var toProbe: [[String: JSONValue]] = []
 
         // Check once if the live Xray daemon is running so the active Xray server can be
         // URL-tested directly through 127.0.0.1:18089 without spawning a duplicate Xray instance.
         let activeXrayRunning: Bool = {
-            guard !activeId.isEmpty,
+            guard !activeId.isEmpty, targetIDs?.contains(activeId) != false,
                   let activeSrv = servers.first(where: { $0["id"]?.stringValue == activeId }),
                   UpstreamEngineRegistry.engineForServer(.object(activeSrv)) != .amneziaWG else {
                 return false
@@ -638,14 +641,29 @@ public enum ServerCommands {
             return out.succeeded && out.stdout.contains("state = running")
         }()
 
-        for server in servers {
+        for server in targets {
             let sid = server["id"]?.stringValue ?? ""
             if UpstreamEngineRegistry.engineForServer(.object(server)) != .amneziaWG {
-                toProbe.append(xrayProbeEntry(
-                    server: server,
-                    storeView: storeView,
-                    useLocalProxy: sid == activeId && activeXrayRunning
-                ))
+                let local = sid == activeId && activeXrayRunning
+                let entry = xrayProbeEntry(server: server, storeView: storeView, useLocalProxy: local)
+                if let relayID = server["relayServerId"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !relayID.isEmpty {
+                    let relay = RelayEndpointResolver.effectiveEgressServer(store: storeView, server: server)
+                    guard relayID != sid, relay["id"]?.stringValue == relayID,
+                          (relay["relayServerId"]?.stringValue ?? "").isEmpty,
+                          let host = relay["host"]?.stringValue, !host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                          let port = relay["port"]?.intValue, (1...65535).contains(port),
+                          local || entry["xrayProbeOutbounds"]?.arrayValue?.count == 2 else {
+                        // Never fall back to probing a chain's exit directly.
+                        byId[sid] = [
+                            "id": .string(sid), "name": server["name"] ?? .string("Unnamed"),
+                            "host": .string(""), "ip": .null, "port": .int(0), "latencyMs": .null,
+                            "reachable": .bool(false), "error": .string("Unavailable entry relay"),
+                        ]
+                        continue
+                    }
+                }
+                toProbe.append(entry)
                 continue
             }
             if sid == activeId, let live = activeAWGPing(server: server, paths: paths, runner: runner, now: now) {
@@ -673,7 +691,7 @@ public enum ServerCommands {
         }
 
         var ordered: [JSONValue] = []
-        for server in servers {
+        for server in targets {
             let sid = server["id"]?.stringValue ?? ""
             if var item = byId[sid] {
                 item["engine"] = .string(UpstreamEngineRegistry.engineForServer(.object(server)).rawValue)

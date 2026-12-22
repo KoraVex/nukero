@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Interface languages shipped in `Resources/Localizable.xcstrings` (Russian is the source language:
 /// its keys are the Russian texts themselves).
@@ -34,8 +35,23 @@ public enum L10n {
     private static let spmResourceBundleName = "NukeroApp_NukeroApp.bundle"
     private static let catalogName = "Localizable"
 
-    private static let lock = NSLock()
-    nonisolated(unsafe) private static var resolved: (code: String, table: [String: String]?)?
+    private final class TableBox: Sendable {
+        let code: String
+        let locale: Locale
+        let table: [String: String]?
+
+        init(code: String, table: [String: String]?) {
+            self.code = code
+            self.table = table
+            switch code {
+            case "ru": self.locale = Locale(identifier: "ru_RU")
+            case "zh-Hans": self.locale = Locale(identifier: "zh_Hans_CN")
+            default: self.locale = Locale(identifier: "en_US")
+            }
+        }
+    }
+
+    private static let state = OSAllocatedUnfairLock<TableBox?>(initialState: nil)
 
     /// The in-app choice stored in UserDefaults.
     public static var preference: AppLanguage {
@@ -73,32 +89,30 @@ public enum L10n {
     public static var languageCode: String { current.code }
 
     /// Locale for dates and numbers in the chosen language.
-    public static var locale: Locale {
-        switch languageCode {
-        case "ru": return Locale(identifier: "ru_RU")
-        case "zh-Hans": return Locale(identifier: "zh_Hans_CN")
-        default: return Locale(identifier: "en_US")
-        }
-    }
+    public static var locale: Locale { current.locale }
 
     /// Tests pin Russian (the source language) so they never depend on the machine's language.
     public static func overrideForTesting(_ code: String?) {
-        lock.lock(); defer { lock.unlock() }
-        resolved = code.map { ($0, table(for: $0)) }
+        let box = code.map { TableBox(code: $0, table: table(for: $0)) }
+        state.withLock { $0 = box }
     }
 
     public static func string(_ key: String) -> String {
         current.table?[key] ?? key
     }
 
-    private static var current: (code: String, table: [String: String]?) {
-        lock.lock(); defer { lock.unlock() }
-        if let resolved { return resolved }
+    private static var current: TableBox {
+        if let existing = state.withLock({ $0 }) {
+            return existing
+        }
         let choice = preference
         let code = choice == .system ? match(preferred: systemPreferredLanguages()) : choice.rawValue
-        let value = (code, table(for: code))
-        resolved = value
-        return value
+        let created = TableBox(code: code, table: table(for: code))
+        return state.withLock { slot in
+            if let existing = slot { return existing }
+            slot = created
+            return created
+        }
     }
 
     /// The user's languages ignoring this app's own `AppleLanguages` override.

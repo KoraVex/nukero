@@ -14,7 +14,7 @@ import (
 	"nukero.local/awg/internal/upstream"
 )
 
-func startServer(t *testing.T, hosts map[string][]string, idle time.Duration) (*Server, string) {
+func startServer(t testing.TB, hosts map[string][]string, idle time.Duration) (*Server, string) {
 	t.Helper()
 	// The OS assigns ephemeral TCP ports independently of UDP. Retry only
 	// a collision while reserving the same port for both transports.
@@ -336,5 +336,80 @@ func TestCloseIsPrompt(t *testing.T) {
 	s.Close()
 	if time.Since(start) > 2*time.Second {
 		t.Fatal("Close took too long with live sessions")
+	}
+}
+
+func TestOversizeReplyIsDropped(t *testing.T) {
+	s, proxy := startServer(t, nil, time.Minute)
+	echo, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer echo.Close()
+	if err := echo.SetWriteBuffer(256 << 10); err != nil {
+		t.Fatal(err)
+	}
+	a, err := testnet.SocksAssociate(proxy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	dst := echo.LocalAddr().(*net.UDPAddr).AddrPort()
+	if _, err := a.UDP.Write(append(testnet.UDPHeader(0, dst.Addr().String(), dst.Port()), 1)); err != nil {
+		t.Fatal(err)
+	}
+	_ = echo.SetReadDeadline(time.Now().Add(time.Second))
+	_, src, err := echo.ReadFromUDP(make([]byte, 16))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := echo.WriteToUDP(make([]byte, maxIPv4Payload), src); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := echo.WriteToUDP([]byte("next"), src); err != nil {
+		t.Fatal(err)
+	}
+	_ = a.UDP.SetReadDeadline(time.Now().Add(2 * time.Second))
+	buf := make([]byte, 65535)
+	n, err := a.UDP.Read(buf)
+	if err != nil || n != 14 || string(buf[10:n]) != "next" || s.DroppedUDPReplies() != 1 {
+		t.Fatalf("reply length=%d drops=%d err=%v", n, s.DroppedUDPReplies(), err)
+	}
+}
+
+func BenchmarkSOCKSUDP(b *testing.B) {
+	echo, stop, err := testnet.UDPEcho()
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer stop()
+	for _, host := range []string{echo.Addr().String(), "udp.example.com"} {
+		b.Run(host, func(b *testing.B) {
+			_, proxy := startServer(b, map[string][]string{"udp.example.com": {echo.Addr().String()}}, time.Minute)
+			a, err := testnet.SocksAssociate(proxy)
+			if err != nil {
+				b.Fatal(err)
+			}
+			defer a.Close()
+			payload := bytes.Repeat([]byte{77}, 1200)
+			if _, err := a.Exchange(host, echo.Port(), payload, 3*time.Second); err != nil {
+				b.Fatal(err)
+			}
+			pkt := append(testnet.UDPHeader(0, host, echo.Port()), payload...)
+			buf := make([]byte, 2048)
+			b.SetBytes(int64(len(payload)))
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := a.UDP.Write(pkt); err != nil {
+					b.Fatal(err)
+				}
+				_ = a.UDP.SetReadDeadline(time.Now().Add(3 * time.Second))
+				n, err := a.UDP.Read(buf)
+				if err != nil || n != len(payload)+10 || !bytes.Equal(buf[10:n], payload) {
+					b.Fatalf("reply length=%d err=%v", n, err)
+				}
+			}
+		})
 	}
 }

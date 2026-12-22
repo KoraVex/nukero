@@ -17,6 +17,16 @@ final class UpdateStatusPresentationTests: XCTestCase {
         )
     }
 
+    func testUpdateNoticePriorityAndVisibility() {
+        let release = GitHubReleaseInfo(tagName: "v9.1.0", name: nil, body: nil, htmlUrl: "https://example.com", publishedAt: nil, assets: [])
+        XCTAssertEqual(UpdateNotice.resolve(status: .updateAvailable(release), backend: true, local: true, busy: false), .release("9.1.0"))
+        XCTAssertNil(UpdateNotice.resolve(status: .updateAvailable(release), backend: true, local: true, busy: true))
+        XCTAssertEqual(UpdateNotice.resolve(status: .restartRequired(runningVersion: "1", installedVersion: "2"), backend: true, local: true, busy: false), .restart("2"))
+        XCTAssertEqual(UpdateNotice.resolve(status: .idle, backend: true, local: true, busy: false), .components)
+        XCTAssertEqual(UpdateNotice.resolve(status: .idle, backend: false, local: true, busy: false), .local)
+        XCTAssertNil(UpdateNotice.resolve(status: .checking, backend: false, local: false, busy: false))
+    }
+
     func testGitHubCheckingShowsProgressInsteadOfLine() {
         XCTAssertNil(UpdateStatusPresentation.gitHubRelease(.idle))
         XCTAssertNil(UpdateStatusPresentation.gitHubRelease(.checking))

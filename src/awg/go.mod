@@ -7,6 +7,7 @@ toolchain go1.27.5
 require (
 	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20261116
 	golang.org/x/net v0.65.0
+	gvisor.dev/gvisor v0.0.0-20231202080848-1f7806d17489
 )
 
 require (
@@ -15,5 +16,4 @@ require (
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/time v0.9.0 // indirect
 	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2 // indirect
-	gvisor.dev/gvisor v0.0.0-20231202080848-1f7806d17489 // indirect
 )

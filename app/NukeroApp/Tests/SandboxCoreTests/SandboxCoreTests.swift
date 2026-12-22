@@ -6,11 +6,13 @@ import NukeroSchema
 import XCTest
 
 private final class SandboxStubRunner: CommandRunner, @unchecked Sendable {
-    var calls: [(String, [String])] = []
+    private let lock = NSLock()
+    private var recordedCalls: [(String, [String])] = []
+    var calls: [(String, [String])] { lock.withLock { recordedCalls } }
     var handler: ((String, [String], TimeInterval) -> CommandOutput)?
 
     func run(_ path: String, _ args: [String], timeout: TimeInterval) -> CommandOutput {
-        calls.append((path, args))
+        lock.withLock { recordedCalls.append((path, args)) }
         if let handler {
             if (path as NSString).lastPathComponent == "sudo", args.count >= 2, args[0] == "-n" {
                 return handler(args[1], Array(args.dropFirst(2)), timeout)

@@ -331,7 +331,7 @@ struct ServerGroupCard<Summary: View, Content: View>: View {
     @State private var cracking = false
     @State private var whip = false
     @State private var word: String?
-    @State private var stageRect: CGRect = .zero
+    @State private var stageRect = StageFrameBox()
     @FocusState private var gripFocused: Bool
 
     private var calm: Bool { quietMode || reduceMotion }
@@ -377,7 +377,7 @@ struct ServerGroupCard<Summary: View, Content: View>: View {
             }
         }
         .rotation3DEffect(.degrees(whip ? -10 : 0), axis: (x: 1, y: 0, z: 0), anchor: .top, perspective: 0.5)
-        .sakugaStageFrame($stageRect)
+        .sakugaStageFrame(stageRect)
     }
 
     private var header: some View {
@@ -449,7 +449,7 @@ struct ServerGroupCard<Summary: View, Content: View>: View {
                 cracking = true
                 word = "シュッ!"
             }
-            fx?.lines(x: Double(stageRect.minX) + 60, y: Double(stageRect.minY) + 25, n: 4, dir: .pi, len: 60, spread: 8, life: 0.16)
+            fx?.lines(x: Double(stageRect.rect.minX) + 60, y: Double(stageRect.rect.minY) + 25, n: 4, dir: .pi, len: 60, spread: 8, life: 0.16)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.105) {
                 whip = true
                 withAnimation(.spring(response: 0.34, dampingFraction: 0.62)) {
@@ -461,13 +461,13 @@ struct ServerGroupCard<Summary: View, Content: View>: View {
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 withAnimation(.easeOut(duration: 0.2)) { word = nil }
-                fx?.kira(x: Double(stageRect.minX) + 4, y: Double(stageRect.minY) + 4, r: 12, life: 0.7)
-                fx?.kira(x: Double(stageRect.maxX) - 8, y: Double(stageRect.maxY) - 8, r: 14, life: 0.8)
+                fx?.kira(x: Double(stageRect.rect.minX) + 4, y: Double(stageRect.rect.minY) + 4, r: 12, life: 0.7)
+                fx?.kira(x: Double(stageRect.rect.maxX) - 8, y: Double(stageRect.rect.maxY) - 8, r: 14, life: 0.8)
             }
         } else {
             withAnimation(.spring(response: 0.14, dampingFraction: 0.5)) { word = "パチン!" }
             withAnimation(.easeIn(duration: 0.18)) { onToggle() }
-            fx?.donut(x: Double(stageRect.midX), y: Double(stageRect.minY) + 30, r: 20, vx: 0, vy: -12, life: 0.6)
+            fx?.donut(x: Double(stageRect.rect.midX), y: Double(stageRect.rect.minY) + 30, r: 20, vx: 0, vy: -12, life: 0.6)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
                 withAnimation(.easeOut(duration: 0.2)) { word = nil }
             }

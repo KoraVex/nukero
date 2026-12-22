@@ -6,8 +6,8 @@ Thanks for your interest in contributing to **Nukero**! Before opening a pull re
 
 - **macOS 14.0+ (Sonoma or newer)** on **Apple Silicon (`arm64`)**
 - **Xcode Command Line Tools** (`xcode-select --install`, Swift 5.9+)
-- **Node.js** for the local Sheets and mail receiver tests
-- **System `python3`** (used only for repository contract tests; not bundled in the app)
+- **Node.js** for site and feedback receiver tests
+- **Python 3** for contract tests and maintenance scripts such as `scripts/check-updates.sh`. The app does not bundle Python.
 
 Homebrew is **not** required. The build scripts verify SHA-256 for the Xray archive and the Go toolchain. They build sing-box from a pinned Go module with checksum verification. Go is used for sing-box, nukero-awg and the GeoIP builder.
 
@@ -17,20 +17,25 @@ Homebrew is **not** required. The build scripts verify SHA-256 for the Xray arch
 git clone https://github.com/KoraVex/nukero.git
 cd nukero
 
-# Build sing-box and fetch the verified Xray archive
-scripts/fetch-third-party.sh third_party arm64
-
-# Build Nukero.app and nukero-awg
-./app/NukeroApp/build_app.sh
+swift build --package-path app/NukeroApp -c release --arch arm64
 ```
+
+This builds Swift products locally. For installation, follow the [README](README.md). **`build_app.sh` replaces `/Applications/Nukero.app`** and removes its temporary backup after success. It uses cached dependencies unless you supply `NUKERO_THIRD_PARTY_DIR`.
 
 ## Verification Checklist
 
-Run the full check suite before submitting a pull request (matches `.github/workflows/ci.yml`):
+Run these local checks from the repository root in Bash. See [CI](.github/workflows/ci.yml) for additional packaging, dependency and safety checks.
+
+**Host access.** Python discovery includes `test_launcher.py` and `test_proxy.py`. They may exercise a live installation when available. Run the full suite on a test host. For isolated contract checks use `python3 -m unittest discover -s tests -p 'test_*contract.py' -v` instead of full discovery.
 
 ```bash
+(
+set -e
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
 # 1. PF rules syntax
-pfctl -n -v -f src/pf/nukero.pf.conf && pfctl -n -v -f src/pf/nukero-captive.pf.conf
+pfctl -n -v -f src/pf/nukero.pf.conf
+pfctl -n -v -f src/pf/nukero-captive.pf.conf
 
 # 2. Shell script syntax
 bash scripts/check-shell-syntax.sh
@@ -39,21 +44,22 @@ bash -n .github/prepare-site.sh
 node tests/site-download.cjs
 
 # 3. C helpers (strict warnings as errors)
-clang -Wall -Wextra -Werror -o /tmp/nukero-exec-check src/nukero_exec.c && rm -f /tmp/nukero-exec-check
-clang -Wall -Wextra -Werror -o /tmp/nukero-gid890-check src/nukero_gid890_exec.c && rm -f /tmp/nukero-gid890-check
+clang -Wall -Wextra -Werror -o "$work/nukero-exec-check" src/nukero_exec.c && rm -f "$work/nukero-exec-check"
+clang -Wall -Wextra -Werror -o "$work/nukero-gid890-check" src/nukero_gid890_exec.c && rm -f "$work/nukero-gid890-check"
 
 # 4. AmneziaWG Go module (pinned Go toolchain)
-(cd src/awg && T="$(source ../../scripts/backend-common.sh && nukero_ensure_build_tools_dir "$PWD/../..")" && export PATH="$T/go/bin:$PATH" GOTOOLCHAIN=local GOMODCACHE="$T/gomod" GOCACHE="$T/gocache" && test -z "$(gofmt -l .)" && go vet ./... && go test -race -count=1 ./... && go build -trimpath -o /tmp/nukero-awg-test ./cmd/nukero-awg)
+(cd src/awg && T="$(source ../../scripts/backend-common.sh && nukero_ensure_build_tools_dir "$PWD/../..")" && export PATH="$T/go/bin:$PATH" GOTOOLCHAIN=local GOMODCACHE="$T/gomod" GOCACHE="$T/gocache" && test -z "$(gofmt -l .)" && go vet ./... && go test -race -count=1 -timeout 600s ./... && go test -count=1 -timeout 600s ./... && go build -trimpath -o "$work/nukero-awg-test" ./cmd/nukero-awg)
 
 # GeoIP rule generator
 (cd src/geoip && T="$(source ../../scripts/backend-common.sh && nukero_ensure_build_tools_dir "$PWD/../..")" && export PATH="$T/go/bin:$PATH" GOTOOLCHAIN=local GOMODCACHE="$T/gomod" GOCACHE="$T/gocache" && test -z "$(gofmt -l .)" && go vet ./... && go test -race -count=1 ./...)
 
 # 5. Shell, PF, sudoers, and installer contract tests
-NUKERO_AWG_TEST_BIN=/tmp/nukero-awg-test python3 -m unittest discover -s tests -v
+NUKERO_AWG_TEST_BIN="$work/nukero-awg-test" python3 -m unittest discover -s tests -v
 
 # 6. Swift unit, localization, and contract tests + release build
 swift test --package-path app/NukeroApp
 swift build --package-path app/NukeroApp -c release --arch arm64
+)
 ```
 
 ## Key Guidelines

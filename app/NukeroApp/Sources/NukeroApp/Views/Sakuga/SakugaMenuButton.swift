@@ -14,7 +14,7 @@ public struct SakugaMenuButton<Label: View, Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
     @State private var open = false
-    @State private var rect: CGRect = .zero
+    @State private var rectBox = StageFrameBox()
     @State private var closedAt: Date = .distantPast
 
     public init(minWidth: CGFloat = 230, @ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
@@ -29,13 +29,13 @@ public struct SakugaMenuButton<Label: View, Content: View>: View {
             // reopening it right away would make the trigger unable to close its own menu.
             guard SakugaPopoverToggle.mayOpen(open: open, closedAt: closedAt) else { return }
             open.toggle()
-            if open, !(quietMode || reduceMotion) { fx?.triggerSecondaryClick(rect: rect) }
+            if open, !(quietMode || reduceMotion) { fx?.triggerSecondaryClick(rect: rectBox.rect) }
         } label: {
             label.contentShape(Rectangle())
         }
         .onChange(of: open) { _, isOpen in if !isOpen { closedAt = Date() } }
         .buttonStyle(.plain)
-        .sakugaStageFrame($rect)
+        .sakugaStageFrame(rectBox)
         .sakugaPopover(isPresented: $open, arrowEdge: .bottom) {
             SakugaMenuPanel(minWidth: minWidth, dismiss: { open = false }) { content }
         }

@@ -25,7 +25,8 @@ private final class FakePauseWatcherHost: PauseWatcherHost {
         return false
     }
 
-    func runRearmOn(timeout: TimeInterval) -> Int32 {
+    func runRearmOn(expectedToken: String, timeout: TimeInterval) -> Int32 {
+        XCTAssertEqual(expectedToken, snapshot?.token)
         rearmCalls += 1
         onRearmCall?(rearmCalls)
         if !rearmExitCodes.isEmpty {

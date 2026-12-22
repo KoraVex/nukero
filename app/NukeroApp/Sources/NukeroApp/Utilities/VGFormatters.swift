@@ -83,12 +83,12 @@ public enum VGFormatters {
         return String(format: "%.1fG", mb / 1024.0)
     }
 
+    private static let ansiRegex = try? NSRegularExpression(pattern: #"\x1B\[[0-9;]*[A-Za-z]"#)
+
     public static func stripANSI(_ text: String) -> String {
-        text.replacingOccurrences(
-            of: "\u{001B}\\[[0-9;]*[A-Za-z]",
-            with: "",
-            options: .regularExpression
-        )
+        guard text.contains("\u{001B}"), let regex = ansiRegex else { return text }
+        let range = NSRange(location: 0, length: (text as NSString).length)
+        return regex.stringByReplacingMatches(in: text, range: range, withTemplate: "")
     }
 
     private static let isoFractional: ISO8601DateFormatter = {

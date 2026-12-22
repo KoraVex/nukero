@@ -224,8 +224,8 @@ extension NukeroViewModel {
         await serverFailoverController.updateServerConfig(jsonText: jsonText)
     }
 
-    public func loadServers() async {
-        await serverFailoverController.loadServers()
+    public func loadServers(force: Bool = false) async {
+        await serverFailoverController.loadServers(force: force)
     }
 
     public func importVless(uri: String, activateImmediately: Bool) async -> Bool {

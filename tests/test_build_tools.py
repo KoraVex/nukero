@@ -44,14 +44,17 @@ class TestFetchBuildTools(unittest.TestCase):
         mod = read(GO_MOD)
         self.assertIn(f"toolchain go{self.pinned_version()}", mod)
         self.assertRegex(mod, r"(?m)^module nukero\.local/awg$")
-        # Only the official upstream (plus golang.org/x modules it already pulls in, used by tests) as
+        # Only the official upstream (plus golang.org/x and gvisor.dev/gvisor it already pulls in) as
         # direct dependencies: no own third-party libraries.
         self.assertRegex(mod, r"github\.com/amnezia-vpn/amneziawg-go/v3 v3\.1\.20261116\b")
         first_block = re.search(r"require \(\n(.*?)\n\)", mod, re.DOTALL)
         direct = [line.split()[0] for line in first_block.group(1).splitlines() if "// indirect" not in line]
         for module in direct:
-            self.assertTrue(module == "github.com/amnezia-vpn/amneziawg-go/v3" or module.startswith("golang.org/x/"),
-                            f"unexpected direct dependency {module}")
+            self.assertTrue(
+                module in ("github.com/amnezia-vpn/amneziawg-go/v3", "gvisor.dev/gvisor")
+                or module.startswith("golang.org/x/"),
+                f"unexpected direct dependency {module}",
+            )
 
     def test_tampered_archive_is_rejected_and_nothing_is_written(self):
         with tempfile.TemporaryDirectory() as archives, tempfile.TemporaryDirectory() as out:

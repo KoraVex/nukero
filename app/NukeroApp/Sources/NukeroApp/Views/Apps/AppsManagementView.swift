@@ -13,7 +13,6 @@ public struct AppsManagementView: View {
     @State private var filter: AppFilter = .all
     @State private var undo: UndoOffer? = nil
     @State private var confirmedId: String? = nil
-    private let monitor = TrafficMonitorService.shared
 
     public init(vm: NukeroViewModel, openWebsites: @escaping () -> Void = {}) {
         self.vm = vm
@@ -146,57 +145,19 @@ public struct AppsManagementView: View {
                 .padding(.vertical, 18)
                 .frame(maxWidth: .infinity)
         } else {
-            let byApp = monitor.ledger.bytesByApp
-            VStack(spacing: 0) {
-                ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
-                    if index > 0 {
-                        Rectangle().fill(SakugaTheme.divider).frame(height: 1)
-                    }
-                    AppRuleRow(
-                        app: app,
-                        sessionBytes: AppTrafficMatcher.bytes(for: app, in: byApp),
-                        isConfirmed: confirmedId == app.id,
-                        onSelect: { action in setMode(app, action) },
-                        onReveal: { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: app.bundlePath)]) },
-                        onDelete: { remove(app) }
-                    )
-                }
-            }
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(SakugaTheme.card))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(SakugaTheme.divider, lineWidth: 1.5))
+            AppsRuleListCard(
+                apps: apps,
+                confirmedId: confirmedId,
+                onSelect: { app, action in setMode(app, action) },
+                onReveal: { app in NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: app.bundlePath)]) },
+                onDelete: { app in remove(app) }
+            )
         }
     }
 
-    @ViewBuilder
     private var suggestionsLine: some View {
-        let found = AppTrafficMatcher.suggestions(
-            rules: vm.rules.apps,
-            byApp: monitor.ledger.bytesByApp,
-            minBytes: 50 * 1024 * 1024,
-            limit: 3
-        )
-        if !found.isEmpty {
-            HStack(spacing: 8) {
-                Text(L("Много трафика без правила:"))
-                    .font(VGTokens.Typography.caption)
-                    .foregroundStyle(SakugaTheme.dim)
-                ForEach(found, id: \.name) { item in
-                    Button {
-                        pickerRequest = PickerRequest(query: item.name)
-                    } label: {
-                        Text("＋ \(item.name) · \(ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .binary))")
-                            .font(VGTokens.Typography.captionStrong)
-                            .foregroundStyle(SakugaTheme.ink)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 2)
-                            .overlay(Capsule().strokeBorder(SakugaTheme.divider, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .help(L("Выбрать программу и задать ей правило"))
-                }
-            }
-            .padding(.horizontal, 2)
+        AppsTrafficSuggestionsLine(rules: vm.rules.apps) { name in
+            pickerRequest = PickerRequest(query: name)
         }
     }
 
@@ -264,7 +225,7 @@ private struct AppRuleRow: View {
 
     @State private var hovering = false
     @State private var word = false
-    @State private var stageRect: CGRect = .zero
+    @State private var stageRect = StageFrameBox()
     @Environment(\.sakugaFX) private var fx
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
@@ -336,11 +297,11 @@ private struct AppRuleRow: View {
         )
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .sakugaStageFrame($stageRect)
+        .sakugaStageFrame(stageRect)
         .onChange(of: isConfirmed) { _, now in
             guard now, !calm else { return }
             withAnimation(.spring(response: 0.14, dampingFraction: 0.5)) { word = true }
-            fx?.kira(x: Double(stageRect.maxX) - 60, y: Double(stageRect.minY) + 8, r: 10, life: 0.6)
+            fx?.kira(x: Double(stageRect.rect.maxX) - 60, y: Double(stageRect.rect.minY) + 8, r: 10, life: 0.6)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 withAnimation(.easeOut(duration: 0.2)) { word = false }
             }
@@ -357,7 +318,7 @@ private struct AppRuleRow: View {
             case .direct: return (L("Мимо VPN"), VGTokens.Colors.statusWarning)
             case .proxy:
                 if let bytes = sessionBytes, bytes > 0 {
-                    return (L("%@ за сессию", ByteCountFormatter.string(fromByteCount: bytes, countStyle: .binary)), VGTokens.Colors.statusProtected)
+                    return (L("%@ за сессию", VGFormatters.formatBytes(bytes)), VGTokens.Colors.statusProtected)
                 }
                 return (L("Пока без трафика"), SakugaTheme.divider)
             }
@@ -368,6 +329,76 @@ private struct AppRuleRow: View {
                 .font(.system(size: 12))
                 .foregroundStyle(SakugaTheme.dim)
                 .lineLimit(1)
+        }
+    }
+}
+
+/// Isolated leaf view for the exception list so ledger updates only re-render the list card.
+private struct AppsRuleListCard: View {
+    let apps: [AppRule]
+    let confirmedId: String?
+    let onSelect: (AppRule, RuleAction) -> Void
+    let onReveal: (AppRule) -> Void
+    let onDelete: (AppRule) -> Void
+    private let monitor = TrafficMonitorService.shared
+
+    var body: some View {
+        let byApp = monitor.throttledBytesByApp
+        LazyVStack(spacing: 0) {
+            ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
+                if index > 0 {
+                    Rectangle().fill(SakugaTheme.divider).frame(height: 1)
+                }
+                AppRuleRow(
+                    app: app,
+                    sessionBytes: AppTrafficMatcher.bytes(for: app, in: byApp),
+                    isConfirmed: confirmedId == app.id,
+                    onSelect: { action in onSelect(app, action) },
+                    onReveal: { onReveal(app) },
+                    onDelete: { onDelete(app) }
+                )
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(SakugaTheme.card))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(SakugaTheme.divider, lineWidth: 1.5))
+    }
+}
+
+/// Isolated leaf view for high-traffic suggestions so ledger ticks do not invalidate `AppsManagementView`.
+private struct AppsTrafficSuggestionsLine: View {
+    let rules: [AppRule]
+    let onPick: (String) -> Void
+    private let monitor = TrafficMonitorService.shared
+
+    var body: some View {
+        let found = AppTrafficMatcher.suggestions(
+            rules: rules,
+            byApp: monitor.throttledBytesByApp,
+            minBytes: 50 * 1024 * 1024,
+            limit: 3
+        )
+        if !found.isEmpty {
+            HStack(spacing: 8) {
+                Text(L("Много трафика без правила:"))
+                    .font(VGTokens.Typography.caption)
+                    .foregroundStyle(SakugaTheme.dim)
+                ForEach(found, id: \.name) { item in
+                    Button {
+                        onPick(item.name)
+                    } label: {
+                        Text("＋ \(item.name) · \(VGFormatters.formatBytes(item.bytes))")
+                            .font(VGTokens.Typography.captionStrong)
+                            .foregroundStyle(SakugaTheme.ink)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 2)
+                            .overlay(Capsule().strokeBorder(SakugaTheme.divider, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .help(L("Выбрать программу и задать ей правило"))
+                }
+            }
+            .padding(.horizontal, 2)
         }
     }
 }

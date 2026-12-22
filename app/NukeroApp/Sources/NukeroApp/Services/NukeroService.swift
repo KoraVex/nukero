@@ -26,12 +26,12 @@ public final class NukeroService {
 
     private let executor: any PrivilegedBackendTransport
     public var transportKind: PrivilegedBackendTransportKind { executor.transportKind }
-    private let jsonDecoder = JSONDecoder()
-    private let jsonEncoder: JSONEncoder = {
+    private var jsonDecoder: JSONDecoder { JSONDecoder() }
+    private var jsonEncoder: JSONEncoder {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         return enc
-    }()
+    }
 
     internal init(executor: any PrivilegedBackendTransport = PrivilegedBackendTransportFactory.makeDefault()) {
         self.executor = executor
@@ -81,6 +81,8 @@ public final class NukeroService {
 
     private static let cliLogger = Logger(subsystem: "com.nukero.app", category: "CLI")
 
+    private static let ansiRegex = try? NSRegularExpression(pattern: #"\x1B\[[0-9;]*[A-Za-z]"#)
+
     // MARK: - Error Sanitization
     public static func sanitizeCLIError(_ raw: String, fallback: String) -> String {
         let trimmedRaw = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -89,11 +91,13 @@ public final class NukeroService {
         }
 
         // Strip ANSI escape codes
-        let ansiStripped = raw.replacingOccurrences(
-            of: #"\x1B\[[0-9;]*[A-Za-z]"#,
-            with: "",
-            options: .regularExpression
-        )
+        let ansiStripped: String
+        if raw.contains("\u{001B}"), let regex = ansiRegex {
+            let range = NSRange(location: 0, length: (raw as NSString).length)
+            ansiStripped = regex.stringByReplacingMatches(in: raw, range: range, withTemplate: "")
+        } else {
+            ansiStripped = raw
+        }
         let lines = ansiStripped
             .components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -969,48 +973,19 @@ public final class NukeroService {
         return true
     }
 
-    private static func postOsascriptNotification(title: String, message: String) {
-        DispatchQueue.global(qos: .utility).async {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            process.arguments = [
-                "-e",
-                "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run",
-                title,
-                message
-            ]
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
-            try? process.run()
-        }
-    }
-
     public func sendUserNotification(title: String, message: String) {
-        guard NSClassFromString("XCTestCase") == nil else { return }
-        if Self.canUseUserNotificationCenter {
-            let center = UNUserNotificationCenter.current()
-            center.requestAuthorization(options: [.alert, .sound]) { granted, authError in
-                guard granted, authError == nil else {
-                    Self.postOsascriptNotification(title: title, message: message)
-                    return
-                }
-                let content = UNMutableNotificationContent()
-                content.title = title
-                content.body = message
-                content.sound = .default
-                let request = UNNotificationRequest(
-                    identifier: UUID().uuidString,
-                    content: content,
-                    trigger: nil
-                )
-                center.add(request) { addError in
-                    if addError != nil {
-                        Self.postOsascriptNotification(title: title, message: message)
-                    }
-                }
+        // Respect system authorization. A scripting helper has its own identity and permissions.
+        guard Self.canUseUserNotificationCenter else { return }
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound]) { granted, error in
+            guard granted, error == nil else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = message
+            content.sound = .default
+            center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { error in
+                if let error { NSLog("Nukero notification delivery failed (%ld)", (error as NSError).code) }
             }
-        } else {
-            Self.postOsascriptNotification(title: title, message: message)
         }
     }
 

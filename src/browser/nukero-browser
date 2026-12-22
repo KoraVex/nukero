@@ -35,14 +35,15 @@ fi
 # Fail-Closed SingletonLock IPC check: ensure no non-888 browser process holds this profile
 EXISTING_PIDS=$(pgrep -f "user-data-dir=${PROFILE_DIR}" || true)
 if [[ -n "${EXISTING_PIDS}" ]]; then
-    for pid in ${EXISTING_PIDS}; do
-        proc_gid=$(ps -o gid= -p "${pid}" 2>/dev/null | tr -d ' ' || true)
+    PID_CSV="${EXISTING_PIDS//$'\n'/,}"
+    PID_CSV="${PID_CSV%,}"
+    while read -r pid proc_gid; do
         if [[ -n "${proc_gid}" && "${proc_gid}" != "888" ]]; then
             echo "[!] SECURITY ABORT: Browser process PID ${pid} holds ${PROFILE_DIR} outside GID 888 (GID=${proc_gid})!" >&2
             echo "[!] Close that browser instance and reboot/re-login if your session still holds group 888." >&2
             exit 1
         fi
-    done
+    done < <(ps -o pid=,gid= -p "${PID_CSV}" 2>/dev/null || true)
 fi
 
 # 3. Locate Chromium Mach-O binary in /Applications and ~/Applications (no arbitrary env override for GID 888 safety)

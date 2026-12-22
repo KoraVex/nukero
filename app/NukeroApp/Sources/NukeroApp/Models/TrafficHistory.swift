@@ -166,6 +166,45 @@ public struct TrafficHistory: Codable, Equatable, Sendable {
         public var total: Int64 { download + upload }
     }
 
+    public struct Snapshot: Equatable, Sendable {
+        public let series: [DayPoint]
+        public let summary: Summary
+        public let shares: [ServerShare]
+    }
+
+    /// Computes daily series, totals summary, and per-server shares in a single pass over `count` days.
+    public func snapshot(days count: Int, now: Date, calendar: Calendar = .current) -> Snapshot {
+        let clamped = max(0, count)
+        let today = calendar.startOfDay(for: now)
+        var series: [DayPoint] = []
+        series.reserveCapacity(clamped)
+        var summary = Summary()
+        var serverBytes: [String: Int64] = [:]
+
+        for offset in (0..<clamped).reversed() {
+            guard let date = calendar.date(byAdding: .day, value: -offset, to: today) else { continue }
+            if let day = days[Self.dayKey(for: date, calendar: calendar)] {
+                series.append(DayPoint(date: date, tunnel: day.tunnel, direct: day.direct))
+                summary.download += day.download
+                summary.upload += day.upload
+                summary.direct += day.direct
+                summary.tunnel += day.tunnel
+                for (server, value) in day.servers {
+                    serverBytes[server, default: 0] += value
+                }
+            } else {
+                series.append(DayPoint(date: date, tunnel: 0, direct: 0))
+            }
+        }
+
+        let shares = serverBytes
+            .filter { $0.value > 0 }
+            .map { ServerShare(serverId: $0.key, bytes: $0.value) }
+            .sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.serverId < $1.serverId }
+
+        return Snapshot(series: series, summary: summary, shares: shares)
+    }
+
     /// The last `count` days ending with today, oldest first; days without traffic are zero.
     public func dailySeries(days count: Int, now: Date, calendar: Calendar = .current) -> [DayPoint] {
         let today = calendar.startOfDay(for: now)

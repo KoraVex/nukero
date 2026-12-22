@@ -35,6 +35,21 @@ class TestInstallAppScript(unittest.TestCase):
             self.assertNotIn("--skip-signature", read(SCRIPT))
             self.assertNotIn("com.apple.quarantine", read(SCRIPT))
 
+    def test_cleanup_after_successful_return_from_main(self):
+        # End the install just before the download, letting main return normally.
+        prefix = read(SCRIPT).split('    echo "Downloading Nukero', 1)[0]
+        self.assertIn('trap ', prefix)
+        with tempfile.TemporaryDirectory() as work:
+            sentinel = os.path.join(work, "keep")
+            os.mkdir(sentinel)
+            script = prefix + '\n    return 0\n}\nmain --tag v1.7.0\n'
+            result = subprocess.run(
+                ["/bin/bash", "-c", script], capture_output=True, text=True,
+                env=dict(os.environ, TMPDIR=work, tmpdir=sentinel), timeout=15,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(os.listdir(work), ["keep"])
+
     def test_bash_syntax_and_executable(self):
         res = subprocess.run(["bash", "-n", SCRIPT], capture_output=True, text=True, timeout=15)
         self.assertEqual(res.returncode, 0, res.stderr)

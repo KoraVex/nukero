@@ -79,7 +79,7 @@ public struct SakugaDropdown<ID: Hashable>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
     @State private var open = false
-    @State private var rect: CGRect = .zero
+    @State private var rectBox = StageFrameBox()
     @State private var hovering = false
     @State private var closedAt: Date = .distantPast
 
@@ -98,7 +98,7 @@ public struct SakugaDropdown<ID: Hashable>: View {
         Button {
             guard SakugaPopoverToggle.mayOpen(open: open, closedAt: closedAt) else { return }
             open.toggle()
-            if open, !(quietMode || reduceMotion) { fx?.triggerSecondaryClick(rect: rect) }
+            if open, !(quietMode || reduceMotion) { fx?.triggerSecondaryClick(rect: rectBox.rect) }
         } label: {
             HStack(spacing: 10) {
                 Text(currentTitle)
@@ -126,7 +126,7 @@ public struct SakugaDropdown<ID: Hashable>: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .onChange(of: open) { _, isOpen in if !isOpen { closedAt = Date() } }
-        .sakugaStageFrame($rect)
+        .sakugaStageFrame(rectBox)
         .animation(.spring(response: 0.2, dampingFraction: 0.6), value: open)
         .accessibilityLabel(label)
         .accessibilityValue(currentTitle)
@@ -145,7 +145,7 @@ public struct SakugaDropdown<ID: Hashable>: View {
                     selection = option.id
                     open = false
                     if !(quietMode || reduceMotion) {
-                        fx?.ticks(x: rect.maxX - 18, y: rect.midY, n: 3, r: 12, len: 7)
+                        fx?.ticks(x: rectBox.rect.maxX - 18, y: rectBox.rect.midY, n: 3, r: 12, len: 7)
                     }
                 }
             }
@@ -203,7 +203,7 @@ public struct SakugaStepper: View {
     @Environment(\.sakugaFX) private var fx
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
-    @State private var rect: CGRect = .zero
+    @State private var rectBox = StageFrameBox()
     @State private var bump: CGFloat = 0
 
     public init(value: Binding<Int>, in range: ClosedRange<Int>, label: String, format: @escaping (Int) -> String = { "\($0)" }) {
@@ -229,7 +229,7 @@ public struct SakugaStepper: View {
         .background(Capsule().fill(SakugaTheme.card))
         .overlay(Capsule().strokeBorder(SakugaTheme.ink, lineWidth: SakugaTheme.Metrics.borderWidth))
         .background(Capsule().fill(SakugaTheme.softShadow).offset(SakugaTheme.Metrics.compactShadowOffset))
-        .sakugaStageFrame($rect)
+        .sakugaStageFrame(rectBox)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(format(value))
@@ -263,6 +263,6 @@ public struct SakugaStepper: View {
         guard !(quietMode || reduceMotion) else { return }
         bump = delta > 0 ? -3 : 3
         withAnimation(.spring(response: 0.25, dampingFraction: 0.45)) { bump = 0 }
-        fx?.ticks(x: delta > 0 ? rect.maxX - 12 : rect.minX + 12, y: rect.minY + 4, n: 2, r: 10, len: 6)
+        fx?.ticks(x: delta > 0 ? rectBox.rect.maxX - 12 : rectBox.rect.minX + 12, y: rectBox.rect.minY + 4, n: 2, r: 10, len: 6)
     }
 }

@@ -5,6 +5,7 @@ import NukeroSchema
 struct TrafficHistoryCard: View {
     let history: TrafficHistory
     let servers: [ServerProfile]
+    var revision: UInt64? = nil
 
     enum Period: Int, CaseIterable, Identifiable {
         case week = 7
@@ -17,14 +18,58 @@ struct TrafficHistoryCard: View {
     @AppStorage("trafficHistoryPeriod") private var periodRaw: Int = Period.week.rawValue
     @AppStorage(TrafficHistoryRecorder.enabledKey) private var enabled: Bool = true
     @State private var hoveredDay: Date?
+    @State private var memo = Memo()
+
+    private final class Memo {
+        var history: TrafficHistory?
+        var revision: UInt64?
+        var periodRaw: Int = -1
+        var computedAt: Date?
+        var snapshot: TrafficHistory.Snapshot?
+        var serverSignature: [(String, String)] = []
+        var serverNamesById: [String: String] = [:]
+
+        func snapshot(for history: TrafficHistory, revision: UInt64?, periodRaw: Int, now: Date) -> TrafficHistory.Snapshot {
+            if let cached = snapshot,
+               self.periodRaw == periodRaw,
+               let computedAt,
+               Calendar.current.isDate(now, inSameDayAs: computedAt) {
+                if let revision, self.revision == revision {
+                    return cached
+                }
+                if revision == nil, self.history == history {
+                    return cached
+                }
+            }
+            let days = Period(rawValue: periodRaw)?.rawValue ?? Period.week.rawValue
+            let next = history.snapshot(days: days, now: now)
+            self.revision = revision
+            self.history = revision == nil ? history : nil
+            self.periodRaw = periodRaw
+            self.computedAt = now
+            self.snapshot = next
+            return next
+        }
+
+        func serverNames(for servers: [ServerProfile]) -> [String: String] {
+            if serverSignature.count == servers.count &&
+               zip(serverSignature, servers).allSatisfy({ $0.0 == $1.id && $0.1 == $1.name }) {
+                return serverNamesById
+            }
+            serverSignature = servers.map { ($0.id, $0.name) }
+            serverNamesById = Dictionary(servers.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+            return serverNamesById
+        }
+    }
 
     private var period: Period { Period(rawValue: periodRaw) ?? .week }
 
     var body: some View {
-        let now = Date()
-        let series = history.dailySeries(days: period.rawValue, now: now)
-        let summary = history.summary(days: period.rawValue, now: now)
-        let shares = history.servers(days: period.rawValue, now: now)
+        let snap = memo.snapshot(for: history, revision: revision, periodRaw: periodRaw, now: Date())
+        let serverNames = memo.serverNames(for: servers)
+        let series = snap.series
+        let summary = snap.summary
+        let shares = snap.shares
 
         VGCard(padding: VGTokens.Spacing.cardPaddingCompact) {
             VStack(alignment: .leading, spacing: 12) {
@@ -53,7 +98,7 @@ struct TrafficHistoryCard: View {
                 } else {
                     totals(summary)
                     bars(series)
-                    if !shares.isEmpty { serverList(shares, tunnelTotal: summary.tunnel) }
+                    if !shares.isEmpty { serverList(shares, tunnelTotal: summary.tunnel, serverNames: serverNames) }
                 }
             }
         }
@@ -127,9 +172,14 @@ struct TrafficHistoryCard: View {
                 case .active(let location):
                     let slot = geo.size.width / CGFloat(max(1, series.count))
                     let index = min(series.count - 1, max(0, Int(location.x / max(1, slot))))
-                    hoveredDay = series.isEmpty ? nil : series[index].date
+                    let nextDay = series.isEmpty ? nil : series[index].date
+                    if hoveredDay != nextDay {
+                        hoveredDay = nextDay
+                    }
                 case .ended:
-                    hoveredDay = nil
+                    if hoveredDay != nil {
+                        hoveredDay = nil
+                    }
                 }
             }
             }
@@ -145,14 +195,14 @@ struct TrafficHistoryCard: View {
         }
     }
 
-    private func serverList(_ shares: [TrafficHistory.ServerShare], tunnelTotal: Int64) -> some View {
+    private func serverList(_ shares: [TrafficHistory.ServerShare], tunnelTotal: Int64, serverNames: [String: String]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(L("Через серверы"))
                 .font(VGTokens.Typography.captionEmphasis)
                 .foregroundStyle(VGTokens.Colors.textSecondary)
             ForEach(shares.prefix(6)) { share in
                 HStack(spacing: 8) {
-                    Text(serverName(share.serverId))
+                    Text(serverName(share.serverId, serverNames: serverNames))
                         .font(VGTokens.Typography.caption)
                         .foregroundStyle(VGTokens.Colors.textPrimary)
                         .lineLimit(1)
@@ -177,9 +227,9 @@ struct TrafficHistoryCard: View {
 
     // MARK: - Helpers
 
-    private func serverName(_ id: String) -> String {
+    private func serverName(_ id: String, serverNames: [String: String]) -> String {
         if id == TrafficHistory.unknownServer { return L("Сервер не определён") }
-        return servers.first { $0.id == id }?.name ?? L("Удалённый сервер")
+        return serverNames[id] ?? L("Удалённый сервер")
     }
 
     private func hoveredPoint(_ series: [TrafficHistory.DayPoint]) -> TrafficHistory.DayPoint? {
@@ -194,10 +244,19 @@ struct TrafficHistoryCard: View {
           VGFormatters.formatBytes(point.direct))
     }
 
+    @MainActor
+    private static var cachedDayFormatter: (localeId: String, formatter: DateFormatter)?
+
+    @MainActor
     private static var dayFormatter: DateFormatter {
+        let locale = L10n.locale
+        if let cached = cachedDayFormatter, cached.localeId == locale.identifier {
+            return cached.formatter
+        }
         let f = DateFormatter()
-        f.locale = L10n.locale
+        f.locale = locale
         f.setLocalizedDateFormatFromTemplate("dMMM")
+        cachedDayFormatter = (locale.identifier, f)
         return f
     }
 }

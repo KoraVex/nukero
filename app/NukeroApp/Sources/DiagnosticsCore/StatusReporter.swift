@@ -41,15 +41,85 @@ public enum StatusReporter {
         portChecker: PortChecker = IPProbes.checkPortListening
     ) -> StatusReportOutcome {
         let proxy = SandboxProxy.resolveActiveProxy()
-        let pfInfo = PFControl.getStatus(paths: paths, runner: runner)
-        let pfBlocked = pfInfo.blockedPackets
-        let xrayProc = DaemonStatusReader.getXrayProcessStatus(runner: runner)
         let engine = UpstreamEngineRegistry.activeEngine(paths: paths)
-        let engineProc = (engine == .xray)
-            ? xrayProc
-            : UpstreamEngineRegistry.getEngineProcessStatus(engine, paths: paths, runner: runner)
-        let sbProc = DaemonStatusReader.getSingboxProcessStatus(runner: runner)
-        let utunInfo = DaemonStatusReader.getUtunStatus(runner: runner)
+
+        let pfInfo: PFStatus
+        let xrayProc: EngineProcessSnapshot
+        let engineProc: EngineProcessSnapshot
+        let sbProc: EngineProcessSnapshot
+        let utunInfo: UtunStatusSnapshot
+        let netwatchProc: NetWatchProcessSnapshot
+        let routingTables: NetworkConflicts.RoutingTableSnapshot
+        let dnsConflicts: [String]
+        let dnsWarnings: [String]
+        let foreignProxies: [String]
+
+        if runner.allowsConcurrentCommands {
+            let group = DispatchGroup()
+            let queue = DispatchQueue.global(qos: .userInitiated)
+            var _pfInfo = PFStatus()
+            var _xrayProc = EngineProcessSnapshot()
+            var _engineProc = EngineProcessSnapshot()
+            var _sbProc = EngineProcessSnapshot()
+            var _utunInfo = UtunStatusSnapshot()
+            var _netwatchProc = NetWatchProcessSnapshot()
+            var _routingTables = NetworkConflicts.RoutingTableSnapshot(inet: nil, inet6: nil)
+            var _dnsResult: (conflicts: [String], warnings: [String]) = ([], [])
+            var _foreignProxies: [String] = []
+
+            group.enter()
+            queue.async { _pfInfo = PFControl.getStatus(paths: paths, runner: runner); group.leave() }
+            group.enter()
+            queue.async {
+                _xrayProc = DaemonStatusReader.getXrayProcessStatus(runner: runner)
+                group.leave()
+            }
+            if engine != .xray {
+                group.enter()
+                queue.async {
+                    _engineProc = UpstreamEngineRegistry.getEngineProcessStatus(engine, paths: paths, runner: runner)
+                    group.leave()
+                }
+            }
+            group.enter()
+            queue.async { _sbProc = DaemonStatusReader.getSingboxProcessStatus(runner: runner); group.leave() }
+            group.enter()
+            queue.async { _utunInfo = DaemonStatusReader.getUtunStatus(runner: runner); group.leave() }
+            group.enter()
+            queue.async { _netwatchProc = DaemonStatusReader.getNetwatchProcessStatus(runner: runner); group.leave() }
+            group.enter()
+            queue.async { _routingTables = NetworkConflicts.captureRoutingTables(timeout: 1.5, runner: runner); group.leave() }
+            group.enter()
+            queue.async { _dnsResult = NetworkConflicts.detectForeignDNSResolvers(timeout: 1.5, runner: runner); group.leave() }
+            group.enter()
+            queue.async { _foreignProxies = NetworkConflicts.detectForeignSystemProxies(timeout: 1.5, runner: runner); group.leave() }
+
+            group.wait()
+            pfInfo = _pfInfo
+            xrayProc = _xrayProc
+            engineProc = (engine == .xray) ? _xrayProc : _engineProc
+            sbProc = _sbProc
+            utunInfo = _utunInfo
+            netwatchProc = _netwatchProc
+            routingTables = _routingTables
+            dnsConflicts = _dnsResult.conflicts
+            dnsWarnings = _dnsResult.warnings
+            foreignProxies = _foreignProxies
+        } else {
+            pfInfo = PFControl.getStatus(paths: paths, runner: runner)
+            xrayProc = DaemonStatusReader.getXrayProcessStatus(runner: runner)
+            engineProc = (engine == .xray)
+                ? xrayProc
+                : UpstreamEngineRegistry.getEngineProcessStatus(engine, paths: paths, runner: runner)
+            sbProc = DaemonStatusReader.getSingboxProcessStatus(runner: runner)
+            utunInfo = DaemonStatusReader.getUtunStatus(runner: runner)
+            netwatchProc = DaemonStatusReader.getNetwatchProcessStatus(runner: runner)
+            routingTables = NetworkConflicts.captureRoutingTables(timeout: 1.5, runner: runner)
+            (dnsConflicts, dnsWarnings) = NetworkConflicts.detectForeignDNSResolvers(timeout: 1.5, runner: runner)
+            foreignProxies = NetworkConflicts.detectForeignSystemProxies(timeout: 1.5, runner: runner)
+        }
+
+        let pfBlocked = pfInfo.blockedPackets
         var relayIP = RelayEndpointResolver.getActiveRelayIP(paths: paths, prober: prober)
         let pfActive = pfInfo.readable && pfInfo.enabled && pfInfo.mainAnchorLinked && pfInfo.hasGlobalKillswitch
         let utunActive = utunInfo.active && utunInfo.interface == "utun99" && utunInfo.ip == "172.19.0.1"
@@ -104,13 +174,10 @@ public enum StatusReporter {
         let pauseToken = PauseStateStore.readPauseToken(paths: paths)
         let activePauseUntil: Int? = (!isOn && pauseTs != nil && Double(pauseTs ?? 0) > now) ? pauseTs : nil
         let captivePauseActive = (!isOn) && (pauseToken != nil || activePauseUntil != nil)
-        let netwatchProc = DaemonStatusReader.getNetwatchProcessStatus(runner: runner)
         let coresAlive = sbProc.running && engineProc.running
 
-        let (dnsConflicts, dnsWarnings) = NetworkConflicts.detectForeignDNSResolvers(timeout: 1.5, runner: runner)
-        let conflictingTunnels = NetworkConflicts.detectConflictingVPNTunnels(timeout: 1.5, runner: runner)
-        let foreignProxies = NetworkConflicts.detectForeignSystemProxies(timeout: 1.5, runner: runner)
-        let networkWarnings = NetworkConflicts.detectIPv6OnlyNetwork(timeout: 1.5, runner: runner)
+        let conflictingTunnels = NetworkConflicts.detectConflictingVPNTunnels(timeout: 1.5, runner: runner, snapshot: routingTables)
+        let networkWarnings = NetworkConflicts.detectIPv6OnlyNetwork(timeout: 1.5, runner: runner, snapshot: routingTables)
 
         var needsReconnect = fm.fileExists(atPath: paths.needsReconnectPath)
         var activeServerId: String? = nil

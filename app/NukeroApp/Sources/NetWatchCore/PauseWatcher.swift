@@ -32,14 +32,18 @@ public struct PauseClockSample: Equatable, Sendable {
 
 /// Reads wall time and NTP-immune Mach sleep time on macOS (ADR 0002).
 public enum MachSleepClock {
-    public static func sample() -> PauseClockSample {
+    private static let nanosPerTick: Double = {
         var info = mach_timebase_info_data_t()
         mach_timebase_info(&info)
+        let denom = info.denom == 0 ? UInt32(1) : info.denom
+        return Double(info.numer) / Double(denom)
+    }()
+
+    public static func sample() -> PauseClockSample {
         let cont = mach_continuous_time()
         let abs = mach_absolute_time()
         let diffTicks = cont >= abs ? (cont - abs) : 0
-        let denom = info.denom == 0 ? UInt32(1) : info.denom
-        let nanos = (Double(diffTicks) * Double(info.numer)) / Double(denom)
+        let nanos = Double(diffTicks) * nanosPerTick
         return PauseClockSample(
             wallUnix: Date().timeIntervalSince1970,
             sleepElapsedSec: nanos / 1_000_000_000.0
@@ -168,7 +172,7 @@ public protocol PauseWatcherHost: AnyObject {
     func clockSample() -> PauseClockSample
     func probeCaptivePortalSuccess(timeout: TimeInterval) -> Bool
     /// Invokes `/usr/local/bin/nukero on` and returns its exit code (`0` = success).
-    func runRearmOn(timeout: TimeInterval) -> Int32
+    func runRearmOn(expectedToken: String, timeout: TimeInterval) -> Int32
     /// Clears `pause_until` and `pause_token` under `StateLock` if `expectedToken` still matches.
     func clearPauseFilesAfterFailure(expectedToken: String)
     func notify(title: String, message: String)
@@ -225,7 +229,7 @@ public final class NetWatchPauseWatcher {
             }
 
             host.log("PauseWatcher: re-arming protection (reason=\(reason.rawValue), attempt=\(attempt + 1)/\(Self.maxRearmAttempts))")
-            lastExit = host.runRearmOn(timeout: 45.0)
+            lastExit = host.runRearmOn(expectedToken: token, timeout: 45.0)
             if lastExit == 0 {
                 state.reset()
                 host.notify(title: "🛡️ Nukero", message: reason.notificationMessage)

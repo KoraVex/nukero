@@ -145,12 +145,16 @@ public enum SubscriptionCommands {
             finalName = parsedSub.name
         }
 
+        // Pre-resolve unique server hostnames in parallel (strictly outside StateLock) so slow/dead
+        // domains do not stall import sequentially.
+        let cachedProber = prewarmProber(links: parsedSub.links, jsonConfigs: parsedSub.jsonConfigs, base: resolvedProber)
+
         // Parse share links & Xray JSON configs into server profiles
         var importedProfiles: [[String: JSONValue]] = []
         var skippedCount = 0
         for link in parsedSub.links {
             do {
-                let res = try ServerImport.parseServerText(link, prober: resolvedProber)
+                let res = try ServerImport.parseServerText(link, prober: cachedProber)
                 importedProfiles.append(res.profile)
             } catch {
                 skippedCount += 1
@@ -161,7 +165,7 @@ public enum SubscriptionCommands {
                 let profile = try ServerProfileBuilder.parseXrayServerJSON(
                     cfg,
                     defaultName: finalName,
-                    prober: resolvedProber
+                    prober: cachedProber
                 )
                 importedProfiles.append(profile)
             } catch {
@@ -356,11 +360,13 @@ public enum SubscriptionCommands {
             return .error(parseFailureMessage(error))
         }
 
+        let cachedProber = prewarmProber(links: parsedSub.links, jsonConfigs: parsedSub.jsonConfigs, base: resolvedProber)
+
         var freshProfiles: [[String: JSONValue]] = []
         var skippedCount = 0
         for link in parsedSub.links {
             do {
-                let res = try ServerImport.parseServerText(link, prober: resolvedProber)
+                let res = try ServerImport.parseServerText(link, prober: cachedProber)
                 freshProfiles.append(res.profile)
             } catch {
                 skippedCount += 1
@@ -371,7 +377,7 @@ public enum SubscriptionCommands {
                 let profile = try ServerProfileBuilder.parseXrayServerJSON(
                     cfg,
                     defaultName: existingName,
-                    prober: resolvedProber
+                    prober: cachedProber
                 )
                 freshProfiles.append(profile)
             } catch {
@@ -782,5 +788,159 @@ public enum SubscriptionCommands {
             if a[key] != b[key] { return true }
         }
         return false
+    }
+
+    private final class CachingProber: BypassProbing, @unchecked Sendable {
+        private let base: BypassProbing
+        private let lock = NSLock()
+        private var hostCache: [String: [String]]
+
+        init(base: BypassProbing, prewarmed: [String: [String]]) {
+            self.base = base
+            self.hostCache = prewarmed
+        }
+
+        func resolveHostIPv4(_ host: String) -> [String] {
+            let key = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            lock.lock()
+            if let hit = hostCache[key] {
+                lock.unlock()
+                return hit
+            }
+            lock.unlock()
+            let ips = base.resolveHostIPv4(host)
+            lock.lock()
+            hostCache[key] = ips
+            lock.unlock()
+            return ips
+        }
+
+        func physicalDefaultInterface() -> String? { base.physicalDefaultInterface() }
+
+        func resolveIPv4DirectViaGID890(hostname: String, dnsServers: [String], timeout: TimeInterval) -> [String] {
+            base.resolveIPv4DirectViaGID890(hostname: hostname, dnsServers: dnsServers, timeout: timeout)
+        }
+
+        func pingServersViaGID890(servers: [[String: JSONValue]], timeout: TimeInterval, settings: PingSettings?) -> [ProbeServerResult] {
+            base.pingServersViaGID890(servers: servers, timeout: timeout, settings: settings)
+        }
+
+        func fetchSubscriptionViaUnprivilegedWorker(
+            url: String,
+            userAgent: SubscriptionUserAgent,
+            extraHeaders: [(String, String)],
+            timeout: TimeInterval
+        ) -> Result<SubscriptionFetchResult, Error> {
+            base.fetchSubscriptionViaUnprivilegedWorker(url: url, userAgent: userAgent, extraHeaders: extraHeaders, timeout: timeout)
+        }
+    }
+
+    /// Pre-resolves unique non-IP hostnames from subscription links and JSON configs in parallel
+    /// (bounded concurrency 16) so slow/dead domains do not stall import sequentially.
+    private static func prewarmProber(
+        links: [String],
+        jsonConfigs: [[String: JSONValue]],
+        base: BypassProbing
+    ) -> BypassProbing {
+        var uniqueHosts = Set<String>()
+        for link in links {
+            if let host = extractCandidateHost(fromLink: link), !host.isEmpty {
+                var v4 = in_addr()
+                if inet_pton(AF_INET, host, &v4) != 1 {
+                    uniqueHosts.insert(host.lowercased())
+                }
+            }
+        }
+        for cfg in jsonConfigs {
+            if let host = extractCandidateHost(fromXrayJSON: cfg), !host.isEmpty {
+                var v4 = in_addr()
+                if inet_pton(AF_INET, host, &v4) != 1 {
+                    uniqueHosts.insert(host.lowercased())
+                }
+            }
+        }
+        guard !uniqueHosts.isEmpty else {
+            return CachingProber(base: base, prewarmed: [:])
+        }
+
+        final class PrewarmState: @unchecked Sendable {
+            let lock = NSLock()
+            var resolved: [String: [String]] = [:]
+            var nextIndex = 0
+            var cancelled = false
+        }
+
+        let hostList = Array(uniqueHosts)
+        let state = PrewarmState()
+        let group = DispatchGroup()
+        let workerCount = min(16, hostList.count)
+        let queue = DispatchQueue.global(qos: .userInitiated)
+        for _ in 0..<workerCount {
+            group.enter()
+            queue.async {
+                defer { group.leave() }
+                while true {
+                    state.lock.lock()
+                    if state.cancelled || state.nextIndex >= hostList.count {
+                        state.lock.unlock()
+                        return
+                    }
+                    let host = hostList[state.nextIndex]
+                    state.nextIndex += 1
+                    state.lock.unlock()
+
+                    let ips = base.resolveHostIPv4(host)
+                    state.lock.lock()
+                    if !state.cancelled {
+                        state.resolved[host] = ips
+                    }
+                    state.lock.unlock()
+                }
+            }
+        }
+        _ = group.wait(timeout: .now() + 3.0)
+        state.lock.lock()
+        state.cancelled = true
+        var snapshot = state.resolved
+        state.lock.unlock()
+        for host in hostList where snapshot[host] == nil {
+            snapshot[host] = []
+        }
+        return CachingProber(base: base, prewarmed: snapshot)
+    }
+
+    private static func extractCandidateHost(fromLink link: String) -> String? {
+        let trimmed = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.lowercased().hasPrefix("vmess://") {
+            let b64 = String(trimmed.dropFirst("vmess://".count))
+            let padded = b64.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+            let rem = padded.count % 4
+            let finalB64 = rem == 0 ? padded : padded + String(repeating: "=", count: 4 - rem)
+            if let data = Data(base64Encoded: finalB64),
+               let obj = try? JSONValue.parse(data: data).objectValue,
+               let add = obj["add"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !add.isEmpty {
+                return add
+            }
+            return nil
+        }
+        return URL(string: trimmed)?.host
+    }
+
+    private static func extractCandidateHost(fromXrayJSON cfg: [String: JSONValue]) -> String? {
+        guard let outbounds = cfg["outbounds"]?.arrayValue else { return nil }
+        for ob in outbounds {
+            guard let settings = ob["settings"]?.objectValue else { continue }
+            if let addr = settings["vnext"]?.arrayValue?.first?["address"]?.stringValue, !addr.isEmpty {
+                return addr
+            }
+            if let addr = settings["servers"]?.arrayValue?.first?["address"]?.stringValue, !addr.isEmpty {
+                return addr
+            }
+            if let addr = settings["address"]?.stringValue, !addr.isEmpty {
+                return addr
+            }
+        }
+        return nil
     }
 }

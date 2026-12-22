@@ -244,7 +244,7 @@ public enum LanDiscovery {
     public static func discoverDevices(runner: CommandRunner = BoundedProcess()) -> LanDiscoverResponse {
         let iface = PhysicalInterface.detectDefaultInterface(runner: runner) ?? "en0"
         let (localIP, netmask) = getInterfaceIPv4AndMask(iface: iface, runner: runner)
-        var gatewayIP = LanAllowStore.getDefaultGatewayIP(runner: runner)
+        var gatewayIP = LanAllowStore.getDefaultGatewayIP(iface: iface, runner: runner)
         if let gw = gatewayIP {
             gatewayIP = try? LanAllowStore.validateRFC1918HostIP(gw)
         }
@@ -322,10 +322,42 @@ public enum LanDiscovery {
 
     // MARK: - Private networking helpers
 
+    private static func getInterfaceIPv4AndMaskNative(iface: String) -> (localIP: String?, netmask: String?)? {
+        var ifaddrPtr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddrPtr) == 0, let first = ifaddrPtr else { return nil }
+        defer { freeifaddrs(first) }
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        while let current = cursor {
+            let ifa = current.pointee
+            if let namePtr = ifa.ifa_name,
+               String(cString: namePtr) == iface,
+               let addrPtr = ifa.ifa_addr,
+               addrPtr.pointee.sa_family == UInt8(AF_INET),
+               let maskPtr = ifa.ifa_netmask {
+                let sin = addrPtr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
+                let maskSin = maskPtr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
+                var ipBuf = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+                var addrCopy = sin.sin_addr
+                if inet_ntop(AF_INET, &addrCopy, &ipBuf, socklen_t(INET_ADDRSTRLEN)) != nil {
+                    let ipStr = String(cString: ipBuf)
+                    if let validIP = try? LanAllowStore.validateRFC1918HostIP(ipStr) {
+                        let maskHostOrder = UInt32(bigEndian: maskSin.sin_addr.s_addr)
+                        return (validIP, uint32ToIPv4(maskHostOrder))
+                    }
+                }
+            }
+            cursor = ifa.ifa_next
+        }
+        return nil
+    }
+
     private static func getInterfaceIPv4AndMask(
         iface: String,
         runner: CommandRunner
     ) -> (localIP: String?, netmask: String?) {
+        if runner is BoundedProcess, let native = getInterfaceIPv4AndMaskNative(iface: iface) {
+            return native
+        }
         var localIP: String? = nil
         var netmask: String? = nil
 

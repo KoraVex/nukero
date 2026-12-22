@@ -1,5 +1,6 @@
 import CoreRuntime
 import Foundation
+import SystemConfiguration
 
 /// Detection of foreign VPN tunnels, IPv6-only networks, system proxies, and DNS resolvers.
 public enum NetworkConflicts {
@@ -11,24 +12,63 @@ public enum NetworkConflicts {
     private static let foreignVpnPrefixes = ["utun", "ppp", "ipsec"]
     private static let dnsNameserverRegex = try? NSRegularExpression(pattern: #"^\s*nameserver\[\d+\]\s*:\s*(\S+)"#)
 
-    public static func detectConflictingVPNTunnels(
+    /// Reusable snapshot of `netstat -rn -f inet` and `inet6` so callers that run both
+    /// `detectConflictingVPNTunnels` and `detectIPv6OnlyNetwork` avoid spawning `netstat` twice.
+    public struct RoutingTableSnapshot: Sendable {
+        public let inet: String?
+        public let inet6: String?
+
+        public init(inet: String?, inet6: String?) {
+            self.inet = inet
+            self.inet6 = inet6
+        }
+    }
+
+    public static func captureRoutingTables(
         timeout: TimeInterval = 1.5,
         runner: CommandRunner = BoundedProcess()
+    ) -> RoutingTableSnapshot {
+        let v4: CommandOutput
+        let v6: CommandOutput
+        if runner is BoundedProcess {
+            let group = DispatchGroup()
+            let queue = DispatchQueue.global(qos: .userInitiated)
+            var _v4 = CommandOutput(status: -1, stdout: "")
+            var _v6 = CommandOutput(status: -1, stdout: "")
+            group.enter(); queue.async { _v4 = runner.run("/usr/sbin/netstat", ["-rn", "-f", "inet"], timeout: timeout); group.leave() }
+            group.enter(); queue.async { _v6 = runner.run("/usr/sbin/netstat", ["-rn", "-f", "inet6"], timeout: timeout); group.leave() }
+            group.wait()
+            v4 = _v4
+            v6 = _v6
+        } else {
+            v4 = runner.run("/usr/sbin/netstat", ["-rn", "-f", "inet"], timeout: timeout)
+            v6 = runner.run("/usr/sbin/netstat", ["-rn", "-f", "inet6"], timeout: timeout)
+        }
+        return RoutingTableSnapshot(
+            inet: v4.succeeded ? v4.stdout : nil,
+            inet6: v6.succeeded ? v6.stdout : nil
+        )
+    }
+
+    public static func detectConflictingVPNTunnels(
+        timeout: TimeInterval = 1.5,
+        runner: CommandRunner = BoundedProcess(),
+        snapshot: RoutingTableSnapshot? = nil
     ) -> [String] {
         var conflicts = Set<String>()
         let catchAllV4: Set<String> = ["default", "0.0.0.0/1", "0/1", "128.0.0.0/1", "128.0/1", "128/1"]
         let fakeipV4: Set<String> = ["198.18.0.0/15", "198.18/15", "198.18"]
         let catchAllV6: Set<String> = ["default", "::/1", "8000::/1"]
 
-        let families: [(String, Set<String>)] = [
-            ("inet", catchAllV4.union(fakeipV4)),
-            ("inet6", catchAllV6),
+        let tables = snapshot ?? captureRoutingTables(timeout: timeout, runner: runner)
+        let families: [(String, Set<String>, String?)] = [
+            ("inet", catchAllV4.union(fakeipV4), tables.inet),
+            ("inet6", catchAllV6, tables.inet6),
         ]
 
-        for (family, targets) in families {
-            let res = runner.run("/usr/sbin/netstat", ["-rn", "-f", family], timeout: timeout)
-            guard res.succeeded else { continue }
-            for line in res.stdout.components(separatedBy: .newlines) {
+        for (family, targets, output) in families {
+            guard let output else { continue }
+            for line in output.components(separatedBy: .newlines) {
                 let parts = line.split(whereSeparator: \.isWhitespace)
                 guard parts.count >= 4 else { continue }
                 let dest = String(parts[0])
@@ -62,12 +102,12 @@ public enum NetworkConflicts {
 
     public static func detectIPv6OnlyNetwork(
         timeout: TimeInterval = 1.5,
-        runner: CommandRunner = BoundedProcess()
+        runner: CommandRunner = BoundedProcess(),
+        snapshot: RoutingTableSnapshot? = nil
     ) -> [String] {
-        let v4 = runner.run("/usr/sbin/netstat", ["-rn", "-f", "inet"], timeout: timeout)
-        let v6 = runner.run("/usr/sbin/netstat", ["-rn", "-f", "inet6"], timeout: timeout)
-        guard v4.succeeded, v6.succeeded else { return [] }
-        if !hasPhysicalDefaultRoute(v4.stdout) && hasPhysicalDefaultRoute(v6.stdout) {
+        let tables = snapshot ?? captureRoutingTables(timeout: timeout, runner: runner)
+        guard let v4 = tables.inet, let v6 = tables.inet6 else { return [] }
+        if !hasPhysicalDefaultRoute(v4) && hasPhysicalDefaultRoute(v6) {
             return [ipv6OnlyNetworkWarning]
         }
         return []
@@ -77,15 +117,25 @@ public enum NetworkConflicts {
         timeout: TimeInterval = 1.5,
         runner: CommandRunner = BoundedProcess()
     ) -> [String] {
-        let res = runner.run("/usr/sbin/scutil", ["--proxy"], timeout: timeout)
-        guard res.succeeded else { return [] }
-
         var kv: [String: String] = [:]
-        for line in res.stdout.components(separatedBy: .newlines) {
-            if let colon = line.firstIndex(of: ":") {
-                let k = line[..<colon].trimmingCharacters(in: .whitespaces)
-                let v = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-                kv[k] = v
+        if runner is BoundedProcess {
+            guard let dict = SCDynamicStoreCopyProxies(nil) as? [String: Any] else { return [] }
+            for (k, v) in dict {
+                if let s = v as? String {
+                    kv[k] = s
+                } else if let n = v as? NSNumber {
+                    kv[k] = n.stringValue
+                }
+            }
+        } else {
+            let res = runner.run("/usr/sbin/scutil", ["--proxy"], timeout: timeout)
+            guard res.succeeded else { return [] }
+            for line in res.stdout.components(separatedBy: .newlines) {
+                if let colon = line.firstIndex(of: ":") {
+                    let k = line[..<colon].trimmingCharacters(in: .whitespaces)
+                    let v = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                    kv[k] = v
+                }
             }
         }
 

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -77,6 +78,25 @@ func (d *Dialer) ResolveIPv4(ctx context.Context, host string) (netip.Addr, erro
 	return netip.Addr{}, ErrAddressType
 }
 
+// DialTCPAddr connects directly to an IPv4 AddrPort inside the tunnel without
+// string formatting or re-parsing.
+func (d *Dialer) DialTCPAddr(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
+	ip := addr.Addr().Unmap()
+	if !ip.Is4() {
+		return nil, ErrAddressType
+	}
+	if addr.Port() == 0 {
+		return nil, ErrBadAddress
+	}
+	ctx, cancel := context.WithTimeout(ctx, d.timeout())
+	defer cancel()
+	c, err := d.Net.DialTCP(ctx, netip.AddrPortFrom(ip, addr.Port()))
+	if err != nil {
+		return nil, classify(ctx, err)
+	}
+	return c, nil
+}
+
 // DialTCP connects to host:port inside the tunnel.
 func (d *Dialer) DialTCP(ctx context.Context, host string, port uint16) (net.Conn, error) {
 	if port == 0 {
@@ -126,44 +146,46 @@ func classify(ctx context.Context, err error) error {
 	}
 }
 
-// Limiter caps concurrent work items (connections, flows).
+// Limiter caps concurrent work items (connections, flows) using a lock-free atomic counter.
 type Limiter struct {
-	slots chan struct{}
+	max   int64
+	inUse atomic.Int64
 }
 
 // NewLimiter returns a Limiter with n slots.
-func NewLimiter(n int) *Limiter { return &Limiter{slots: make(chan struct{}, n)} }
+func NewLimiter(n int) *Limiter { return &Limiter{max: int64(n)} }
 
 // TryAcquire takes a slot without blocking.
 func (l *Limiter) TryAcquire() bool {
-	select {
-	case l.slots <- struct{}{}:
-		return true
-	default:
-		return false
+	for {
+		cur := l.inUse.Load()
+		if cur >= l.max {
+			return false
+		}
+		if l.inUse.CompareAndSwap(cur, cur+1) {
+			return true
+		}
 	}
 }
 
 // Release frees a slot taken by TryAcquire.
-func (l *Limiter) Release() { <-l.slots }
+func (l *Limiter) Release() { l.inUse.Add(-1) }
 
 // InUse reports the number of taken slots.
-func (l *Limiter) InUse() int { return len(l.slots) }
+func (l *Limiter) InUse() int { return int(l.inUse.Load()) }
 
 // copyBufferSize is the size of pooled relay buffers.
-const copyBufferSize = 32 * 1024
+const copyBufferSize = 64 * 1024
 
 var bufPool = sync.Pool{New: func() any { b := make([]byte, copyBufferSize); return &b }}
 
 type closeWriter interface{ CloseWrite() error }
 
 // Relay copies both directions between a and b until both are done, then
-// closes both. Half-close is propagated when supported.
+// closes both. Half-close is propagated when supported. Runs one direction on
+// the caller goroutine and one on a helper goroutine (halving goroutine churn).
 func Relay(a, b net.Conn) {
-	var wg sync.WaitGroup
-	wg.Add(2)
 	pipe := func(dst, src net.Conn) {
-		defer wg.Done()
 		bp := bufPool.Get().(*[]byte)
 		_, err := copyWithBuffer(dst, src, *bp)
 		bufPool.Put(bp)
@@ -175,9 +197,13 @@ func Relay(a, b net.Conn) {
 			_ = src.Close()
 		}
 	}
-	go pipe(a, b)
-	go pipe(b, a)
-	wg.Wait()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		pipe(a, b)
+	}()
+	pipe(b, a)
+	<-done
 	_ = a.Close()
 	_ = b.Close()
 }

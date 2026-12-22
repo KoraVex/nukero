@@ -199,47 +199,66 @@ public enum AuditProbe {
         runner: CommandRunner = BoundedProcess()
     ) -> String {
         let proxyURL = "http://\(host):\(httpPort)"
-        var ipForeign: String? = nil
-        for attempt in 0..<2 {
-            let res = runner.run(
-                "/usr/bin/curl",
-                ["-s", "--max-time", "5", "-x", proxyURL, "-A", "curl/8.0", "https://api.ipify.org?format=json"],
-                timeout: 8.0
-            )
-            if res.succeeded,
-               let parsed = try? JSONValue.parse(string: res.stdout),
-               let ip = parsed["ip"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !ip.isEmpty {
-                ipForeign = ip
-                break
+
+        func fetchForeign() -> String? {
+            for attempt in 0..<2 {
+                let res = runner.run(
+                    "/usr/bin/curl",
+                    ["-s", "--max-time", "5", "-x", proxyURL, "-A", "curl/8.0", "https://api.ipify.org?format=json"],
+                    timeout: 8.0
+                )
+                if res.succeeded,
+                   let parsed = try? JSONValue.parse(string: res.stdout),
+                   let ip = parsed["ip"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !ip.isEmpty {
+                    return ip
+                }
+                if attempt == 0 { Thread.sleep(forTimeInterval: 0.5) }
             }
-            if attempt == 0 { Thread.sleep(forTimeInterval: 0.5) }
+            return nil
         }
 
-        var ipMirror: String? = nil
-        for attempt in 0..<2 {
-            let res2 = runner.run(
-                "/usr/bin/curl",
-                ["-s", "--max-time", "5", "-x", proxyURL, "-A", "curl/8.0", "https://2ip.io"],
-                timeout: 8.0
-            )
-            if res2.succeeded, let extracted = extractFirstIPv4(res2.stdout) {
-                ipMirror = extracted
-                break
+        func fetchMirror() -> String? {
+            for attempt in 0..<2 {
+                let res2 = runner.run(
+                    "/usr/bin/curl",
+                    ["-s", "--max-time", "5", "-x", proxyURL, "-A", "curl/8.0", "https://2ip.io"],
+                    timeout: 8.0
+                )
+                if res2.succeeded, let extracted = extractFirstIPv4(res2.stdout) {
+                    return extracted
+                }
+                let resFb = runner.run(
+                    "/usr/bin/curl",
+                    ["-s", "--max-time", "5", "-x", proxyURL, "-A", "curl/8.0", "https://ifconfig.co/json"],
+                    timeout: 8.0
+                )
+                if resFb.succeeded,
+                   let parsed = try? JSONValue.parse(string: resFb.stdout),
+                   let ip = parsed["ip"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !ip.isEmpty {
+                    return ip
+                }
+                if attempt == 0 { Thread.sleep(forTimeInterval: 0.5) }
             }
-            let resFb = runner.run(
-                "/usr/bin/curl",
-                ["-s", "--max-time", "5", "-x", proxyURL, "-A", "curl/8.0", "https://ifconfig.co/json"],
-                timeout: 8.0
-            )
-            if resFb.succeeded,
-               let parsed = try? JSONValue.parse(string: resFb.stdout),
-               let ip = parsed["ip"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !ip.isEmpty {
-                ipMirror = ip
-                break
-            }
-            if attempt == 0 { Thread.sleep(forTimeInterval: 0.5) }
+            return nil
+        }
+
+        let ipForeign: String?
+        let ipMirror: String?
+        if runner is BoundedProcess {
+            let group = DispatchGroup()
+            let queue = DispatchQueue.global(qos: .userInitiated)
+            var _foreign: String? = nil
+            var _mirror: String? = nil
+            group.enter(); queue.async { _foreign = fetchForeign(); group.leave() }
+            group.enter(); queue.async { _mirror = fetchMirror(); group.leave() }
+            group.wait()
+            ipForeign = _foreign
+            ipMirror = _mirror
+        } else {
+            ipForeign = fetchForeign()
+            ipMirror = fetchMirror()
         }
 
         let obj: JSONValue = .object([
@@ -374,10 +393,14 @@ public enum AuditProbe {
         case "lan-dns-pair":
             guard rest.count >= 1 else { return 2 }
             let ip = rest[0]
-            return emit(combine([
-                udpDNSProbe(ip: ip, port: 53, timeoutMs: 1000),
-                tcpProbe(host: ip, port: 853, timeoutMs: 1000),
-            ]))
+            let group = DispatchGroup()
+            let queue = DispatchQueue.global(qos: .userInitiated)
+            var udpOutcome: Outcome = .noReply
+            var tcpOutcome: Outcome = .noReply
+            group.enter(); queue.async { udpOutcome = udpDNSProbe(ip: ip, port: 53, timeoutMs: 1000); group.leave() }
+            group.enter(); queue.async { tcpOutcome = tcpProbe(host: ip, port: 853, timeoutMs: 1000); group.leave() }
+            group.wait()
+            return emit(combine([udpOutcome, tcpOutcome]))
         case "env":
             print(sandboxEnvJSON())
             return 0

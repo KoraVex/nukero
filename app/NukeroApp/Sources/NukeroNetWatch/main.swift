@@ -14,6 +14,7 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
     static let shared = NetWatchDaemon()
 
     private let runDirPath = "/var/run/nukero"
+    private let dbDirPath = "/var/db/nukero"
     private let desiredStatePath = "/var/db/nukero/desired_state"
     private let pauseTokenPath = "/var/run/nukero/pause_token"
     private let pauseUntilPath = "/var/run/nukero/pause_until"
@@ -33,13 +34,24 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
     private let processRunner = BoundedProcess(maxOutputBytes: 65_536)
 
     private let syncQueue = DispatchQueue(label: "com.nukero.netwatch.sync", qos: .utility)
+    private let recoveryQueue = DispatchQueue(label: "com.nukero.netwatch.recovery", qos: .utility)
+    /// Failover probes, repairs and server switches run on their own serial queue so they never block
+    /// KillSwitchGuard, SCDynamicStore or IOKit wake handling on `syncQueue`.
+    private let failoverQueue = DispatchQueue(label: "com.nukero.netwatch.failover", qos: .utility)
+    /// Captive-portal pause watcher runs on its own serial queue so a slow probe never blocks `syncQueue`.
+    private let pauseQueue = DispatchQueue(label: "com.nukero.netwatch.pause", qos: .utility)
     private var debounceWorkItem: DispatchWorkItem?
-    // Accessed ONLY on syncQueue (no locks needed, no data race).
+    // Accessed ONLY on syncQueue.
     private var scheduler = NetWatchScheduler()
+    // Accessed ONLY on failoverQueue.
     private lazy var failover = NetWatchFailover(host: self)
     private var failoverTimer: DispatchSourceTimer?
+    private var failoverWatchersReady = false
+    private var probeURLIndex = 0
+    // Accessed ONLY on pauseQueue.
     private lazy var pauseWatcher = NetWatchPauseWatcher(host: self)
     private var pauseTimer: DispatchSourceTimer?
+    // Accessed ONLY on syncQueue.
     private var subscriptionMonitor = SubscriptionRefreshMonitor()
     private lazy var killSwitchGuard = KillSwitchGuard(host: self)
     private var killSwitchTimer: DispatchSourceTimer?
@@ -50,11 +62,14 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
     /// Touched only on `syncQueue`: true while a batch runs on `subscriptionQueue`.
     private var subscriptionRefreshInFlight = false
     private var lastWakeAt: Date? = nil
-    private var runDirWatchFD: Int32 = -1
-    private var runDirWatcher: DispatchSourceFileSystemObject?
-    private var probeURLIndex = 0
-    /// Boot: let launchd start PF, sing-box and the engine before the first probe.
+    private enum WatchDirectory { case run, db }
+    private var watchers: [WatchDirectory: DispatchSourceFileSystemObject] = [:]
+    private var lastDesired: NetWatchDesiredState?
+    private var watchersReady = false
+    /// Let launchd arm PF before the initial check.
     private let firstFailoverTickDelay: TimeInterval = 15
+    /// Grace delay after `off -> on` transition so `LifecycleController.turnOn` finishes arming PF/daemons.
+    private let onTransitionGraceDelay: TimeInterval = 7
 
     private var dynamicStore: SCDynamicStore?
     private var rootPowerPort: io_connect_t = 0
@@ -64,22 +79,25 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
     func start() {
         setupDynamicStore()
         setupPowerNotifications()
-        setupRunDirPauseWatcher()
         syncQueue.async { [weak self] in
             guard let self else { return }
-            self.scheduleFailoverTick(after: self.firstFailoverTickDelay)
-            // Same boot delay: launchd's com.nukero.pf arms PF first; the guard only catches later disarms.
-            self.scheduleKillSwitchCheck(after: self.firstFailoverTickDelay)
-            self.ensurePauseTimerIfActiveOnQueue()
+            self.installWatch(.run)
+            self.installWatch(.db)
+            self.reconcileWatches()
             self.startSubscriptionRefreshTimerOnQueue()
         }
         log("nukero-netwatch started (SCDynamicStore + IORegisterForSystemPower + direct core + failover + pause watcher + kill-switch guard)")
         CFRunLoopRun()
     }
 
+    private let logLock = NSLock()
+    private let isoLogFormatter = ISO8601DateFormatter()
+
     func log(_ message: String) {
+        logLock.lock()
+        defer { logLock.unlock() }
         NetWatchLogRotation.rotateIfNeeded(path: logPath, maxBytes: logMaxBytes)
-        let ts = ISO8601DateFormatter().string(from: Date())
+        let ts = isoLogFormatter.string(from: Date())
         print("[\(ts)] \(message)")
         fflush(stdout)
     }
@@ -138,7 +156,12 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
             // DNS-only changes include our own dns-sync echo; only a new IPv4 path restarts the
             // outage clock (otherwise the echo would postpone failover forever).
             if keys.contains("State:/Network/Global/IPv4") {
-                self.scheduleFailoverTick(after: self.failover.networkChanged())
+                self.reconcileWatches()
+                self.failoverQueue.async { [weak self] in
+                    guard let self else { return }
+                    let delay = self.failover.networkChanged()
+                    self.scheduleFailoverTickOnFailoverQueue(after: self.desiredState.pollDelay(active: delay, watching: self.failoverWatchersReady))
+                }
             }
         }
     }
@@ -178,15 +201,23 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
             syncQueue.async { [weak self] in
                 guard let self else { return }
                 self.lastWakeAt = Date()
-                if self.hasPauseState {
-                    self.tickPauseWatcherOnQueue(wokeFromPowerEvent: true)
-                }
+                self.reconcileDesiredState()
                 if self.scheduler.wake() {
                     self.armDebounceOnQueue()
                 }
+            }
+            pauseQueue.async { [weak self] in
+                guard let self else { return }
+                if self.hasPauseState {
+                    self.tickPauseWatcherOnPauseQueue(wokeFromPowerEvent: true)
+                }
+            }
+            failoverQueue.async { [weak self] in
+                guard let self else { return }
                 // Readiness after wake is checked by fact: the tunnel probe runs right after the
                 // recovery, and a dead upstream goes through repair and failover.
-                self.scheduleFailoverTick(after: self.failover.networkChanged())
+                let delay = self.failover.networkChanged()
+                self.scheduleFailoverTickOnFailoverQueue(after: self.desiredState.pollDelay(active: delay, watching: self.failoverWatchersReady))
             }
         default:
             break
@@ -199,9 +230,14 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
     private func armDebounceOnQueue() {
         debounceWorkItem?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            guard let self, let request = self.scheduler.fire() else { return }
-            if NetWatchRecovery.run(request, host: self) {
-                self.scheduler.syncCompleted(at: Date())
+            guard let self, let request = self.scheduler.beginRecovery() else { return }
+            self.recoveryQueue.async {
+                let synced = NetWatchRecovery.run(request, host: self)
+                self.syncQueue.async {
+                    if self.scheduler.endRecovery(syncedAt: synced ? Date() : nil) {
+                        self.armDebounceOnQueue()
+                    }
+                }
             }
         }
         debounceWorkItem = work
@@ -209,38 +245,48 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
     }
 
     // MARK: - Failover timer
-    /// Must be called on syncQueue. One timer; re-arming replaces the pending deadline.
-    private func scheduleFailoverTick(after delay: TimeInterval) {
+    /// Must be called on failoverQueue. One timer; re-arming replaces the pending deadline.
+    private func scheduleFailoverTickOnFailoverQueue(after delay: TimeInterval) {
         if failoverTimer == nil {
-            let timer = DispatchSource.makeTimerSource(queue: syncQueue)
+            let timer = DispatchSource.makeTimerSource(queue: failoverQueue)
             timer.setEventHandler { [weak self] in
                 guard let self else { return }
-                self.ensurePauseTimerIfActiveOnQueue()
-                self.scheduleFailoverTick(after: self.failover.tick())
+                let nextDelay = self.failover.tick()
+                let effective = self.desiredState.pollDelay(active: nextDelay, watching: self.failoverWatchersReady)
+                self.scheduleFailoverTickOnFailoverQueue(after: effective)
             }
             failoverTimer = timer
-            timer.schedule(deadline: .now() + delay, leeway: .seconds(1))
+            timer.schedule(deadline: .now() + delay, leeway: .seconds(2))
             timer.resume()
             return
         }
-        failoverTimer?.schedule(deadline: .now() + delay, leeway: .seconds(1))
+        failoverTimer?.schedule(deadline: .now() + delay, leeway: .seconds(2))
     }
 
-    // MARK: - Captive Pause Watcher (ADR 0002)
+    // MARK: - Kill-Switch Guard
     /// Must be called on syncQueue. One repeating check of the PF kill-switch (`KillSwitchGuard`).
     private func scheduleKillSwitchCheck(after delay: TimeInterval) {
         if killSwitchTimer == nil {
             let timer = DispatchSource.makeTimerSource(queue: syncQueue)
             timer.setEventHandler { [weak self] in
                 guard let self else { return }
-                self.scheduleKillSwitchCheck(after: self.killSwitchGuard.tick())
+                // Repair a missed pause event and keep the interval anchored at the start of the PF read.
+                if self.hasPauseState {
+                    self.pauseQueue.async { self.ensurePauseTimerIfActiveOnPauseQueue() }
+                }
+                let started = ProcessInfo.processInfo.systemUptime
+                let nextDelay = self.killSwitchGuard.tick()
+                let elapsed = ProcessInfo.processInfo.systemUptime - started
+                let cadence = self.killSwitchGuard.consecutiveFailures == 0 ? max(1, nextDelay - elapsed) : nextDelay
+                let effective = self.desiredState.pollDelay(active: cadence, watching: self.watchersReady)
+                self.scheduleKillSwitchCheck(after: effective)
             }
             killSwitchTimer = timer
-            timer.schedule(deadline: .now() + delay, leeway: .seconds(1))
+            timer.schedule(deadline: .now() + delay, leeway: .milliseconds(250))
             timer.resume()
             return
         }
-        killSwitchTimer?.schedule(deadline: .now() + delay, leeway: .seconds(1))
+        killSwitchTimer?.schedule(deadline: .now() + delay, leeway: .milliseconds(250))
     }
 
     // MARK: - KillSwitchGuardHost
@@ -262,51 +308,97 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
         }
     }
 
-    private func setupRunDirPauseWatcher() {
-        try? FileManager.default.createDirectory(atPath: runDirPath, withIntermediateDirectories: true)
-        let fd = open(runDirPath, O_EVTONLY)
+    /// One registration or one outstanding retry per directory, all confined to syncQueue.
+    private func installWatch(_ directory: WatchDirectory, retry: DirectoryWatchRetry = .init()) {
+        let path = directory == .run ? runDirPath : dbDirPath
+        try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+        let fd = open(path, O_EVTONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard fd >= 0 else {
-            log("Warning: could not open \(runDirPath) for pause watch (errno=\(errno))")
+            var backoff = retry
+            let delay = backoff.nextDelay()
+            log("Warning: cannot watch \(path) (errno=\(errno)), retry in \(delay)s")
+            syncQueue.asyncAfter(deadline: .now() + .seconds(delay)) { [weak self, backoff] in
+                self?.installWatch(directory, retry: backoff)
+                self?.reconcileWatches()
+            }
             return
         }
-        runDirWatchFD = fd
-        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: .write, queue: syncQueue)
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd, eventMask: [.write, .delete, .rename, .revoke], queue: syncQueue
+        )
         source.setEventHandler { [weak self] in
-            self?.ensurePauseTimerIfActiveOnQueue()
+            guard let self, let current = self.watchers[directory] else { return }
+            if !current.data.isDisjoint(with: [.delete, .rename, .revoke]) {
+                self.watchers.removeValue(forKey: directory)?.cancel()
+                self.installWatch(directory)
+                self.reconcileWatches()
+            } else if directory == .run {
+                self.pauseQueue.async { self.ensurePauseTimerIfActiveOnPauseQueue() }
+            } else {
+                self.reconcileDesiredState()
+            }
         }
-        source.setCancelHandler {
-            close(fd)
-        }
-        runDirWatcher = source
+        source.setCancelHandler { close(fd) }
+        watchers[directory] = source
         source.resume()
     }
 
-    /// Must be called on syncQueue. Starts the pause timer only when a captive pause is active.
-    private func ensurePauseTimerIfActiveOnQueue() {
+    /// Re-read both states after any opening attempt, including while a directory is unavailable.
+    private func reconcileWatches() {
+        pauseQueue.async { [weak self] in self?.ensurePauseTimerIfActiveOnPauseQueue() }
+        reconcileDesiredState()
+    }
+
+    private func reconcileDesiredState() {
+        let desired = desiredState
+        let ready = watchers.count == 2
+        let previous = lastDesired
+        guard previous != desired || watchersReady != ready else { return }
+        lastDesired = desired
+        watchersReady = ready
+        let delay = previous == nil ? firstFailoverTickDelay : onTransitionGraceDelay
+        let next = desired.pollDelay(active: delay, watching: ready)
+        // Restoring a watcher during ON must never postpone a pending guard check.
+        if previous != desired || desired == .off {
+            scheduleKillSwitchCheck(after: next)
+        }
+        failoverQueue.async { [weak self] in
+            guard let self else { return }
+            self.failoverWatchersReady = ready
+            if previous != desired || desired == .off {
+                if previous == .on && desired == .off && self.desiredState == .off {
+                    _ = self.failover.tick()
+                }
+                self.scheduleFailoverTickOnFailoverQueue(after: next)
+            }
+        }
+    }
+
+    private func ensurePauseTimerIfActiveOnPauseQueue() {
         guard hasPauseState else {
-            cancelPauseTimerOnQueue()
+            cancelPauseTimerOnPauseQueue()
             return
         }
         if pauseTimer == nil {
-            tickPauseWatcherOnQueue(wokeFromPowerEvent: false)
+            tickPauseWatcherOnPauseQueue(wokeFromPowerEvent: false)
         }
     }
 
-    /// Must be called on syncQueue.
-    private func tickPauseWatcherOnQueue(wokeFromPowerEvent: Bool) {
+    /// Must be called on pauseQueue.
+    private func tickPauseWatcherOnPauseQueue(wokeFromPowerEvent: Bool) {
         if let nextDelay = pauseWatcher.tick(wokeFromPowerEvent: wokeFromPowerEvent) {
-            schedulePauseTickOnQueue(after: nextDelay)
+            schedulePauseTickOnPauseQueue(after: nextDelay)
         } else {
-            cancelPauseTimerOnQueue()
+            cancelPauseTimerOnPauseQueue()
         }
     }
 
-    /// Must be called on syncQueue.
-    private func schedulePauseTickOnQueue(after delay: TimeInterval) {
+    /// Must be called on pauseQueue.
+    private func schedulePauseTickOnPauseQueue(after delay: TimeInterval) {
         if pauseTimer == nil {
-            let timer = DispatchSource.makeTimerSource(queue: syncQueue)
+            let timer = DispatchSource.makeTimerSource(queue: pauseQueue)
             timer.setEventHandler { [weak self] in
-                self?.tickPauseWatcherOnQueue(wokeFromPowerEvent: false)
+                self?.tickPauseWatcherOnPauseQueue(wokeFromPowerEvent: false)
             }
             pauseTimer = timer
             timer.schedule(deadline: .now() + delay, leeway: .milliseconds(250))
@@ -316,8 +408,8 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
         pauseTimer?.schedule(deadline: .now() + delay, leeway: .milliseconds(250))
     }
 
-    /// Must be called on syncQueue.
-    private func cancelPauseTimerOnQueue() {
+    /// Must be called on pauseQueue.
+    private func cancelPauseTimerOnPauseQueue() {
         pauseTimer?.cancel()
         pauseTimer = nil
     }
@@ -343,8 +435,14 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
         CaptivePortalProbe.checkSuccess(timeout: timeout)
     }
 
-    func runRearmOn(timeout: TimeInterval) -> Int32 {
-        dispatchInProcess(["on"], stdin: nil).status
+    func runRearmOn(expectedToken: String, timeout: TimeInterval) -> Int32 {
+        do {
+            return try StateLock.withLock {
+                // A manual OFF or a replacement pause may have won the lock.
+                guard readPauseSnapshot()?.token == expectedToken else { return 3 }
+                return dispatchInProcess(["on"], stdin: nil).status
+            }
+        } catch { return 1 }
     }
 
     func clearPauseFilesAfterFailure(expectedToken: String) {
@@ -370,12 +468,11 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
     /// Direct in-process calls to `LifecycleCore`/`ServerCore` (ADR 0003) are always available.
     var isCLIExecutable: Bool { true }
 
-    var isDesiredStateOn: Bool {
-        guard let raw = try? String(contentsOfFile: desiredStatePath, encoding: .utf8) else {
-            return false
-        }
-        return raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "on"
+    private var desiredState: NetWatchDesiredState {
+        NetWatchDesiredState(raw: try? String(contentsOfFile: desiredStatePath, encoding: .utf8))
     }
+
+    var isDesiredStateOn: Bool { desiredState == .on }
 
     var hasPauseState: Bool {
         let fm = FileManager.default
@@ -393,11 +490,25 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
     func isDaemonRunning(_ label: String) -> Bool {
         let result = runLaunchctl(["print", "system/\(label)"], timeout: 5, logFailures: false)
         guard result.status == 0 else { return false }
-        return result.stdout.contains("state = running") || result.stdout.range(of: "pid = [0-9]+", options: .regularExpression) != nil
+        if result.stdout.contains("state = running") { return true }
+        if let range = result.stdout.range(of: "pid = ") {
+            let rest = result.stdout[range.upperBound...]
+            if let first = rest.first, first.isASCII && first.isNumber {
+                return true
+            }
+        }
+        return false
     }
 
     func kickstart(_ label: String) {
-        _ = runLaunchctl(["kickstart", "system/\(label)"], timeout: 10, logFailures: true)
+        do {
+            try StateLock.withLock {
+                guard isDesiredStateOn, !hasPauseState,
+                      NetWatchRecovery.managedDaemons(activeServerMetadata: activeServerMetadata).contains(label),
+                      !isDaemonRunning(label) else { return }
+                _ = runLaunchctl(["kickstart", "system/\(label)"], timeout: 10, logFailures: true)
+            }
+        } catch { log("Skipped kickstart: state lock unavailable") }
     }
 
     func runCLI(_ args: [String], timeout: TimeInterval) {
@@ -433,6 +544,18 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
 
     var failoverExcludedServers: [String] {
         FailoverSettings.readExcluded(settingsPath: failoverSettingsPath)
+    }
+
+    func failoverSettingsSnapshot() -> FailoverSettings.SettingsSnapshot? {
+        FailoverSettings.readSnapshot(settingsPath: failoverSettingsPath)
+    }
+
+    func pingSingleServer(_ id: String) -> Bool? {
+        guard let store = try? ServerStore.load() else { return false }
+        let servers = (store["servers"]?.arrayValue ?? []).compactMap { $0.objectValue }
+        let activeId = store["activeId"]?.stringValue ?? ""
+        let results = ServerCommands.pingServers(servers: servers, activeId: activeId, targetIDs: [id])
+        return results.first?["reachable"]?.boolValue ?? false
     }
 
     var hasPrimaryNetwork: Bool {
@@ -524,13 +647,18 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
     }
 
     private func runSubscriptionRefreshTickOnQueue() {
+        guard !subscriptionRefreshInFlight else { return }
         let now = Date().timeIntervalSince1970
         let inWakeGrace = lastWakeAt.map { Date().timeIntervalSince($0) < 30.0 } ?? false
+        guard !inWakeGrace else { return }
         let desiredOn = isDesiredStateOn
+        guard desiredOn else { return }
         let captive = isCaptivePauseActive
+        guard !captive else { return }
         let hasNetwork = dynamicStore.flatMap {
             SCDynamicStoreCopyValue($0, "State:/Network/Global/IPv4" as CFString)
         } != nil
+        guard hasNetwork else { return }
 
         guard let store = try? ServerStore.load() else { return }
         let subs = (store["subscriptions"]?.arrayValue ?? []).compactMap(\.objectValue)
@@ -607,7 +735,7 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
         return CLIResult(status: outcome.exitCode, stdout: Data(outcome.stdout.utf8))
     }
 
-    /// Executes netwatch core operations directly on `syncQueue` via `LifecycleCore`/`ServerCore`
+    /// Executes netwatch core operations directly on worker queues via `LifecycleCore`/`ServerCore`
     /// (acquiring `StateLock` inside the core implementations) without spawning `/usr/local/bin/nukero`.
     private func dispatchInProcess(_ args: [String], stdin: Data?) -> CLIResult {
         let label = args.joined(separator: " ")
@@ -616,10 +744,17 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
             return encodeLifecycleOutcome(LifecycleController.turnOn(force: false), label: label)
         case ["resume-if-expired"]:
             return encodeLifecycleOutcome(LifecycleController.resumeIfExpired(), label: label)
-        case ["dns-sync"]:
-            return encodeLifecycleOutcome(LifecycleController.dnsSync(), label: label)
-        case ["server", "sync-pf"]:
-            return encodeServerOutcome(ServerCommands.syncPF(), label: label)
+        case ["dns-sync"], ["server", "sync-pf"]:
+            // Nested core locks are reentrant on this thread. Release between operations.
+            do {
+                return try StateLock.withLock {
+                    guard isDesiredStateOn, !hasPauseState else { return CLIResult(status: 3, stdout: Data()) }
+                    if args == ["dns-sync"] {
+                        return encodeLifecycleOutcome(LifecycleController.dnsSync(), label: label)
+                    }
+                    return encodeServerOutcome(ServerCommands.syncPF(), label: label)
+                }
+            } catch { return CLIResult(status: 1, stdout: Data()) }
         case ["server", "ping", "--json"]:
             guard let store = try? ServerStore.load() else { return CLIResult(status: 1, stdout: Data()) }
             let servers = (store["servers"]?.arrayValue ?? []).compactMap { $0.objectValue }

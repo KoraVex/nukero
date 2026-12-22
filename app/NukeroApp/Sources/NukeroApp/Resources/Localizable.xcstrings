@@ -1,6 +1,230 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Связь с VPN потеряна" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN connection lost"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN 连接已断开"
+          }
+        }
+      }
+    },
+    "История трафика не сохранена. Всё равно выйти?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traffic history has not been saved. Quit anyway?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "流量历史记录尚未保存。仍要退出吗？"
+          }
+        }
+      }
+    },
+    "VPN снова подключён" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN reconnected"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN 已重新连接"
+          }
+        }
+      }
+    },
+    "Kill Switch блокирует трафик до восстановления связи." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The kill switch blocks traffic until the VPN reconnects."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 VPN 恢复连接之前，断网保护会阻止流量。"
+          }
+        }
+      }
+    },
+    "VPN снова на основном сервере" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN back on primary server"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN 已切回主服务器"
+          }
+        }
+      }
+    },
+    "Соединение с ним восстановлено." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The connection has been restored."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接已恢复。"
+          }
+        }
+      }
+    },
+    "VPN перешёл на резервный сервер" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN switched to a backup server"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN 已切换到备用服务器"
+          }
+        }
+      }
+    },
+    "Предыдущий сервер не отвечал." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The previous server stopped responding."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "之前的服务器无响应。"
+          }
+        }
+      }
+    },
+    "Подписка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subscription"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "订阅"
+          }
+        }
+      }
+    },
+    "Новая версия" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New version"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新版本"
+          }
+        }
+      }
+    },
+    "Нужен перезапуск" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restart required"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要重新启动"
+          }
+        }
+      }
+    },
+    "Обновить компоненты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update components"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新组件"
+          }
+        }
+      }
+    },
+    "Локальная сборка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local build"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地构建"
+          }
+        }
+      }
+    },
+    "Системные службы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System services"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统服务"
+          }
+        }
+      }
+    },
     "Не удалось прочитать состояние сетевого фильтра" : {
       "localizations" : {
         "en" : {
@@ -594,22 +818,7 @@
       }
     },
 
-    "Kill-Switch блокирует интернет, пока туннель не восстановится. Реальный IP не раскрыт." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kill-Switch blocks the internet until the tunnel recovers. Your real IP is not exposed."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在隧道恢复之前，Kill-Switch 会阻断网络。您的真实 IP 不会暴露。"
-          }
-        }
-      }
-    },
+
 
 
     "PF Kill-Switch включён, туннель запускается…" : {
@@ -708,54 +917,9 @@
         }
       }
     },
-    "Nukero — автопереключение" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nukero — automatic failover"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nukero：自动切换"
-          }
-        }
-      }
-    },
-    "Nukero: защита восстановлена" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nukero: protection restored"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nukero：保护已恢复"
-          }
-        }
-      }
-    },
-    "Nukero: туннель прервался" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nukero: tunnel dropped"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nukero：隧道已中断"
-          }
-        }
-      }
-    },
+
+
+
     "final (по умолчанию)" : {
       "localizations" : {
         "en" : {
@@ -11353,22 +11517,7 @@
         }
       }
     },
-    "Nukero — подписка" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nukero — subscription"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nukero — 订阅"
-          }
-        }
-      }
-    },
+
     "Предупреждать об окончании подписки" : {
       "localizations" : {
         "en" : {

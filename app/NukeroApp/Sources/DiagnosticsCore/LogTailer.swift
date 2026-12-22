@@ -77,19 +77,19 @@ public enum LogTailer {
             tailBytes.append(chunk)
         }
 
-        // Split lines on raw bytes (\n, \r\n, \r) matching Python `bytes.splitlines()`
-        var rawLines: [Data] = []
+        // Split lines on raw byte ranges (\n, \r\n, \r) without copying each line via `subdata(in:)`.
+        var lineRanges: [Range<Int>] = []
         var lineStart = 0
         let count = tailBytes.count
         var i = 0
         while i < count {
             let b = tailBytes[i]
             if b == 0x0A {
-                rawLines.append(tailBytes.subdata(in: lineStart..<i))
+                lineRanges.append(lineStart..<i)
                 i += 1
                 lineStart = i
             } else if b == 0x0D {
-                rawLines.append(tailBytes.subdata(in: lineStart..<i))
+                lineRanges.append(lineStart..<i)
                 if i + 1 < count && tailBytes[i + 1] == 0x0A {
                     i += 2
                 } else {
@@ -101,14 +101,15 @@ public enum LogTailer {
             }
         }
         if lineStart < count {
-            rawLines.append(tailBytes.subdata(in: lineStart..<count))
+            lineRanges.append(lineStart..<count)
         }
 
-        let sliced = rawLines.count > maxLines ? Array(rawLines.suffix(maxLines)) : rawLines
+        let sliced = lineRanges.count > maxLines ? lineRanges.suffix(maxLines) : lineRanges[...]
         var joined = Data()
-        for (idx, line) in sliced.enumerated() {
+        joined.reserveCapacity(count)
+        for (idx, range) in sliced.enumerated() {
             if idx > 0 { joined.append(0x0A) }
-            joined.append(line)
+            joined.append(tailBytes[range])
         }
         let text = String(decoding: joined, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? "(Лог пуст)" : text
@@ -216,24 +217,72 @@ public enum LogTailer {
         runner: CommandRunner = BoundedProcess(),
         now: Date = Date()
     ) -> JSONValue {
-        let secrets = collectSensitiveLiterals(paths: paths)
+        let compiledSecrets = SecretRedactor.CompiledSecrets(extraSecrets: collectSensitiveLiterals(paths: paths))
 
+        let singboxLog: String
+        let xrayLog: String
+        let pfLog: String
+        let netwatchLog: String
+        let awgLog: String
+        let pfMain: String
+        let pfEgress: String
+        let dnsOut: String
+        let utunOut: String
+        if runner is BoundedProcess {
+            let group = DispatchGroup()
+            let queue = DispatchQueue.global(qos: .userInitiated)
+            var _singbox = ""
+            var _xray = ""
+            var _pf = ""
+            var _netwatch = ""
+            var _awg = ""
+            var _pfMain = ""
+            var _pfEgress = ""
+            var _dnsOut = ""
+            var _utunOut = ""
+            group.enter(); queue.async { _singbox = SecretRedactor.redact(tailFileLines(path: paths.logSingboxPath, maxLines: 150), compiled: compiledSecrets); group.leave() }
+            group.enter(); queue.async { _xray = SecretRedactor.redact(tailFileLines(path: paths.logXrayPath, maxLines: 150), compiled: compiledSecrets); group.leave() }
+            group.enter(); queue.async { _pf = SecretRedactor.redact(tailFileLines(path: paths.logPfPath, maxLines: 150), compiled: compiledSecrets); group.leave() }
+            group.enter(); queue.async { _netwatch = SecretRedactor.redact(tailFileLines(path: paths.logNetwatchPath, maxLines: 150), compiled: compiledSecrets); group.leave() }
+            group.enter(); queue.async { _awg = SecretRedactor.redact(tailFileLines(path: paths.logAwgPath, maxLines: 150), compiled: compiledSecrets); group.leave() }
+            group.enter(); queue.async { _pfMain = runDiagCmd(PFControl.pfctl, ["-a", "nukero", "-s", "rules"], maxLines: 120, runner: runner); group.leave() }
+            group.enter(); queue.async { _pfEgress = runDiagCmd(PFControl.pfctl, ["-a", "nukero/egress", "-s", "rules"], maxLines: 60, runner: runner); group.leave() }
+            group.enter(); queue.async { _dnsOut = runDiagCmd("/usr/sbin/scutil", ["--dns"], maxLines: 120, runner: runner); group.leave() }
+            group.enter(); queue.async { _utunOut = runDiagCmd(PFControl.ifconfig, ["utun99"], maxLines: 60, runner: runner); group.leave() }
+            group.wait()
+            singboxLog = _singbox
+            xrayLog = _xray
+            pfLog = _pf
+            netwatchLog = _netwatch
+            awgLog = _awg
+            pfMain = _pfMain
+            pfEgress = _pfEgress
+            dnsOut = _dnsOut
+            utunOut = _utunOut
+        } else {
+            singboxLog = SecretRedactor.redact(tailFileLines(path: paths.logSingboxPath, maxLines: 150), compiled: compiledSecrets)
+            xrayLog = SecretRedactor.redact(tailFileLines(path: paths.logXrayPath, maxLines: 150), compiled: compiledSecrets)
+            pfLog = SecretRedactor.redact(tailFileLines(path: paths.logPfPath, maxLines: 150), compiled: compiledSecrets)
+            netwatchLog = SecretRedactor.redact(tailFileLines(path: paths.logNetwatchPath, maxLines: 150), compiled: compiledSecrets)
+            awgLog = SecretRedactor.redact(tailFileLines(path: paths.logAwgPath, maxLines: 150), compiled: compiledSecrets)
+            pfMain = runDiagCmd(PFControl.pfctl, ["-a", "nukero", "-s", "rules"], maxLines: 120, runner: runner)
+            pfEgress = runDiagCmd(PFControl.pfctl, ["-a", "nukero/egress", "-s", "rules"], maxLines: 60, runner: runner)
+            dnsOut = runDiagCmd("/usr/sbin/scutil", ["--dns"], maxLines: 120, runner: runner)
+            utunOut = runDiagCmd(PFControl.ifconfig, ["utun99"], maxLines: 60, runner: runner)
+        }
         let logsPayload: JSONValue = .object([
-            "singbox": .string(SecretRedactor.redact(tailFileLines(path: paths.logSingboxPath, maxLines: 150), extraSecrets: secrets)),
-            "xray": .string(SecretRedactor.redact(tailFileLines(path: paths.logXrayPath, maxLines: 150), extraSecrets: secrets)),
-            "pf": .string(SecretRedactor.redact(tailFileLines(path: paths.logPfPath, maxLines: 150), extraSecrets: secrets)),
-            "netwatch": .string(SecretRedactor.redact(tailFileLines(path: paths.logNetwatchPath, maxLines: 150), extraSecrets: secrets)),
-            "awg": .string(SecretRedactor.redact(tailFileLines(path: paths.logAwgPath, maxLines: 150), extraSecrets: secrets)),
+            "singbox": .string(singboxLog),
+            "xray": .string(xrayLog),
+            "pf": .string(pfLog),
+            "netwatch": .string(netwatchLog),
+            "awg": .string(awgLog),
         ])
-
-        let pfMain = runDiagCmd(PFControl.pfctl, ["-a", "nukero", "-s", "rules"], maxLines: 120, runner: runner)
-        let pfEgress = runDiagCmd(PFControl.pfctl, ["-a", "nukero/egress", "-s", "rules"], maxLines: 60, runner: runner)
         let pfCombined = "# anchor nukero\n\(pfMain)\n\n# sub-anchor nukero/egress\n\(pfEgress)"
 
         let systemPayload: JSONValue = .object([
-            "pfRules": .string(SecretRedactor.redact(pfCombined, extraSecrets: secrets)),
-            "dns": .string(SecretRedactor.redact(runDiagCmd("/usr/sbin/scutil", ["--dns"], maxLines: 120, runner: runner), extraSecrets: secrets)),
-            "utun": .string(SecretRedactor.redact(runDiagCmd(PFControl.ifconfig, ["utun99"], maxLines: 60, runner: runner), extraSecrets: secrets)),
+            "pfRules": .string(SecretRedactor.redact(pfCombined, compiled: compiledSecrets)),
+            "dns": .string(SecretRedactor.redact(dnsOut, compiled: compiledSecrets)),
+            "utun": .string(SecretRedactor.redact(utunOut, compiled: compiledSecrets)),
         ])
 
         let formatter = ISO8601DateFormatter()

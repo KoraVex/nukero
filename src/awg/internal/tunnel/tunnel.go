@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -18,7 +17,6 @@ import (
 
 	"github.com/amnezia-vpn/amneziawg-go/v3/conn"
 	"github.com/amnezia-vpn/amneziawg-go/v3/device"
-	"github.com/amnezia-vpn/amneziawg-go/v3/tun/netstack"
 
 	"nukero.local/awg/internal/config"
 	"nukero.local/awg/internal/upstream"
@@ -27,7 +25,7 @@ import (
 // Tunnel is a running device with its in-process network stack.
 type Tunnel struct {
 	dev *device.Device
-	net *netstack.Net
+	net *netTun
 	hs  *handshakeTracker
 
 	closeOnce sync.Once
@@ -53,11 +51,11 @@ type Options struct {
 // Start creates the netstack interface and the device, applies the
 // configuration and brings the device up.
 func Start(v *config.Validated, bind conn.Bind, opts Options) (*Tunnel, error) {
-	tunDev, tnet, err := netstack.CreateNetTUN(v.Addresses, v.DNS, v.MTU)
+	tunDev, err := createNetTUN(v.Addresses, v.DNS, v.MTU)
 	if err != nil {
 		return nil, fmt.Errorf("tunnel: netstack: %w", err)
 	}
-	hs := &handshakeTracker{}
+	hs := newHandshakeTracker()
 	logger := &device.Logger{
 		Verbosef: hs.verbosef,
 		Errorf:   sanitizedErrorf(opts.ErrorLog),
@@ -71,13 +69,13 @@ func Start(v *config.Validated, bind conn.Bind, opts Options) (*Tunnel, error) {
 		dev.Close()
 		return nil, fmt.Errorf("tunnel: bring-up failed: %v", err)
 	}
-	return &Tunnel{dev: dev, net: tnet, hs: hs}, nil
+	return &Tunnel{dev: dev, net: tunDev, hs: hs}, nil
 }
 
 // Apply checks a configuration against a real device without any network:
 // the device is never brought up and its bind is a no-op.
 func Apply(v *config.Validated) error {
-	tunDev, _, err := netstack.CreateNetTUN(v.Addresses, v.DNS, v.MTU)
+	tunDev, err := createNetTUN(v.Addresses, v.DNS, v.MTU)
 	if err != nil {
 		return fmt.Errorf("tunnel: netstack: %w", err)
 	}
@@ -108,7 +106,14 @@ func ipcReason(err error) string {
 }
 
 // Network returns the tunnel as an upstream.Network.
-func (t *Tunnel) Network() upstream.Network { return netAdapter{t.net} }
+func (t *Tunnel) Network() upstream.Network { return t.net }
+
+// HandshakeStarted signals when an unanswered handshake initiation begins,
+// allowing roam.Run to sleep without periodic timers while idle.
+func (t *Tunnel) HandshakeStarted() <-chan struct{} { return t.hs.started }
+
+// FirstHandshake closes when the first handshake response is received.
+func (t *Tunnel) FirstHandshake() <-chan struct{} { return t.hs.firstHS }
 
 // Stats reads the peer counters.
 func (t *Tunnel) Stats() (Stats, error) {
@@ -144,6 +149,31 @@ func (t *Tunnel) Stats() (Stats, error) {
 
 // WaitHandshake blocks until the first handshake completes or ctx ends.
 func (t *Tunnel) WaitHandshake(ctx context.Context) (time.Time, error) {
+	if st, err := t.Stats(); err == nil && !st.LastHandshake.IsZero() {
+		return st.LastHandshake, nil
+	}
+	select {
+	case <-ctx.Done():
+		return time.Time{}, ctx.Err()
+	case <-t.hs.firstHS:
+	}
+	// amneziawg-go logs "Received handshake response" shortly before BeginSymmetricSession
+	// stores lastHandshakeNano; poll briefly (2 ms up to 100 ms) until Stats() reflects it.
+	deadline := time.Now().Add(100 * time.Millisecond)
+	for {
+		if st, err := t.Stats(); err == nil && !st.LastHandshake.IsZero() {
+			return st.LastHandshake, nil
+		}
+		if time.Now().After(deadline) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return time.Time{}, ctx.Err()
+		case <-time.After(2 * time.Millisecond):
+		}
+	}
+	// Fallback slow poll if session timestamp is still settling.
 	tick := time.NewTicker(10 * time.Millisecond)
 	defer tick.Stop()
 	for {
@@ -199,20 +229,6 @@ func (t *Tunnel) Close() {
 	t.closeOnce.Do(func() { t.dev.Close() })
 }
 
-type netAdapter struct{ n *netstack.Net }
-
-func (a netAdapter) DialTCP(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
-	return a.n.DialContextTCPAddrPort(ctx, addr)
-}
-
-func (a netAdapter) DialUDP(addr netip.AddrPort) (net.Conn, error) {
-	return a.n.DialUDPAddrPort(netip.AddrPort{}, addr)
-}
-
-func (a netAdapter) LookupHost(ctx context.Context, host string) ([]string, error) {
-	return a.n.LookupContextHost(ctx, host)
-}
-
 // handshakeTracker measures handshake round trips from the library's own
 // verbose events, matched by their constant format strings; the formatted
 // text is never produced or stored.
@@ -222,6 +238,16 @@ type handshakeTracker struct {
 	// unansweredSince is the unix nanos of the first initiation sent since
 	// the last response (0: none outstanding). Retries keep the first time.
 	unansweredSince atomic.Int64
+	started         chan struct{}
+	firstHS         chan struct{}
+	firstHSOnce     sync.Once
+}
+
+func newHandshakeTracker() *handshakeTracker {
+	return &handshakeTracker{
+		started: make(chan struct{}, 1),
+		firstHS: make(chan struct{}),
+	}
 }
 
 const (
@@ -234,11 +260,19 @@ func (h *handshakeTracker) verbosef(format string, _ ...any) {
 	case fmtSendInitiation:
 		now := time.Now().UnixNano()
 		h.sentAt.Store(now)
-		h.unansweredSince.CompareAndSwap(0, now)
+		if h.unansweredSince.CompareAndSwap(0, now) && h.started != nil {
+			select {
+			case h.started <- struct{}{}:
+			default:
+			}
+		}
 	case fmtReceiveResponse:
 		h.unansweredSince.Store(0)
 		if sent := h.sentAt.Swap(0); sent != 0 {
 			h.rttNs.Store(time.Now().UnixNano() - sent)
+		}
+		if h.firstHS != nil {
+			h.firstHSOnce.Do(func() { close(h.firstHS) })
 		}
 	}
 }

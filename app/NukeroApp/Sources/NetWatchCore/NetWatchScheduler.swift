@@ -28,6 +28,7 @@ public struct NetWatchScheduler {
 
     private static let dnsKey = "State:/Network/Global/DNS"
 
+    private var recoveryRunning = false
     private var pending: NetWatchRequest?
     public private(set) var lastSyncCompletedAt: Date?
 
@@ -36,6 +37,7 @@ public struct NetWatchScheduler {
     /// Notes a SCDynamicStore change. Returns `true` when the debounce timer must be (re)armed.
     public mutating func networkChanged(keys: [String], now: Date) -> Bool {
         let dnsOnly = !keys.isEmpty && keys.allSatisfy { $0 == Self.dnsKey }
+        if dnsOnly && recoveryRunning { return false }
         if dnsOnly, let last = lastSyncCompletedAt, now.timeIntervalSince(last) < Self.dnsEchoCooldown {
             return false
         }
@@ -55,6 +57,20 @@ public struct NetWatchScheduler {
         return pending
     }
 
+    /// Keep a single merged request pending while the serial recovery worker is busy.
+    public mutating func beginRecovery() -> NetWatchRequest? {
+        guard !recoveryRunning, let request = fire() else { return nil }
+        recoveryRunning = true
+        return request
+    }
+
+    /// Returns whether another debounce must be scheduled.
+    public mutating func endRecovery(syncedAt: Date?) -> Bool {
+        recoveryRunning = false
+        if let syncedAt { syncCompleted(at: syncedAt) }
+        return pending != nil
+    }
+
     /// Records the end of a headless sync, which starts the DNS echo cooldown.
     public mutating func syncCompleted(at date: Date) {
         lastSyncCompletedAt = date
@@ -69,5 +85,36 @@ public struct NetWatchScheduler {
             request.reasons.append(reason)
         }
         pending = request
+    }
+}
+
+/// Keep the fast safety check until both directory sources are live and OFF is explicit.
+public enum NetWatchDesiredState {
+    case on, off, unknown
+
+    public init(raw: String?) {
+        switch raw?.trimmingCharacters(in: .whitespacesAndNewlines) {
+        case "on": self = .on
+        case "off": self = .off
+        default: self = .unknown
+        }
+    }
+
+    public func pollDelay(active: TimeInterval, watching: Bool) -> TimeInterval {
+        switch self {
+        case .on: return active
+        case .off where watching: return 600
+        default: return min(15, active)
+        }
+    }
+}
+
+public struct DirectoryWatchRetry {
+    private var delay = 1
+    public init() {}
+
+    public mutating func nextDelay() -> Int {
+        defer { delay = min(15, delay * 2) }
+        return delay
     }
 }

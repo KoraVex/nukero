@@ -22,6 +22,7 @@ private final class LockedPipeReader: @unchecked Sendable {
     private let fd: Int32
     private let lock = NSLock()
     private var buffer = Data()
+    private var scratch = [UInt8](repeating: 0, count: 65_536)
     private var isClosed = false
 
     init(pipe: Pipe) {
@@ -50,7 +51,6 @@ private final class LockedPipeReader: @unchecked Sendable {
     /// Returns `true` when EOF or a fatal descriptor error is reached.
     @discardableResult
     private func readAvailableNonBlocking() -> Bool {
-        var scratch = [UInt8](repeating: 0, count: 65_536)
         lock.lock()
         defer { lock.unlock() }
         if isClosed {
