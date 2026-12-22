@@ -600,6 +600,20 @@ struct MenuBarServerListLayout {
     }
 }
 
+/// Clips the whole MenuBarExtra(.window) content to the card silhouette. SwiftUI paints its own system
+/// material behind the content with a smaller corner radius, and no public modifier removes it, so it
+/// showed as grey wedges outside the ink outline. The card plus its straight-down hard shadow is exactly
+/// one rounded rectangle of the card radius; a layer radius also follows every resize by itself.
+enum MenuBarWindowShape {
+    static func apply(to contentView: NSView) {
+        contentView.wantsLayer = true
+        guard let layer = contentView.layer else { return }
+        layer.cornerRadius = SakugaTheme.Metrics.cardRadius
+        layer.cornerCurve = .continuous
+        layer.masksToBounds = true
+    }
+}
+
 /// Pure geometry helper for sizing and anchoring the MenuBarExtra(.window) frame below the menu bar.
 enum MenuBarPopoverGeometry {
     static func resolvedContentSize(
@@ -695,6 +709,7 @@ private struct MenuBarWindowAnchor: NSViewRepresentable {
             self.window = window
             window.isOpaque = false
             window.backgroundColor = .clear
+            clipToCard(window)
             resetAnchor(for: window)
 
             let nc = NotificationCenter.default
@@ -712,6 +727,7 @@ private struct MenuBarWindowAnchor: NSViewRepresentable {
             ) { [weak self] _ in
                 guard let self, let win = self.window else { return }
                 win.backgroundColor = .clear
+                self.clipToCard(win)
                 self.resetAnchor(for: win)
                 self.reanchorIfNeeded()
                 self.scheduleReanchor()
@@ -725,6 +741,12 @@ private struct MenuBarWindowAnchor: NSViewRepresentable {
                 self.resetAnchor(for: win)
                 self.reanchorIfNeeded()
             })
+        }
+
+        private func clipToCard(_ window: NSWindow) {
+            guard let contentView = window.contentView else { return }
+            MenuBarWindowShape.apply(to: contentView)
+            window.invalidateShadow()
         }
 
         func scheduleReanchor() {
@@ -802,6 +824,7 @@ private struct MenuBarWindowAnchor: NSViewRepresentable {
             if sizeChanged || originChanged {
                 isAdjustingFrame = true
                 window.setFrame(desired, display: false)
+                if sizeChanged { window.invalidateShadow() }
                 isAdjustingFrame = false
             }
         }

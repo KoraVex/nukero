@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import NukeroApp
 
@@ -23,5 +24,28 @@ final class MenuBarLayoutTests: XCTestCase {
         XCTAssertTrue(searchable.hasSearch)
         XCTAssertEqual(searchable.height - ten.height, 40)
         XCTAssertEqual(searchable.height, MenuBarServerListLayout(count: 500).height)
+    }
+
+    /// The system material behind the popover must not show outside the card's rounded corners.
+    @MainActor
+    func testMenuBarWindowClipsSystemBackingToCardCorners() throws {
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 120, height: 80))
+        view.wantsLayer = true
+        view.layer?.backgroundColor = NSColor.gray.cgColor
+        MenuBarWindowShape.apply(to: view)
+        view.setFrameSize(NSSize(width: 120, height: 100))
+
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: 120, height: 100, bitsPerComponent: 8, bytesPerRow: 120 * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        try XCTUnwrap(view.layer).render(in: context)
+        let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        func alpha(_ x: Int, _ y: Int) -> UInt8 { pixels[(y * 120 + x) * 4 + 3] }
+        for (x, y) in [(1, 1), (118, 1), (1, 98), (118, 98)] {
+            XCTAssertEqual(alpha(x, y), 0, "corner \(x),\(y)")
+        }
+        XCTAssertEqual(alpha(60, 50), 255)
+        XCTAssertEqual(alpha(60, 1), 255)
     }
 }
