@@ -16,6 +16,7 @@ const document = {
   getElementById: id => elements[id] ??= {
     hidden: true, dataset: {},
     addEventListener(event, callback) { this[event] = callback; },
+    setAttribute(key, value) { this[key] = value; },
     removeAttribute(key) { delete this[key]; },
     click() { clicks++; }
   }
@@ -41,8 +42,13 @@ vm.runInNewContext(source, {
   assert.equal(clicks,1);
   assert.deepEqual(Buffer.from(await blob.arrayBuffer()), bytes);
   assert.equal(status.dataset.state,"done");
-  elements["lang-toggle"].click();
-  assert.equal(document.documentElement.lang,"en");
+  assert.equal(document.documentElement.lang,"ru");
+  for (const [id,lang] of [["en","en"],["zh","zh-Hans"]]) {
+    elements[`lang-${id}`].click();
+    assert.equal(document.documentElement.lang,lang);
+    assert.equal(elements[`lang-${id}`]["aria-pressed"],"true");
+    assert.equal(elements["lang-ru"]["aria-pressed"],"false");
+  }
   for (const [validResponse,body] of [[true, Buffer.from("changed")],[false,bytes]]) {
     ok = validResponse;
     payload = body;
