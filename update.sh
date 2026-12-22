@@ -104,6 +104,11 @@ run_with_timeout() {
     return "${rc}"
 }
 
+# Elapsed seconds in every step line show where a slow update spends its time.
+step() {
+    echo "==> $1 (+${SECONDS}s)"
+}
+
 json_escape() {
     local s="$1"
     s="${s//\\/\\\\}"
@@ -134,7 +139,7 @@ if [[ -d "${SCRIPT_DIR}/.git" ]]; then
                 REMOTE_AHEAD_COUNT="$(git rev-list --count 'HEAD..@{u}' 2>/dev/null || echo 0)"
             fi
         else
-            echo "==> [1/4] Checking repository updates..."
+            step "[1/4] Checking repository updates..."
             if [[ "${LOCAL_DIRTY}" -eq 0 ]]; then
                 echo "    Pulling latest changes from origin (10s timeout)..."
                 if GIT_TERMINAL_PROMPT=0 run_with_timeout 10 git -c http.lowSpeedLimit=1 -c http.lowSpeedTime=5 pull --ff-only; then
@@ -147,7 +152,7 @@ if [[ -d "${SCRIPT_DIR}/.git" ]]; then
             fi
         fi
     elif [[ "${CHECK_ONLY}" -eq 0 ]]; then
-        echo "==> [1/4] Skipping git pull; checking local workspace hashes."
+        step "[1/4] Skipping git pull; checking local workspace hashes."
     fi
 fi
 
@@ -196,14 +201,14 @@ if [[ "${CHECK_ONLY}" -eq 1 ]]; then
     exit 0
 fi
 
-echo "==> [2/4] Comparing installed version vs workspace..."
+step "[2/4] Comparing installed version vs workspace..."
 if [[ "${NEEDS_BACKEND_UPDATE}" -eq 0 && "${NEEDS_FRONTEND_UPDATE}" -eq 0 ]]; then
     echo "    ✓ Nukero is already up to date (backend: ${CURRENT_BACKEND_HASH:0:12}, app: ${CURRENT_FRONTEND_HASH:0:12})."
     echo "NUKERO_UP_TO_DATE"
     exit 0
 fi
 
-echo "==> [2.5/4] Resolving pinned Go toolchain, custom sing-box, and Xray (cached per pin)..."
+step "[2.5/4] Resolving pinned Go toolchain, custom sing-box, and Xray (cached per pin)..."
 # When launched from an already-running Nukero.app, never trust inherited build-cache env vars:
 # an older app launched by a previous update.sh may still carry a stale pin in its environment.
 if [[ -n "${FROM_APP_PID}" ]]; then
@@ -239,7 +244,7 @@ cleanup() {
 trap cleanup EXIT
 
 if [[ "${NEEDS_FRONTEND_UPDATE}" -eq 1 ]]; then
-    echo "==> [3/4] Building ${APP_BUNDLE_NAME} (${ARCH}) as user $(id -un)..."
+    step "[3/4] Building ${APP_BUNDLE_NAME} (${ARCH}) as user $(id -un)..."
     STAGING_ROOT="$(mktemp -d "/tmp/nukero-update.XXXXXX")"
     STAGED_APP="${STAGING_ROOT}/${APP_BUNDLE_NAME}"
 
@@ -248,11 +253,11 @@ if [[ "${NEEDS_FRONTEND_UPDATE}" -eq 1 ]]; then
 
     nukero_assemble_app_bundle "${SCRIPT_DIR}" "${APP_PKG_DIR}/.build/release" "${STAGED_APP}"
 else
-    echo "==> [3/4] App bundle unchanged (${CURRENT_FRONTEND_HASH:0:12}); skipping Swift build."
+    step "[3/4] App bundle unchanged (${CURRENT_FRONTEND_HASH:0:12}); skipping Swift build."
 fi
 
 if [[ "${NEEDS_BACKEND_UPDATE}" -eq 1 ]]; then
-    echo "==> [3.5/4] Updating system backend via macOS Authorization (Touch ID / Password)..."
+    step "[3.5/4] Updating system backend via macOS Authorization (Touch ID / Password)..."
     if [[ -n "${STAGED_APP}" && -x "${STAGED_APP}/Contents/Resources/backend/install.sh" ]]; then
         BACKEND_INSTALLER="${STAGED_APP}/Contents/Resources/backend/install.sh"
     else
@@ -298,7 +303,7 @@ else
 fi
 
 if [[ "${NEEDS_FRONTEND_UPDATE}" -eq 1 ]]; then
-    echo "==> [4/4] Installing ${APP_BUNDLE_NAME} atomically..."
+    step "[4/4] Installing ${APP_BUNDLE_NAME} atomically..."
     if [[ -n "${FROM_APP_PID}" ]]; then
         RELAUNCH_LOG_DIR="${HOME}/Library/Logs/Nukero"
         mkdir -p "${RELAUNCH_LOG_DIR}"
@@ -387,8 +392,8 @@ if [[ "${NEEDS_FRONTEND_UPDATE}" -eq 1 ]]; then
             sleep 0.5
             env -u NUKERO_THIRD_PARTY_DIR -u NUKERO_BUILD_TOOLS_DIR open -a "${TARGET_APP}"
         fi
-        echo "==> Update completed successfully!"
+        step "Update completed successfully!"
     fi
 else
-    echo "==> [4/4] Backend updated; app restart not required."
+    step "[4/4] Backend updated; app restart not required."
 fi

@@ -136,7 +136,18 @@ public final class LocalRepoUpdater: @unchecked Sendable {
     public static let shared = LocalRepoUpdater()
 
     public static let defaultCheckTimeout: TimeInterval = 30.0
-    public static let defaultUpdateTimeout: TimeInterval = 300.0
+    /// A backstop against a hang, not a budget: it also covers a first build and the wait for Touch ID.
+    /// Stopping the script earlier leaves a half-finished update behind.
+    public static let defaultUpdateTimeout: TimeInterval = 1800.0
+    static let updateLogPath = (NSHomeDirectory() as NSString).appendingPathComponent("Library/Logs/Nukero/update.log")
+
+    /// Keeps the output of the last local update, so a failure can be examined after the window closes.
+    static func saveUpdateLog(_ text: String, path: String = updateLogPath) {
+        let fm = FileManager.default
+        try? fm.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        let body = "\(ISO8601DateFormatter().string(from: Date()))\n\(SecretRedactor.redact(text))\n"
+        _ = fm.createFile(atPath: path, contents: Data(body.utf8), attributes: [.posixPermissions: 0o600])
+    }
 
     private let jsonDecoder = JSONDecoder()
 

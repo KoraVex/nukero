@@ -143,6 +143,45 @@ class TestThirdPartyPinsReachUsers(unittest.TestCase):
             body = f.read()
         self.assertIn('cp "${repo_root}/scripts/fetch-third-party.sh" "${dest_dir}/scripts/fetch-third-party.sh"', body)
 
+    def test_cache_survives_installer_edits_but_not_pin_or_build_edits(self):
+        """An edit of unrelated installer code must not rebuild sing-box and download Xray again."""
+        import shutil
+
+        def cache_dir(edit=None):
+            with tempfile.TemporaryDirectory() as tmp:
+                scripts = os.path.join(tmp, "scripts")
+                shutil.copytree(os.path.join(PROJECT_ROOT, "scripts"), scripts)
+                if edit:
+                    name, old, new = edit
+                    path = os.path.join(scripts, name)
+                    with open(path) as f:
+                        body = f.read()
+                    self.assertIn(old, body)
+                    with open(path, "w") as f:
+                        f.write(body.replace(old, new, 1))
+                fake = os.path.join(tmp, "fake")
+                os.makedirs(fake)
+                script = (
+                    'source "$1/scripts/backend-common.sh"; export HOME="$2"; unset NUKERO_THIRD_PARTY_DIR; '
+                    'nukero_ensure_third_party_dir "$1" 2>/dev/null'
+                )
+                # Every copy gets the same early exit, so the pins stay comparable and nothing is downloaded.
+                real = os.path.join(scripts, "fetch-third-party.sh")
+                with open(real) as f:
+                    body = f.read()
+                with open(real, "w") as f:
+                    f.write("#!/bin/bash\nexit 0\n" + body)
+                res = subprocess.run(["/bin/bash", "-c", script, "_", tmp, fake],
+                                     capture_output=True, text=True, timeout=30)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                return os.path.basename(res.stdout.strip())
+
+        base = cache_dir()
+        self.assertTrue(base)
+        self.assertEqual(base, cache_dir(("backend-common.sh", "Installation failed: dns-sync", "Installation failed: DNS")))
+        self.assertNotEqual(base, cache_dir(("backend-common.sh", "nukero_build_singbox: go build failed", "changed build")))
+        self.assertNotEqual(base, cache_dir(("fetch-third-party.sh", 'XRAY_VERSION="', '# pin bump\nXRAY_VERSION="')))
+
     def test_ensure_third_party_rejects_stale_env_dir_and_update_sh_strips_it(self):
         with tempfile.TemporaryDirectory() as empty_dir:
             env = dict(os.environ, NUKERO_THIRD_PARTY_DIR=empty_dir)

@@ -65,7 +65,7 @@ obtain() {
     if [[ -n "${NUKERO_THIRD_PARTY_ARCHIVE_DIR:-}" ]]; then
         cp "${NUKERO_THIRD_PARTY_ARCHIVE_DIR}/${asset}" "${out}"
     else
-        curl --fail --location --silent --show-error --retry 3 --proto '=https' --tlsv1.2 -o "${out}" "${url}"
+        curl --fail --location --silent --show-error --retry 5 --retry-all-errors --connect-timeout 15 --speed-limit 1024 --speed-time 20 --proto '=https' --tlsv1.2 -o "${out}" "${url}"
     fi
     local actual
     actual="$(shasum -a 256 "${out}" | awk '{print $1}')"

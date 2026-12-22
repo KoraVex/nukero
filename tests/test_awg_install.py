@@ -83,7 +83,7 @@ class TestInstaller(unittest.TestCase):
         self.assertIn('launchctl bootout "system/${OTHER_ENGINE_LABEL}"', arm)
         self.assertIn('nukero_start_if_needed "$ENGINE_LABEL"', arm)
         self.assertNotIn("system/com.nukero.xray", arm)
-        self.assertLess(arm.index('disable "system/${OTHER_ENGINE_LABEL}"'), arm.index('bootstrap system "/Library/LaunchDaemons/${ENGINE_LABEL}.plist"'))
+        self.assertLess(arm.index('disable "system/${OTHER_ENGINE_LABEL}"'), arm.index('nukero_reload_service "${ENGINE_LABEL}"'))
         # Disarmed branches keep both engines disabled.
         for branch in ("Template xray.json detected", "Respecting desired_state=off"):
             body = step9.split(branch, 1)[1].split("\nelif", 1)[0]

@@ -98,7 +98,7 @@ resolve_latest_tag() {
     local latest_url="https://github.com/${NUKERO_REPO}/releases/latest"
     local location
     location="$(
-        curl -fsSI --proto '=https' --tlsv1.2 --retry 3 "${latest_url}" \
+        curl -fsSI --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors --connect-timeout 15 --speed-limit 1024 --speed-time 20 "${latest_url}" \
         | awk 'tolower($1) == "location:" { sub(/\r$/, "", $2); print $2; exit }'
     )"
     if [[ -z "${location}" ]]; then
@@ -205,11 +205,11 @@ main() {
     trap 'rm -rf -- "$NUKERO_INSTALL_TMPDIR"' EXIT
 
     echo "Downloading Nukero ${tag}..."
-    curl --proto '=https' --tlsv1.2 --fail --location --retry 3 -sS \
+    curl --proto '=https' --tlsv1.2 --fail --location --retry 5 --retry-all-errors --connect-timeout 15 --speed-limit 1024 --speed-time 20 -sS \
         -o "${tmpdir}/${asset_name}" "${base_url}/${asset_name}"
-    curl --proto '=https' --tlsv1.2 --fail --location --retry 3 -sS \
+    curl --proto '=https' --tlsv1.2 --fail --location --retry 5 --retry-all-errors --connect-timeout 15 --speed-limit 1024 --speed-time 20 -sS \
         -o "${tmpdir}/${asset_name}.sha256" "${base_url}/${asset_name}.sha256"
-    curl --proto '=https' --tlsv1.2 --fail --location --retry 3 -sS \
+    curl --proto '=https' --tlsv1.2 --fail --location --retry 5 --retry-all-errors --connect-timeout 15 --speed-limit 1024 --speed-time 20 -sS \
         -o "${tmpdir}/${asset_name}.sig" "${base_url}/${asset_name}.sig"
 
     verify_archive "${tmpdir}"

@@ -91,7 +91,12 @@ nukero_ensure_third_party_dir() {
     fi
     local arch="${NUKERO_ARCH:-$(uname -m)}"
     local pin
-    pin="$(shasum -a 256 "${repo_root}/scripts/fetch-third-party.sh" "${repo_root}/scripts/fetch-build-tools.sh" "${repo_root}/scripts/backend-common.sh" | shasum -a 256 | awk '{print substr($1, 1, 16)}')"
+    # Only what shapes the result: the pin scripts and the functions that build sing-box. Hashing this
+    # whole file made every installer edit rebuild sing-box and download Xray again.
+    pin="$({
+        cat "${repo_root}/scripts/fetch-third-party.sh" "${repo_root}/scripts/fetch-build-tools.sh" "${repo_root}/scripts/build-geoip-ru.sh"
+        declare -f nukero_build_singbox _nukero_awg_go
+    } | shasum -a 256 | awk '{print substr($1, 1, 16)}')"
     local cache="${HOME}/Library/Caches/Nukero/third_party/${arch}-${pin}"
     if [[ ! -x "${cache}/sing-box" || ! -x "${cache}/xray" || ! -s "${cache}/rulesets/geosite-ru.srs" ]]; then
         "${repo_root}/scripts/fetch-third-party.sh" "${cache}" "${arch}" >&2 || return 1
@@ -447,6 +452,25 @@ nukero_install_step() {
     }
 }
 
+# Reload one LaunchDaemon. `bootout` can return while the old job is still exiting, and `bootstrap`
+# then fails with "operation in progress": wait until the job is gone and retry before giving up.
+nukero_reload_service() {
+    local label="$1" plist="$2" i rc
+    nukero_bounded 10 launchctl bootout "system/${label}" >/dev/null 2>&1 || true
+    for ((i=0; i<50; i++)); do
+        rc=0
+        nukero_bounded 4 launchctl print "system/${label}" >/dev/null 2>&1 || rc=$?
+        [[ "$rc" == 113 ]] && break
+        sleep 0.2
+    done
+    for i in 1 2 3; do
+        if nukero_bounded 10 launchctl bootstrap system "$plist" >/dev/null 2>&1; then return 0; fi
+        sleep 1
+    done
+    echo "[!] Installation failed: bootstrap ${label}" >&2
+    return 1
+}
+
 nukero_service_state() {
     local state rc=0
     state="$(launchctl print "system/$1" 2>/dev/null)" || rc=$?
@@ -498,11 +522,25 @@ nukero_mode_ready() {
     nc -z -G 1 127.0.0.1 18088 && nc -z -G 1 127.0.0.1 18089
 }
 
+# Which part is not up, for the failure message: service names and ports only, never configuration.
+nukero_ready_summary() {
+    local label port
+    for label in "$1" com.nukero.singbox com.nukero.netwatch; do
+        nukero_bounded 4 nukero_service_state "$label" running >/dev/null 2>&1 || printf ' %s=down' "$label"
+    done
+    for port in 18088 18089; do
+        nukero_bounded 2 nc -z -G 1 127.0.0.1 "$port" >/dev/null 2>&1 || printf ' port-%s=closed' "$port"
+    done
+}
+
+# launchd waits 10 s before restarting a job that exited early, so a shorter budget would
+# fail an install that is about to succeed. A healthy start still returns within a second.
 nukero_wait_ready() {
-    local mode="$1" engine="$2" other="$3" cli="$4" attempts="${5:-10}" timeout="${6:-4}"
-    local i response
+    local mode="$1" engine="$2" other="$3" cli="$4" budget="${5:-30}" timeout="${6:-4}"
+    local deadline response
     nukero_install_step CLI 5 "$cli" --version || return 1
-    for ((i=0; i<attempts; i++)); do
+    deadline=$((SECONDS + budget))
+    while (( SECONDS < deadline )); do
         if nukero_bounded "$timeout" nukero_mode_ready "$mode" "$engine" "$other" >/dev/null 2>&1; then
             if [[ "$mode" == on ]]; then
                 if ! response="$(nukero_bounded 30 "$cli" dns-sync 2>/dev/null)" ||
@@ -518,6 +556,8 @@ nukero_wait_ready() {
         fi
         sleep 0.3
     done
-    echo "[!] Installation failed: readiness ($mode)" >&2
+    local summary=""
+    [[ "$mode" == on ]] && summary="$(nukero_ready_summary "$engine")"
+    echo "[!] Installation failed: readiness ($mode)${summary}" >&2
     return 1
 }

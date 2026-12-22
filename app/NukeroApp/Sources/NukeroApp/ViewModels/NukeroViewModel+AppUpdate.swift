@@ -65,6 +65,7 @@ extension NukeroViewModel {
                 }
             )
             updateLogOutput = output
+            LocalRepoUpdater.saveUpdateLog(output)
             if output.contains("NUKERO_RELAUNCH_SCHEDULED") {
                 showToast(L("Обновление собрано. Перезапуск Nukero..."), isError: false)
                 guard await AppRelauncher.prepareForUpdate() else {
@@ -86,6 +87,8 @@ extension NukeroViewModel {
                 showToast(L("Обновление завершено"), isError: false)
             }
         } catch {
+            // A timeout carries no script output: keep what was streamed so far as well.
+            LocalRepoUpdater.saveUpdateLog([updateLogOutput, error.localizedDescription].compactMap { $0 }.joined(separator: "\n"))
             updateLogOutput = error.localizedDescription
             showToast(L("Ошибка обновления: %@", "\(error.localizedDescription)"), isError: true)
             isUpdatingApp = false

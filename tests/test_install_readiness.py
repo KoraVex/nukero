@@ -10,7 +10,7 @@ INSTALL = (ROOT / "install.sh").read_text()
 
 
 class InstallReadiness(unittest.TestCase):
-    def simulate(self, failure="", mode="on"):
+    def simulate(self, failure="", mode="on", budget=2):
         with tempfile.TemporaryDirectory() as tmp:
             result = subprocess.run(["/bin/bash", "-c", r'''
 set -euo pipefail
@@ -18,6 +18,7 @@ source "$1"
 cd "$2"
 failure=$3
 mode=$4
+budget=$5
 echo "$mode" > desired
 launchctl() {
     [[ "$failure" != "$1" ]] || return 1
@@ -36,6 +37,10 @@ launchctl() {
         if [[ "$failure" == crash && "$2" == system/com.nukero.singbox ]]; then
             [[ ! -e seen ]] || return 113
             touch seen
+        fi
+        # launchd holds back a job that exited early; the installer must outwait it.
+        if [[ "$failure" == slow && "$2" == system/com.nukero.singbox ]] && (( SECONDS < 4 )); then
+            echo 'state = spawn scheduled'; return 0
         fi
         if [[ "$failure" == kickstart && ! -f started ]]; then echo 'state = waiting'; return 0; fi
         echo 'state = running'
@@ -57,9 +62,9 @@ cli() {
 }
 nukero_install_step bootstrap 1 launchctl bootstrap system test
 nukero_start_if_needed com.nukero.xray
-nukero_wait_ready "$mode" com.nukero.xray com.nukero.awg cli 2 1
+nukero_wait_ready "$mode" com.nukero.xray com.nukero.awg cli "$budget" 1
 test "$(cat desired)" = "$mode"
-''', "test", str(COMMON), tmp, failure, mode], capture_output=True, text=True, timeout=8)
+''', "test", str(COMMON), tmp, failure, mode, str(budget)], capture_output=True, text=True, timeout=20)
             return result
 
     def test_bootstrap_running_job_is_not_killed_again(self):
@@ -71,6 +76,39 @@ test "$(cat desired)" = "$mode"
         for mode in ("on", "off"):
             result = self.simulate(mode=mode)
             self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_slow_service_start_does_not_fail_the_install(self):
+        self.assertNotEqual(self.simulate("slow", budget=2).returncode, 0)
+        result = self.simulate("slow", budget=12)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_readiness_failure_names_the_component(self):
+        self.assertIn("port-18088=closed", self.simulate("port").stderr)
+
+    def reload(self, bootstrap_failures):
+        with tempfile.TemporaryDirectory() as tmp:
+            return subprocess.run(["/bin/bash", "-c", r'''
+set -euo pipefail
+source "$1"; cd "$2"; failures=$3
+launchctl() {
+    echo "$1" >> calls
+    case "$1" in
+        bootout) return 36 ;;
+        print) [[ "$(grep -c print calls)" -ge 3 ]] && return 113; return 0 ;;
+        bootstrap) [[ "$(grep -c bootstrap calls)" -gt "$failures" ]] || return 37 ;;
+    esac
+}
+rc=0; nukero_reload_service com.nukero.awg x.plist || rc=$?
+tr '\n' ' ' < calls; exit "$rc"
+''', "test", str(COMMON), tmp, str(bootstrap_failures)], capture_output=True, text=True, timeout=20)
+
+    def test_reload_waits_for_the_old_job_and_retries(self):
+        result = self.reload(1)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.split(), ["bootout", "print", "print", "print", "bootstrap", "bootstrap"])
+        result = self.reload(9)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("bootstrap com.nukero.awg", result.stderr)
 
     def test_failures_are_bounded_and_name_the_step(self):
         for failure in ("bootstrap", "kickstart", "dns", "port", "hang", "crash"):

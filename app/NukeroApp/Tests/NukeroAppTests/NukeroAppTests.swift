@@ -1694,6 +1694,20 @@ final class NukeroAppTests: XCTestCase {
         }
     }
 
+    func testUpdateLogIsPrivateRedactedAndReplaced() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nukero-log-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let path = dir.appendingPathComponent("Nukero/update.log").path
+        LocalRepoUpdater.saveUpdateLog("old run", path: path)
+        LocalRepoUpdater.saveUpdateLog("[!] failed vless://00000000-0000-0000-0000-000000000000@example.com:443", path: path)
+        let text = try String(contentsOfFile: path, encoding: .utf8)
+        XCTAssertTrue(text.contains("[!] failed"))
+        XCTAssertFalse(text.contains("old run"))
+        XCTAssertFalse(text.contains("00000000-0000"))
+        let mode = try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
+        XCTAssertEqual(mode, 0o600)
+    }
+
     func testTrafficAggregatorAsyncAndBundledSpriteResource() async {
         XCTAssertNotNil(SakugaToggleSprites.spriteSheetURL(), "Bundled WebP sprite sheet must resolve via Bundle.module / Resources")
 

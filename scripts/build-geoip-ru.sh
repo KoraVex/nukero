@@ -42,7 +42,7 @@ SNAPSHOT="${WORK}/${RIR_ASSET}"
 if [[ -n "${NUKERO_THIRD_PARTY_ARCHIVE_DIR:-}" ]]; then
     cp "${NUKERO_THIRD_PARTY_ARCHIVE_DIR}/${RIR_ASSET}" "${SNAPSHOT}"
 else
-    curl --fail --location --silent --show-error --retry 3 --proto '=https' --tlsv1.2 -o "${SNAPSHOT}" "${RIR_URL}"
+    curl --fail --location --silent --show-error --retry 5 --retry-all-errors --connect-timeout 15 --speed-limit 1024 --speed-time 20 --proto '=https' --tlsv1.2 -o "${SNAPSHOT}" "${RIR_URL}"
 fi
 actual="$(shasum -a 256 "${SNAPSHOT}" | awk '{print $1}')"
 if [[ "${actual}" != "${RIR_SHA256}" ]]; then

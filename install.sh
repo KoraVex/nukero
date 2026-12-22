@@ -820,16 +820,13 @@ else
     nukero_install_step enable 10 launchctl enable "system/${ENGINE_LABEL}"
     nukero_install_step enable 10 launchctl enable system/com.nukero.singbox
 
-    nukero_bounded 10 launchctl bootout system/com.nukero.pf 2>/dev/null || true
-    nukero_install_step bootstrap 10 launchctl bootstrap system /Library/LaunchDaemons/com.nukero.pf.plist
+    nukero_reload_service com.nukero.pf /Library/LaunchDaemons/com.nukero.pf.plist
 
     nukero_install_step pf-on 25 /usr/local/libexec/nukero-pf-boot.sh on --no-dns-sync
 
-    nukero_bounded 10 launchctl bootout "system/${ENGINE_LABEL}" 2>/dev/null || true
-    nukero_install_step bootstrap 10 launchctl bootstrap system "/Library/LaunchDaemons/${ENGINE_LABEL}.plist"
+    nukero_reload_service "${ENGINE_LABEL}" "/Library/LaunchDaemons/${ENGINE_LABEL}.plist"
 
-    nukero_bounded 10 launchctl bootout system/com.nukero.singbox 2>/dev/null || true
-    nukero_install_step bootstrap 10 launchctl bootstrap system /Library/LaunchDaemons/com.nukero.singbox.plist
+    nukero_reload_service com.nukero.singbox /Library/LaunchDaemons/com.nukero.singbox.plist
 
     nukero_start_if_needed "$ENGINE_LABEL"
     nukero_start_if_needed com.nukero.singbox
@@ -838,8 +835,7 @@ fi
 
 if [[ -x "/usr/local/libexec/nukero-netwatch" && -f "/Library/LaunchDaemons/com.nukero.netwatch.plist" ]]; then
     nukero_install_step enable 10 launchctl enable system/com.nukero.netwatch
-    nukero_bounded 10 launchctl bootout system/com.nukero.netwatch 2>/dev/null || true
-    nukero_install_step bootstrap 10 launchctl bootstrap system /Library/LaunchDaemons/com.nukero.netwatch.plist
+    nukero_reload_service com.nukero.netwatch /Library/LaunchDaemons/com.nukero.netwatch.plist
 fi
 
 nukero_wait_ready "$INSTALL_MODE" "$ENGINE_LABEL" "$OTHER_ENGINE_LABEL" /usr/local/bin/nukero

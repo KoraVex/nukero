@@ -39,7 +39,7 @@ ARCHIVE="${WORK}/${GO_ASSET}"
 if [[ -n "${NUKERO_BUILD_TOOLS_ARCHIVE_DIR:-}" ]]; then
     cp "${NUKERO_BUILD_TOOLS_ARCHIVE_DIR}/${GO_ASSET}" "${ARCHIVE}"
 else
-    curl --fail --location --silent --show-error --retry 3 --proto '=https' --tlsv1.2 -o "${ARCHIVE}" "${GO_URL}"
+    curl --fail --location --silent --show-error --retry 5 --retry-all-errors --connect-timeout 15 --speed-limit 1024 --speed-time 20 --proto '=https' --tlsv1.2 -o "${ARCHIVE}" "${GO_URL}"
 fi
 ACTUAL="$(shasum -a 256 "${ARCHIVE}" | awk '{print $1}')"
 if [[ "${ACTUAL}" != "${GO_SHA256}" ]]; then
