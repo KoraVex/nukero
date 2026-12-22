@@ -5,29 +5,21 @@ struct MenuBarServerList: View {
     @Bindable var vm: NukeroViewModel
     @Binding var query: String
     let isExpanded: Bool
-    /// Rows stay mounted behind the moving clip until the closing animation ends.
-    let isMounted: Bool
     /// Server name and whether protection was off when it was picked.
     let onActivated: (String, Bool) -> Void
 
     var body: some View {
         let layout = MenuBarServerListLayout(count: vm.servers.count)
-        return VStack(spacing: 0) {
-            if isMounted && vm.servers.count > 1 {
-                VStack(spacing: MenuBarServerListLayout.gap) {
-                    Rectangle().fill(VGTokens.Colors.divider).frame(height: 1)
-                    if layout.hasSearch {
-                        VGSearchField(L("Поиск серверов…"), text: $query)
-                    }
-                    serverList.frame(height: layout.viewportHeight)
-                }
-                .padding(.top, MenuBarServerListLayout.gap)
-                .transition(.identity)
+        return VStack(spacing: MenuBarServerListLayout.gap) {
+            Rectangle().fill(VGTokens.Colors.divider).frame(height: 1)
+            if layout.hasSearch {
+                VGSearchField(L("Поиск серверов…"), text: $query)
             }
+            serverList.frame(height: layout.viewportHeight)
         }
+        .padding(.top, MenuBarServerListLayout.gap)
         .fixedSize(horizontal: false, vertical: true)
-        .modifier(DisclosureHeight(animatableData: isExpanded ? layout.height : 0))
-        .clipped()
+        .modifier(DisclosureHeight(animatableData: isExpanded && vm.servers.count > 1 ? layout.height : 0))
         .allowsHitTesting(isExpanded)
         .accessibilityHidden(!isExpanded)
     }
@@ -123,12 +115,18 @@ struct MenuBarServerListLayout {
     }
 }
 
-// AppKit queries the hosting view's fitting size while tracking clicks. Expose the
-// interpolated height to layout instead of the final height of an animated frame.
-private struct DisclosureHeight: AnimatableModifier {
+/// Unfolds full-size content behind a moving clip. The height is interpolated here rather than by an
+/// animated `.frame`, so every layout pass (and the window sized from it) sees the current height.
+/// The content exists exactly while some of it shows, however often the animation is interrupted.
+private struct DisclosureHeight: ViewModifier, Animatable {
     var animatableData: CGFloat
 
     func body(content: Content) -> some View {
-        content.frame(height: max(0, animatableData.rounded()), alignment: .top)
+        let height = max(0, animatableData.rounded())
+        ZStack(alignment: .top) {
+            if height > 0 { content.transition(.identity) }
+        }
+        .frame(height: height, alignment: .top)
+        .clipped()
     }
 }

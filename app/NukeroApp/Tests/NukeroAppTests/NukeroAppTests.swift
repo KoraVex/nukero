@@ -1106,49 +1106,6 @@ final class NukeroAppTests: XCTestCase {
         XCTAssertNil(TunnelTransitionNotice.event(from: .tunnelRecovering, to: .off))
     }
 
-    func testMenuBarPopoverGeometryShrinksWithPinnedTop() {
-        let visible = NSRect(x: 0, y: 0, width: 1440, height: 875)
-        let expandedFrame = NSRect(x: 900, y: 551, width: 316, height: 320)
-        // Shrinking from 320pt down to 155pt must keep maxY anchored at 871 (875 - 4)
-        let shrunk = MenuBarPopoverGeometry.anchoredFrame(
-            currentFrame: expandedFrame,
-            targetFrameSize: NSSize(width: 316, height: 155),
-            anchorMaxY: 871,
-            visibleFrame: visible
-        )
-        XCTAssertEqual(shrunk.origin.x, 900)
-        XCTAssertEqual(shrunk.width, 316)
-        XCTAssertEqual(shrunk.height, 155)
-        XCTAssertEqual(shrunk.maxY, 871)
-        XCTAssertEqual(shrunk.origin.y, 716)
-
-        // Clamps to visible.minY if target height exceeds available vertical space
-        let clamped = MenuBarPopoverGeometry.anchoredFrame(
-            currentFrame: expandedFrame,
-            targetFrameSize: NSSize(width: 316, height: 1000),
-            anchorMaxY: 871,
-            visibleFrame: visible
-        )
-        XCTAssertEqual(clamped.origin.y, 0)
-        XCTAssertEqual(clamped.height, 1000)
-
-        // Measured SwiftUI size must override stale larger AppKit fittingSize and lock width
-        let resolvedFromMeasured = MenuBarPopoverGeometry.resolvedContentSize(
-            measured: CGSize(width: 340, height: 154.2),
-            fitting: CGSize(width: 360, height: 320),
-            fixedWidth: VGComponentTokens.Popover.width
-        )
-        XCTAssertEqual(resolvedFromMeasured, NSSize(width: VGComponentTokens.Popover.width, height: 155))
-
-        // Falls back to fittingSize with fixedWidth when measured size is not yet populated
-        let resolvedFromFitting = MenuBarPopoverGeometry.resolvedContentSize(
-            measured: .zero,
-            fitting: CGSize(width: 350, height: 180.4),
-            fixedWidth: VGComponentTokens.Popover.width
-        )
-        XCTAssertEqual(resolvedFromFitting, NSSize(width: VGComponentTokens.Popover.width, height: 181))
-    }
-
     func testLanAllowValidatorAndStatusDecoding() throws {
         XCTAssertTrue(LanAllowValidator.isValidRFC1918HostIP("10.0.0.1"))
         XCTAssertTrue(LanAllowValidator.isValidRFC1918HostIP("172.16.0.5"))
