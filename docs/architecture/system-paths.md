@@ -49,7 +49,7 @@
 | Токен паузы Wi-Fi | `/var/run/nukero/pause_token` | `root:wheel 644` | Защита `nukero-netwatch` от гонок с `nukero off/on` |
 | Системные логи сервисов | `/var/log/nukero*.log(.1)` | `root:wheel 640`; Xray и AmneziaWG — `_nukero_proxy:nukero-proxy 660` (после ротации `640`); `.1` — не шире `640` | Логи PF, sing-box, Xray, AmneziaWG, netwatch (ротация 8 MiB -> `.1`, права задаются явно, без учёта umask). Установка удаляет `.1`, доступные всем (наследие подробного уровня логов с доменами). Даже при уровне `warn` ошибки могут содержать адрес назначения. Доступ ограничивают владелец, группа и режим файла |
 | Необработанные ошибки CLI | `/var/log/nukero-cli.log` | `root 600` | Создаётся только при сбое CLI, проходит `SecretRedactor.redact` |
-| Пользовательские логи GUI | `~/Library/Logs/Nukero/*.log` | `user:staff` | Логи запуска браузера и relaunch-обновлений |
+| Пользовательские логи GUI | `~/Library/Logs/Nukero/*.log` | `user:staff` | Логи запуска браузера и relaunch-обновлений; `update.log` (`0600`, секреты замаскированы) — вывод последнего обновления из исходников, начатого в приложении |
 | macOS Приложение | `/Applications/Nukero.app` | зависит от способа установки | Нативное SwiftUI GUI + `frontend.sha256` |
 | История трафика | `~/Library/Application Support/Nukero/traffic-history.json` (`0600`) | `user:staff` | Байты по дням (всего, напрямую) и по id сервера из счётчиков sing-box. При превышении 365 дневных записей выполняется очистка по дате; без доменов, IP и программ. Выключатель и «Очистить…» — «Настройки → Данные» |
 | LaunchAgent GUI | `~/Library/LaunchAgents/com.nukero.app.plist` | `user:staff` | Единый автозапуск приложения |

@@ -15,6 +15,9 @@
   - `update.sh --check` без `--no-pull` при наличии репозитория выполняет `git fetch` с таймаутом `5с` (`GIT_TERMINAL_PROMPT=0`, bash-watchdog) и сравнивает `backend.sha256`, `frontend.sha256` и наличие нативных бинарников (`/usr/local/bin/nukero`, `nukero-netwatch`, `nukero-probe`, `nukero-gid890-exec`).
   - Сборка `.app` идёт от обычного пользователя в `/tmp`, `strip -x` на release Swift-бинарниках, `frontend.sha256`, `Resources/backend/` (`libexec/nukero-{exec,gid890-exec,netwatch,cli,probe,awg}`, кастомный минимальный `third_party/sing-box` по [ADR 0006](../adr/0006-custom-singbox-build.md) и `third_party/xray`) и `xattr -cr` выполняются **до** `codesign --force --deep --sign -`. Единый `backend.sha256` хеширует исходники всех Swift-таргетов бэкенда, C-утилит, Go-движка (без `*_test.go`) и скриптов закрепления версий.
   - При изменении системной части или отсутствии обязательного исполняемого файла установщик вызывается с повышением привилегий через `osascript`. `install.sh` и `uninstall.sh` определяют пользователя через `SUDO_USER` → `stat -f "%Su" /dev/console` → `id -un`.
+  - Сборки sing-box и загрузка Xray берутся из кеша `~/Library/Caches/Nukero/third_party/`. Ключ кеша зависит от скриптов закрепления версий и функций сборки, поэтому прочие правки `scripts/backend-common.sh` не вызывают повторную сборку. Зависшие загрузки прерываются и повторяются.
+  - Установщик перезапускает службы через `nukero_reload_service` и ждёт их готовности до 30 с (`nukero_wait_ready`). При неудаче `nukero_ready_summary` называет неготовый компонент.
+  - Обновление из приложения ограничено 30 минутами (`LocalRepoUpdater.defaultUpdateTimeout`). Вывод сохраняется в `~/Library/Logs/Nukero/update.log`.
 
 ## Загрузка через Finder
 
