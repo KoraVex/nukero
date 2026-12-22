@@ -61,4 +61,24 @@ final class MenuBarLayoutTests: XCTestCase {
         XCTAssertEqual(alpha(60, 50), 255)
         XCTAssertEqual(alpha(60, 1), 255)
     }
+
+    /// The window must not lag behind the card: the hosting view centres a shorter card in a taller window.
+    func testMenuBarWindowFollowsCardHeightInTheSameLayoutPass() throws {
+        let visible = try XCTUnwrap(NSScreen.main).visibleFrame
+        let width = VGComponentTokens.Popover.width
+        let window = NSWindow(
+            contentRect: NSRect(x: visible.minX, y: visible.maxY - 400, width: width, height: 400),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+
+        let card = MenuBarWindowAnchor.CardSizeView()
+        try XCTUnwrap(window.contentView).addSubview(card)
+        let top = window.frame.maxY
+        for height: CGFloat in [400, 310, 161.4, 250] {
+            card.setFrameSize(NSSize(width: width, height: height))
+            XCTAssertEqual(window.frame.size, NSSize(width: width, height: ceil(height)))
+            XCTAssertEqual(window.frame.maxY, top)
+        }
+    }
 }

@@ -8,7 +8,6 @@ public struct MenuBarExtraView: View {
     @AppStorage("sakugaQuietMode") private var quietMode = false
 
     @State private var isServerListExpanded = false
-    @State private var listMounted = false
     @State private var serverSearchQuery = ""
     @State private var offSelectionBannerText: String?
 
@@ -27,7 +26,6 @@ public struct MenuBarExtraView: View {
                     vm: vm,
                     query: $serverSearchQuery,
                     isExpanded: isServerListExpanded,
-                    isMounted: listMounted,
                     onActivated: serverActivated
                 )
             }
@@ -40,23 +38,15 @@ public struct MenuBarExtraView: View {
             .frame(width: VGComponentTokens.Popover.width)
             .fixedSize(horizontal: false, vertical: true)
         }
-        .background(MenuBarWindowAnchor().transaction { $0.animation = nil })
+        .background(MenuBarWindowAnchor(onVisibilityChange: windowVisibilityChanged).transaction { $0.animation = nil })
         .onChange(of: vm.servers.count) { _, count in
             if !MenuBarServerListLayout(count: count).hasSearch { serverSearchQuery = "" }
-            if count <= 1 { resetDisclosure() }
+            if count <= 1 { isServerListExpanded = false }
         }
         .onChange(of: vm.isKillSwitchArmed) { _, armed in
             if armed {
                 offSelectionBannerText = nil
             }
-        }
-        .onAppear {
-            vm.setPopoverVisible(true)
-        }
-        .onDisappear {
-            vm.setPopoverVisible(false)
-            offSelectionBannerText = nil
-            resetDisclosure()
         }
     }
 
@@ -124,21 +114,20 @@ public struct MenuBarExtraView: View {
         setExpanded(false)
     }
 
-    private func resetDisclosure() {
-        isServerListExpanded = false
-        listMounted = false
-        serverSearchQuery = ""
+    private func windowVisibilityChanged(_ visible: Bool) {
+        vm.setPopoverVisible(visible)
+        if !visible {
+            offSelectionBannerText = nil
+            isServerListExpanded = false
+        }
     }
 
     private func setExpanded(_ expanded: Bool) {
         guard expanded != isServerListExpanded else { return }
-        // Keep full-size rows behind a moving clip until the last closing frame.
-        listMounted = true
-        let animation: Animation? = reduceMotion || quietMode ? nil : .smooth(duration: 0.21, extraBounce: 0)
-        withAnimation(animation, completionCriteria: .removed) {
+        // Cleared on opening, not closing: the rows must not change while the list folds.
+        if expanded { serverSearchQuery = "" }
+        withAnimation(reduceMotion || quietMode ? nil : .smooth(duration: 0.21, extraBounce: 0)) {
             isServerListExpanded = expanded
-        } completion: {
-            if !expanded && !isServerListExpanded { resetDisclosure() }
         }
     }
 }
