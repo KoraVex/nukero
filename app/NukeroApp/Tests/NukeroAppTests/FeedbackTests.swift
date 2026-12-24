@@ -405,4 +405,44 @@ extension FeedbackTests {
         XCTAssertNotEqual(received[2].eventId, first.eventId)
         XCTAssertEqual(received[2].installId, first.installId)
     }
+
+    // MARK: Usage statistics
+
+    @MainActor
+    func testUsageStatisticsNeedConsentAreSentOnceADayAndUseTheirOwnID() async throws {
+        var bodies: [[String: Any]] = []
+        var clock = t0
+        let (service, _) = makeService(clock: { clock }) { req in
+            let body = try XCTUnwrap(req.httpBody)
+            bodies.append(try XCTUnwrap(try JSONSerialization.jsonObject(with: body) as? [String: Any]))
+            return Self.ok(req)
+        }
+        XCTAssertNil(service.usageConsent)
+        await service.sendUsageIfDue()
+        service.setUsageConsent(false)
+        await service.sendUsageIfDue()
+        XCTAssertTrue(bodies.isEmpty, "nothing leaves the Mac without consent")
+
+        service.setUsageConsent(true)
+        await service.sendUsageIfDue()
+        await service.sendUsageIfDue()
+        XCTAssertEqual(bodies.count, 1)
+        clock = t0.addingTimeInterval(days(1))
+        await service.sendUsageIfDue()
+        XCTAssertEqual(bodies.count, 2)
+
+        let first = try XCTUnwrap(bodies.first)
+        XCTAssertEqual(first["kind"] as? String, "usage")
+        XCTAssertEqual(first["summary"] as? String, "")
+        XCTAssertNotEqual(first["installId"] as? String, service.installId)
+        XCTAssertEqual(first["installId"] as? String, bodies.last?["installId"] as? String)
+        for key in ["comment", "replyTo", "diagnostics", "errors", "crash"] {
+            XCTAssertNil(first[key], key)
+        }
+
+        service.setUsageConsent(false)
+        service.setUsageConsent(true)
+        await service.sendUsageIfDue()
+        XCTAssertNotEqual(bodies.last?["installId"] as? String, first["installId"] as? String, "revoking forgets the ID")
+    }
 }

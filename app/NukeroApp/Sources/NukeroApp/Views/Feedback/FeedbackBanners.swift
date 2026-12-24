@@ -87,3 +87,45 @@ struct FeedbackCrashBanner: View {
         }
     }
 }
+
+/// Asked once: anonymous usage statistics stay off until the user agrees.
+struct UsageConsentCard: View {
+    let preview: () -> String
+    let onAnswer: (Bool) -> Void
+    @State private var shownPreview: String?
+
+    var body: some View {
+        VGCard(padding: VGComponentTokens.Card.paddingCompact, accentBorder: VGTokens.Colors.accentPrimary.opacity(0.5)) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: VGPrimitives.Space.s10) {
+                    Image(systemName: "chart.bar.fill")
+                        .foregroundStyle(VGTokens.Colors.accentPrimary)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("Отправлять анонимную статистику?"))
+                            .font(VGTokens.Typography.bodyEmphasis)
+                        Text(L("Раз в день: версии, сколько дней работала защита и счётчики сбоев. Без сайтов, адресов серверов и ключей. Выключается в настройках."))
+                            .font(VGTokens.Typography.caption)
+                            .foregroundStyle(VGTokens.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                if let shownPreview {
+                    Text(shownPreview)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 8) {
+                    SakugaButton(L("Что отправится"), variant: .secondary, impact: .light, compact: true) {
+                        shownPreview = shownPreview == nil ? preview() : nil
+                    }
+                    Spacer()
+                    SakugaButton(L("Не отправлять"), variant: .secondary, impact: .light, compact: true) { onAnswer(false) }
+                    SakugaButton(L("Отправлять"), variant: .secondary, impact: .light, compact: true) { onAnswer(true) }
+                }
+            }
+        }
+    }
+}
