@@ -232,7 +232,6 @@
       <a href="https://github.com/KoraVex/nukero/blob/main/ARCHITECTURE.md" data-ru="Архитектура" data-en="Architecture" data-zh="架构">Архитектура</a>
       <a href="https://github.com/KoraVex/nukero/blob/main/SECURITY.md" data-ru="Безопасность" data-en="Security" data-zh="安全">Безопасность</a>
     </nav>
-    <span id="counter-note" hidden data-ru="Сайт без cookie считает посещения и загрузки через GoatCounter." data-en="This site counts visits and downloads with GoatCounter, without cookies." data-zh="本站使用 GoatCounter 统计访问和下载次数，不使用 cookie。">Сайт без cookie считает посещения и загрузки через GoatCounter.</span>
   </footer>
   <canvas id="fx" aria-hidden="true"></canvas>
 
@@ -261,23 +260,6 @@
         done: {ru: "ZIP проверен. Если загрузка не началась, используйте ссылку ниже.", en: "ZIP verified. If the download did not start, use the link below.", zh: "ZIP 已通过校验。如果下载没有开始，请使用下方链接。"},
         error: {ru: "Не удалось скачать или проверить ZIP. Файл не сохранён. Повторите попытку.", en: "Unable to download or verify the ZIP. Nothing was saved. Please try again.", zh: "无法下载或校验 ZIP，文件未保存。请重试。"}
       };
-      // Visit counter: a single image request, no third-party script and no cookies. Empty code = off.
-      var counter = "nukero";
-      var counting = counter !== "" && typeof location === "object" && location.hostname === "koravex.github.io";
-      function count(path, isEvent) {
-        if (!counting) return;
-        var query = "p=" + encodeURIComponent(path) + "&rnd=" + Math.random().toString(36).slice(2);
-        if (isEvent) query += "&e=true";
-        else {
-          // Only the referring host: a full address could carry someone's private path or query.
-          var from = "";
-          try { from = new URL(document.referrer).hostname; } catch (e) { /* no referrer */ }
-          if (from && from !== location.hostname) query += "&r=" + encodeURIComponent(from);
-          if (window.screen) query += "&s=" + window.screen.width;
-        }
-        new Image().src = "https://" + counter + ".goatcounter.com/count?" + query;
-      }
-
       function show(state) {
         status.dataset.state = state;
         status.textContent = messages[state][lang];
@@ -318,14 +300,11 @@
       });
 
       applyLang(lang);
-      if (counter !== "") document.getElementById("counter-note").hidden = false;
-      count("/", false);
 
       button.disabled = false;
       button.addEventListener("click", async function () {
         button.disabled = true;
         show("loading");
-        count("download-click", true);
         showProgress(0, 0);
         progress.hidden = false;
         amount.hidden = false;
@@ -355,7 +334,6 @@
           save.href = URL.createObjectURL(new Blob([bytes], {type: "application/zip"}));
           save.hidden = false;
           show("done");
-          count("download-done", true);
           save.click();
         } catch {
           show("error");

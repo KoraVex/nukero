@@ -8,30 +8,18 @@
  * The file is pure ASCII (non-ASCII text as \u escapes) so copying it through any clipboard
  * or editor encoding cannot corrupt the Russian mail text.
  *
- * Record kinds: "feedback" (rating + comment), "crash" (crash summary), "errors" (daily error digest),
- * "usage" (daily counters from installs that agreed to anonymous statistics).
- *
- * Optional owner statistics: run installStatsTrigger once; collectStats then records GitHub download
- * counts (and repository traffic when the script property GITHUB_TOKEN is set) and active installs.
+ * Record kinds: "feedback" (rating + comment), "crash" (crash summary), "errors" (daily error digest).
  */
 
 var MAX_BODY_BYTES = 64 * 1024;
 var MAX_TEXT = 8000;
 var PER_INSTALL_PER_HOUR = 10;
 var GLOBAL_PER_DAY = 300;
-// Usage records have their own budget so they never crowd out feedback and crashes.
-var USAGE_PER_DAY = 5000;
-var REPO = 'KoraVex/nukero';
-var KINDS = { feedback: 'Feedback', crash: 'Crashes', errors: 'Errors', usage: 'Usage' };
+var KINDS = { feedback: 'Feedback', crash: 'Crashes', errors: 'Errors' };
 var HEADERS = {
   Feedback: ['received', 'install', 'appVersion', 'macOS', 'rating', 'comment', 'replyTo', 'summary', 'diagnostics'],
   Crashes: ['received', 'install', 'appVersion', 'macOS', 'process', 'crashedAt', 'exception', 'frames', 'summary'],
-  Errors: ['received', 'install', 'appVersion', 'macOS', 'count', 'entries', 'summary'],
-  Usage: ['received', 'install', 'appVersion', 'macOS', 'day', 'daysSinceFirstLaunch', 'protectedYesterday',
-    'protectedDays7', 'protectedDays30', 'protocols', 'recoveries30', 'errors30'],
-  Downloads: ['day', 'release', 'asset', 'totalDownloads'],
-  Traffic: ['day', 'kind', 'count', 'uniques'],
-  Active: ['day', 'dau', 'wau', 'mau', 'mauOlderThan7d', 'mauOlderThan30d']
+  Errors: ['received', 'install', 'appVersion', 'macOS', 'count', 'entries', 'summary']
 };
 
 function doPost(e) {
@@ -53,7 +41,7 @@ function doPost(e) {
       var count = sh.getLastRow() - 1;
       if (rec.eventId && count > 0 && sh.getRange(2, col, count, 1)
           .createTextFinder(rec.eventId).matchEntireCell(true).findNext()) return reply_(200, 'ok');
-      if (!allow_(rec.installId, rec.kind)) return reply_(429, 'rate limited');
+      if (!allow_(rec.installId)) return reply_(429, 'rate limited');
       sh.appendRow(rowFor_(rec).concat([rec.eventId || '']).map(cell_));
       SpreadsheetApp.flush();
     } finally {
@@ -83,20 +71,11 @@ function validate_(rec) {
     var r = rec.rating;
     if (typeof r !== 'number' || r % 1 !== 0 || r < 1 || r > 5) return 'rating';
   }
-  if (rec.kind === 'usage') {
-    var u = rec.usage;
-    if (!u || typeof u !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(String(u.day))) return 'usage';
-    var numbers = [u.daysSinceFirstLaunch, u.protectedDays7, u.protectedDays30, u.recoveries30, u.errors30];
-    for (var i = 0; i < numbers.length; i++) {
-      if (typeof numbers[i] !== 'number' || numbers[i] % 1 !== 0 || numbers[i] < 0 || numbers[i] > 1000000) return 'usage';
-    }
-    if (typeof u.protectedYesterday !== 'boolean' || !Array.isArray(u.protocols) || u.protocols.length > 10) return 'usage';
-  }
   return null;
 }
 
 // Caller holds the script lock.
-function allow_(installId, kind) {
+function allow_(installId) {
   var cache = CacheService.getScriptCache();
   var key = 'i:' + installId;
   var n = Number(cache.get(key) || 0);
@@ -104,9 +83,9 @@ function allow_(installId, kind) {
 
   var props = PropertiesService.getScriptProperties();
   var day = Utilities.formatDate(new Date(), 'UTC', 'yyyy-MM-dd');
-  var dayKey = (kind === 'usage' ? 'usage:' : 'day:') + day;
+  var dayKey = 'day:' + day;
   var total = Number(props.getProperty(dayKey) || 0);
-  if (total >= (kind === 'usage' ? USAGE_PER_DAY : GLOBAL_PER_DAY)) return false;
+  if (total >= GLOBAL_PER_DAY) return false;
 
   cache.put(key, String(n + 1), 3600);
   props.setProperty(dayKey, String(total + 1));
@@ -115,12 +94,6 @@ function allow_(installId, kind) {
 
 function rowFor_(rec) {
   var common = [new Date(), rec.installId, rec.appVersion, text_(rec.macOSVersion, 80)];
-  if (rec.kind === 'usage') {
-    var u = rec.usage;
-    var protocols = u.protocols.map(function (p) { return text_(p, 20); }).join(', ');
-    return common.concat([u.day, u.daysSinceFirstLaunch, u.protectedYesterday, u.protectedDays7,
-      u.protectedDays30, protocols, u.recoveries30, u.errors30]);
-  }
   var summary = text_(rec.summary, MAX_TEXT);
   if (rec.kind === 'feedback') {
     return common.concat([rec.rating, text_(rec.comment, 4000), text_(rec.replyTo, 200), summary, text_(rec.diagnostics, 40000)]);
@@ -136,7 +109,7 @@ function rowFor_(rec) {
 function notify_(rec) {
   var to = PropertiesService.getScriptProperties().getProperty('NOTIFY_EMAIL');
   if (!to || MailApp.getRemainingDailyQuota() < 1) return;
-  if (rec.kind === 'errors' || rec.kind === 'usage') return; // only kept in the sheet
+  if (rec.kind === 'errors') return; // digests are only kept in the sheet
   var subject, body;
   if (rec.kind === 'feedback') {
     var stars = new Array(rec.rating + 1).join('\u2605') + new Array(6 - rec.rating).join('\u2606');
@@ -157,91 +130,6 @@ function notify_(rec) {
   var replyTo = text_(rec.replyTo, 200);
   if (rec.kind === 'feedback' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(replyTo)) options.replyTo = replyTo;
   MailApp.sendEmail(to, subject, body, options);
-}
-
-/** Run once from the editor: schedules collectStats daily and asks for the needed permissions. */
-function installStatsTrigger() {
-  ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'collectStats') ScriptApp.deleteTrigger(t);
-  });
-  ScriptApp.newTrigger('collectStats').timeBased().everyDays(1).atHour(3).create();
-  collectStats();
-}
-
-function collectStats() {
-  var now = new Date();
-  var day = Utilities.formatDate(now, 'UTC', 'yyyy-MM-dd');
-  // Each source is independent: a GitHub outage must not lose the activity row, and vice versa.
-  var steps = [function () { collectDownloads_(day); }, function () { collectTraffic_(); },
-    function () { collectActive_(day, now); }];
-  var failures = [];
-  steps.forEach(function (step) {
-    try { step(); } catch (err) { failures.push(String(err.message || err)); }
-  });
-  if (failures.length) throw Error(failures.join('; '));
-}
-
-function github_(path) {
-  var token = PropertiesService.getScriptProperties().getProperty('GITHUB_TOKEN');
-  var headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'nukero-stats' };
-  if (token) headers.Authorization = 'Bearer ' + token;
-  return JSON.parse(UrlFetchApp.fetch('https://api.github.com/repos/' + REPO + path, { headers: headers }).getContentText());
-}
-
-function collectDownloads_(day) {
-  var rows = [];
-  github_('/releases?per_page=100').forEach(function (release) {
-    if (release.draft) return;
-    release.assets.forEach(function (asset) {
-      rows.push([day, release.tag_name, asset.name, asset.download_count]);
-    });
-  });
-  replaceRows_('Downloads', rows, function (row) { return row[0] === day; });
-}
-
-// GitHub keeps only 14 days of traffic and requires a token; later runs overwrite the same days.
-function collectTraffic_() {
-  if (!PropertiesService.getScriptProperties().getProperty('GITHUB_TOKEN')) return;
-  var rows = [];
-  ['views', 'clones'].forEach(function (kind) {
-    (github_('/traffic/' + kind)[kind] || []).forEach(function (item) {
-      rows.push([String(item.timestamp).slice(0, 10), kind, item.count, item.uniques]);
-    });
-  });
-  var fresh = {};
-  rows.forEach(function (row) { fresh[row[0] + row[1]] = true; });
-  replaceRows_('Traffic', rows, function (row) { return fresh[row[0] + row[1]]; });
-}
-
-function collectActive_(day, now) {
-  var usage = sheet_('Usage').getDataRange().getValues().slice(1);
-  var seen = {};
-  usage.forEach(function (row) {
-    var age = (now.getTime() - new Date(row[0]).getTime()) / 86400000;
-    var known = seen[row[1]];
-    if (!known || age < known.age) seen[row[1]] = { age: age, since: Number(row[5]) };
-  });
-  var installs = Object.keys(seen).map(function (id) { return seen[id]; });
-  function active(days, since) {
-    return installs.filter(function (i) { return i.age < days && i.since >= since; }).length;
-  }
-  replaceRows_('Active', [[day, active(1, 0), active(7, 0), active(30, 0), active(30, 7), active(30, 30)]],
-    function (row) { return row[0] === day; });
-}
-
-/** Rewrites a statistics sheet so a second run on the same day does not duplicate rows. */
-function replaceRows_(name, rows, isReplaced) {
-  var sh = sheet_(name);
-  var width = HEADERS[name].length;
-  var last = sh.getLastRow();
-  var old = last > 1 ? sh.getRange(2, 1, last - 1, width).getValues() : [];
-  var kept = old.map(function (row) {
-    if (row[0] instanceof Date) row[0] = Utilities.formatDate(row[0], Session.getScriptTimeZone(), 'yyyy-MM-dd');
-    return row;
-  }).filter(function (row) { return !isReplaced(row); });
-  var next = kept.concat(rows).map(function (row) { return row.map(cell_); });
-  if (next.length) sh.getRange(2, 1, next.length, width).setValues(next);
-  if (old.length > next.length) sh.getRange(2 + next.length, 1, old.length - next.length, width).clearContent();
 }
 
 function sheet_(name) {

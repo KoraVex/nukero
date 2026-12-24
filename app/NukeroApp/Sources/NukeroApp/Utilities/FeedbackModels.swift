@@ -39,19 +39,6 @@ public enum FeedbackKind: String, Codable, Sendable {
     case feedback
     case crash
     case errors
-    case usage
-}
-
-/// Anonymous daily counters, sent only after the user agreed. No free text, names or addresses.
-public struct UsageStats: Codable, Equatable, Sendable {
-    public var day: String
-    public var daysSinceFirstLaunch: Int
-    public var protectedYesterday: Bool
-    public var protectedDays7: Int
-    public var protectedDays30: Int
-    public var protocols: [String]
-    public var recoveries30: Int
-    public var errors30: Int
 }
 
 /// Crash essentials taken from a system `.ips` report; never paths, host or user names.
@@ -78,7 +65,6 @@ public struct FeedbackRecord: Codable, Equatable, Sendable {
     public var diagnostics: String?
     public var crash: CrashSummary?
     public var errors: [String]?
-    public var usage: UsageStats?
 }
 
 public enum FeedbackLimits {
@@ -202,20 +188,6 @@ public struct HealthLedger: Codable, Equatable, Sendable {
         let cutoffKey = Self.dayKey(cutoff, calendar: calendar)
         days = days.filter { $0.key > cutoffKey }
         errorEntries.removeAll { $0.at < cutoff }
-    }
-
-    public func usageStats(serverProtocols: [String], now: Date, calendar: Calendar = .current) -> UsageStats {
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: now) ?? now
-        return UsageStats(
-            day: Self.dayKey(now, calendar: calendar),
-            daysSinceFirstLaunch: max(0, calendar.dateComponents([.day], from: firstSeen, to: now).day ?? 0),
-            protectedYesterday: days[Self.dayKey(yesterday, calendar: calendar)]?.protected == true,
-            protectedDays7: protectedDays(window: 7, now: now, calendar: calendar),
-            protectedDays30: protectedDays(window: 30, now: now, calendar: calendar),
-            protocols: Set(serverProtocols.map { $0.lowercased() }).sorted(),
-            recoveries30: days.values.reduce(0) { $0 + $1.recoveringEpisodes },
-            errors30: days.values.reduce(0) { $0 + $1.errors }
-        )
     }
 
     /// Plain-text summary attached to every record. Counters only.

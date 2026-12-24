@@ -231,15 +231,6 @@ struct SettingsView: View {
             toggleRow(L("Автоматически отправлять отчёты о сбоях и сводки ошибок"), L("Постоянный ID установки, ID события, версии, статистика и очищенные сведения об ошибках"),
                       isOn: $autoReports)
             divider
-            toggleRow(L("Анонимная статистика использования"), L("Раз в день: случайный номер, версии, дни с защитой и счётчики сбоев"),
-                      isOn: Binding(
-                          get: { FeedbackService.shared.usageConsent == true },
-                          set: { granted in
-                              FeedbackService.shared.setUsageConsent(granted)
-                              Task { await FeedbackService.shared.sendUsageIfDue() }
-                          }
-                      ))
-            divider
             row(L("Оценить Nukero"), L("Пара слов помогает понять, что улучшать")) {
                 SakugaButton(L("Написать отзыв"), systemImage: "star.bubble", variant: .secondary, impact: .light, compact: true, opensSheet: true) {
                     vm.showingFeedbackSheet = true

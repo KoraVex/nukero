@@ -83,13 +83,6 @@ public struct DashboardView: View {
                         )
                     }
 
-                    if feedback.isConfigured && feedback.usageConsent == nil {
-                        UsageConsentCard(preview: { feedback.usagePreview() }) { granted in
-                            feedback.setUsageConsent(granted)
-                            Task { await feedback.sendUsageIfDue() }
-                        }
-                    }
-
                     if !ratingPromptHandled && feedback.shouldPromptForRating(isProtectionActive: vm.isProtectionActive) {
                         FeedbackRatingPromptCard(
                             onRate: {
