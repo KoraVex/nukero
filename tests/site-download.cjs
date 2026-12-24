@@ -45,7 +45,7 @@ vm.runInNewContext(source, {
 function counted(code, hostname) {
   const sent = [];
   class Image { set src(value) { sent.push(value); } }
-  const script = source.replace('var counter = "";', `var counter = "${code}";`);
+  const script = source.replace(/var counter = "[a-z0-9-]*";/, `var counter = "${code}";`);
   vm.runInNewContext(script, {
     navigator: {language:"en"}, URL, Image, location: {hostname}, window: {screen: {width: 1440}},
     document: {documentElement: {}, referrer: "https://example.com/private?token=1", querySelectorAll: () => [],
