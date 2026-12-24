@@ -41,6 +41,24 @@ vm.runInNewContext(source, {
     };
   }
 });
+// The counter stays silent without a code, and sends only the referrer's host when configured.
+function counted(code, hostname) {
+  const sent = [];
+  class Image { set src(value) { sent.push(value); } }
+  const script = source.replace('var counter = "";', `var counter = "${code}";`);
+  vm.runInNewContext(script, {
+    navigator: {language:"en"}, URL, Image, location: {hostname}, window: {screen: {width: 1440}},
+    document: {documentElement: {}, referrer: "https://example.com/private?token=1", querySelectorAll: () => [],
+      getElementById: () => ({dataset: {}, addEventListener() {}, setAttribute() {}})}
+  });
+  return sent;
+}
+assert.match(source, /var counter = "[a-z0-9-]*";/);
+assert.deepEqual(counted("", "koravex.github.io"), []);
+assert.deepEqual(counted("test", "localhost"), []);
+const hits = counted("test", "koravex.github.io");
+assert.equal(hits.length, 1);
+assert.match(hits[0], /^https:\/\/test\.goatcounter\.com\/count\?p=%2F&rnd=\w+&r=example\.com&s=1440$/);
 (async () => {
   const button = elements["download-btn"];
   const link = elements["save-again"];

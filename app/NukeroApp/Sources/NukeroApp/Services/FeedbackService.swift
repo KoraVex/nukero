@@ -2,12 +2,12 @@ import CryptoKit
 import Foundation
 import Observation
 
-/// Ratings, crash summaries and error digests (ADR 0009).
+/// Ratings, crash summaries, error digests and anonymous usage statistics (ADR 0009).
 ///
 /// Keeps the local health ledger, decides when to ask for a rating, finds new crash reports of
 /// Nukero processes and posts records to the owner's receiver (`FeedbackEndpoint`). Crash and
-/// error reports leave the Mac automatically only when the user turned that on; feedback only when
-/// the user presses "Send".
+/// error reports leave the Mac automatically only when the user turned that on; usage statistics only
+/// after the user agreed; feedback only when the user presses "Send".
 @MainActor
 @Observable
 public final class FeedbackService {
@@ -20,6 +20,10 @@ public final class FeedbackService {
     static let crashBaselineKey = "feedbackCrashScanBaseline"
     static let handledCrashesKey = "feedbackHandledCrashes"
     static let lastDigestKey = "feedbackLastErrorDigestAt"
+    static let usageConsentKey = "usageStatsConsent"
+    /// Separate from `installIdKey`, so statistics cannot be joined with feedback and its reply address.
+    static let usageIdKey = "usageStatsId"
+    static let lastUsageDayKey = "usageStatsLastSentDay"
 
     public struct Context {
         public var appVersion: String
@@ -70,6 +74,8 @@ public final class FeedbackService {
     public private(set) var promptState: FeedbackPromptState
     public private(set) var pendingCrashes: [PendingCrash] = []
     public private(set) var isSending = false
+    /// `nil` until the user answers the question on the dashboard.
+    public private(set) var usageConsent: Bool?
 
     @ObservationIgnored public var contextProvider: () -> Context = {
         Context(
@@ -111,6 +117,7 @@ public final class FeedbackService {
         }
         self.ledger = Self.decode(HealthLedger.self, defaults.data(forKey: Self.ledgerKey)) ?? HealthLedger(firstSeen: now())
         self.promptState = Self.decode(FeedbackPromptState.self, defaults.data(forKey: Self.promptStateKey)) ?? FeedbackPromptState()
+        self.usageConsent = defaults.object(forKey: Self.usageConsentKey) as? Bool
         persistLedger()
     }
 
@@ -133,6 +140,58 @@ public final class FeedbackService {
         let fresh = UUID().uuidString
         defaults.set(fresh, forKey: Self.installIdKey)
         return fresh
+    }
+
+    // MARK: Usage statistics
+
+    public func setUsageConsent(_ granted: Bool) {
+        usageConsent = granted
+        defaults.set(granted, forKey: Self.usageConsentKey)
+        if !granted {
+            defaults.removeObject(forKey: Self.usageIdKey)
+            defaults.removeObject(forKey: Self.lastUsageDayKey)
+        }
+    }
+
+    private var usageId: String {
+        if let existing = defaults.string(forKey: Self.usageIdKey), UUID(uuidString: existing) != nil {
+            return existing
+        }
+        let fresh = UUID().uuidString
+        defaults.set(fresh, forKey: Self.usageIdKey)
+        return fresh
+    }
+
+    private func makeUsageRecord(id: String) -> FeedbackRecord {
+        let context = contextProvider()
+        let stats = ledger.usageStats(serverProtocols: context.serverProtocols, now: now())
+        return FeedbackRecord(
+            kind: .usage,
+            eventId: Self.hashedID(id + "usage:" + stats.day),
+            installId: id,
+            appVersion: context.appVersion,
+            macOSVersion: context.macOSVersion,
+            summary: "",
+            usage: stats
+        )
+    }
+
+    /// The exact record that would be sent, for the consent card. Creates no identifier before consent.
+    public func usagePreview() -> String {
+        let id = defaults.string(forKey: Self.usageIdKey) ?? "00000000-0000-0000-0000-000000000000"
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return (try? encoder.encode(makeUsageRecord(id: id))).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+
+    /// At most once a calendar day, and only with consent.
+    public func sendUsageIfDue() async {
+        guard usageConsent == true, isConfigured else { return }
+        let today = HealthLedger.dayKey(now())
+        guard defaults.string(forKey: Self.lastUsageDayKey) != today else { return }
+        if (try? await post(makeUsageRecord(id: usageId))) != nil, usageConsent == true {
+            defaults.set(today, forKey: Self.lastUsageDayKey)
+        }
     }
 
     // MARK: Health ledger
@@ -238,6 +297,7 @@ public final class FeedbackService {
 
     public func runMaintenance() async {
         await scanForNewCrashesAsync()
+        await sendUsageIfDue()
         guard autoReportsEnabled, isConfigured else { return }
         await sendPendingCrashes(requireAutoConsent: true)
         await sendErrorDigestIfDue()
@@ -311,7 +371,11 @@ public final class FeedbackService {
     /// turning reports off while one is in flight stops the rest. The dashboard button (an explicit
     /// user action) sends with `false`.
     private func eventID(_ key: String) -> String {
-        SHA256.hash(data: Data((installId + key).utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+        Self.hashedID(installId + key)
+    }
+
+    private static func hashedID(_ text: String) -> String {
+        SHA256.hash(data: Data(text.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
     public func sendPendingCrashes(requireAutoConsent: Bool = false) async {
