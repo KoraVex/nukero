@@ -37,7 +37,8 @@ if (( BUNDLED )); then
         fi
     done
 else
-    export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+    # Last, never first: /opt/homebrew is writable by the user, so it must not shadow system tools for root.
+    export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin"
 fi
 
 CONSOLE_USER="$(stat -f '%Su' /dev/console 2>/dev/null || true)"
@@ -63,10 +64,49 @@ fi
 source "${SCRIPT_DIR}/scripts/backend-common.sh"
 
 TMP_SWIFT_BUILD=""
+EXEC_TMP=""
 cleanup_install_tmp() {
     [[ -n "${TMP_SWIFT_BUILD}" ]] && rm -rf "${TMP_SWIFT_BUILD}" 2>/dev/null || true
+    [[ -n "${EXEC_TMP}" ]] && rm -f "${EXEC_TMP}" 2>/dev/null || true
 }
 trap cleanup_install_tmp EXIT
+
+# Find one Swift backend product, in order: this payload, a local release build, the installed app, and
+# (source checkout only) a fresh build outside the repository. Sets SWIFT_BIN; without a binary the
+# install stops here with exit 3.
+ARCH="${NUKERO_ARCH:-$(uname -m)}"
+require_swift_binary() {
+    local name="$1" cand
+    SWIFT_BIN=""
+    for cand in \
+        "${SCRIPT_DIR}/libexec/${name}" \
+        "${SCRIPT_DIR}/app/NukeroApp/.build/release/${name}" \
+        "/Applications/Nukero.app/Contents/Resources/backend/libexec/${name}"; do
+        if [[ -x "${cand}" ]]; then
+            SWIFT_BIN="${cand}"
+            return 0
+        fi
+    done
+    if (( ! BUNDLED )) && [[ -f "${SCRIPT_DIR}/app/NukeroApp/Package.swift" ]] && command -v swift &>/dev/null; then
+        [[ -n "${TMP_SWIFT_BUILD}" ]] || TMP_SWIFT_BUILD="$(mktemp -d "/tmp/nukero-swift-build.XXXXXX")"
+        swift build --package-path "${SCRIPT_DIR}/app/NukeroApp" --scratch-path "${TMP_SWIFT_BUILD}" -c release --arch "${ARCH}" --product "${name}" >/dev/null 2>&1 || true
+        if [[ -x "${TMP_SWIFT_BUILD}/release/${name}" ]]; then
+            SWIFT_BIN="${TMP_SWIFT_BUILD}/release/${name}"
+            return 0
+        fi
+    fi
+    echo -e "${C_RED}[!] Error: no ${name} binary in this payload; nothing else was changed.${C_RESET}"
+    echo -e "${C_YELLOW}[i] Install from the Nukero release app, or from a checkout run ./update.sh.${C_RESET}\n"
+    exit 3
+}
+
+# Owner, mode and ad-hoc signature of a staged binary, before its smoke check and the final rename.
+seal_binary() {
+    chown root:wheel "$1"
+    chmod 755 "$1"
+    xattr -c "$1" 2>/dev/null || true
+    codesign --force -s - "$1" 2>/dev/null || true
+}
 
 # 0a. Verify root-owned directory chains before installing any root-run or sudoers-trusted binaries.
 mkdir -p /usr/local/libexec /usr/local/etc/nukero /usr/local/bin
@@ -92,35 +132,10 @@ mv -f "$PENDING_TMP" "$PENDING"
 # an older binary without `sysnet` would make DNS sync and PF egress fail. Replaced atomically
 # (rename), so a running daemon keeps its inode until it is restarted below.
 echo -e "${C_BOLD}[0/9] Installing nukero-netwatch (network daemon, system DNS & PF egress)...${C_RESET}"
-NETWATCH_SRC=""
-for nw_cand in \
-    "${SCRIPT_DIR}/libexec/nukero-netwatch" \
-    "${SCRIPT_DIR}/app/NukeroApp/.build/release/nukero-netwatch" \
-    "/Applications/Nukero.app/Contents/Resources/backend/libexec/nukero-netwatch"; do
-    if [[ -x "${nw_cand}" ]]; then
-        NETWATCH_SRC="${nw_cand}"
-        break
-    fi
-done
-ARCH="${NUKERO_ARCH:-$(uname -m)}"
-if (( ! BUNDLED )) && [[ -z "${NETWATCH_SRC}" && -f "${SCRIPT_DIR}/app/NukeroApp/Package.swift" ]] && command -v swift &>/dev/null; then
-    TMP_SWIFT_BUILD="$(mktemp -d "/tmp/nukero-swift-build.XXXXXX")"
-    swift build --package-path "${SCRIPT_DIR}/app/NukeroApp" --scratch-path "${TMP_SWIFT_BUILD}" -c release --arch "${ARCH}" --product nukero-netwatch >/dev/null 2>&1 || true
-    if [[ -x "${TMP_SWIFT_BUILD}/release/nukero-netwatch" ]]; then
-        NETWATCH_SRC="${TMP_SWIFT_BUILD}/release/nukero-netwatch"
-    fi
-fi
-if [[ -z "${NETWATCH_SRC}" ]]; then
-    echo -e "${C_RED}[!] Error: no nukero-netwatch binary in this payload; nothing else was changed.${C_RESET}"
-    echo -e "${C_YELLOW}[i] Install from the Nukero release app, or from a checkout run ./update.sh.${C_RESET}\n"
-    exit 3
-fi
+require_swift_binary nukero-netwatch
 NETWATCH_TMP="$(mktemp "/usr/local/libexec/.nukero-netwatch.XXXXXX")"
-cp -f "${NETWATCH_SRC}" "${NETWATCH_TMP}"
-chown root:wheel "${NETWATCH_TMP}"
-chmod 755 "${NETWATCH_TMP}"
-xattr -c "${NETWATCH_TMP}" 2>/dev/null || true
-codesign --force -s - "${NETWATCH_TMP}" 2>/dev/null || true
+cp -f "${SWIFT_BIN}" "${NETWATCH_TMP}"
+seal_binary "${NETWATCH_TMP}"
 # A binary with `sysnet` answers an unknown subcommand with exit 2 + JSON at once; an older one
 # ignores its arguments and starts the daemon, so the probe is killed after 5 s.
 NETWATCH_PROBE_OUT="$(mktemp "/usr/local/etc/nukero/.netwatch-probe.XXXXXX")"
@@ -142,7 +157,7 @@ NETWATCH_PROBE="$(cat "${NETWATCH_PROBE_OUT}")"
 rm -f "${NETWATCH_PROBE_OUT}"
 if [[ "${NETWATCH_PROBE_RC}" -ne 2 || "${NETWATCH_PROBE}" != *'"ok":false'* ]]; then
     rm -f "${NETWATCH_TMP}"
-    echo -e "${C_RED}[!] Error: ${NETWATCH_SRC} does not provide the sysnet tool; nothing else was changed.${C_RESET}"
+    echo -e "${C_RED}[!] Error: ${SWIFT_BIN} does not provide the sysnet tool; nothing else was changed.${C_RESET}"
     exit 3
 fi
 mv -f "${NETWATCH_TMP}" /usr/local/libexec/nukero-netwatch
@@ -150,37 +165,13 @@ echo -e "    ${C_GREEN}✓ Installed /usr/local/libexec/nukero-netwatch (root:wh
 
 # 0c. nukero: native Swift CLI binary installed atomically straight into /usr/local/bin/nukero.
 echo -e "${C_BOLD}[0/9] Installing /usr/local/bin/nukero (native Swift CLI)...${C_RESET}"
-CLI_SRC=""
-for cli_cand in \
-    "${SCRIPT_DIR}/libexec/nukero-cli" \
-    "${SCRIPT_DIR}/app/NukeroApp/.build/release/nukero-cli" \
-    "/Applications/Nukero.app/Contents/Resources/backend/libexec/nukero-cli"; do
-    if [[ -x "${cli_cand}" ]]; then
-        CLI_SRC="${cli_cand}"
-        break
-    fi
-done
-if (( ! BUNDLED )) && [[ -z "${CLI_SRC}" && -f "${SCRIPT_DIR}/app/NukeroApp/Package.swift" ]] && command -v swift &>/dev/null; then
-    [[ -z "${TMP_SWIFT_BUILD}" ]] && TMP_SWIFT_BUILD="$(mktemp -d "/tmp/nukero-swift-build.XXXXXX")"
-    swift build --package-path "${SCRIPT_DIR}/app/NukeroApp" --scratch-path "${TMP_SWIFT_BUILD}" -c release --arch "${ARCH}" --product nukero-cli >/dev/null 2>&1 || true
-    if [[ -x "${TMP_SWIFT_BUILD}/release/nukero-cli" ]]; then
-        CLI_SRC="${TMP_SWIFT_BUILD}/release/nukero-cli"
-    fi
-fi
-if [[ -z "${CLI_SRC}" ]]; then
-    echo -e "${C_RED}[!] Error: no nukero-cli binary in this payload; nothing else was changed.${C_RESET}"
-    echo -e "${C_YELLOW}[i] Install from the Nukero release app, or from a checkout run ./update.sh.${C_RESET}\n"
-    exit 3
-fi
+require_swift_binary nukero-cli
 CLI_TMP="$(mktemp "/usr/local/bin/.nukero.XXXXXX")"
-cp -f "${CLI_SRC}" "${CLI_TMP}"
-chown root:wheel "${CLI_TMP}"
-chmod 755 "${CLI_TMP}"
-xattr -c "${CLI_TMP}" 2>/dev/null || true
-codesign --force -s - "${CLI_TMP}" 2>/dev/null || true
+cp -f "${SWIFT_BIN}" "${CLI_TMP}"
+seal_binary "${CLI_TMP}"
 if ! "${CLI_TMP}" --version >/dev/null 2>&1; then
     rm -f "${CLI_TMP}"
-    echo -e "${C_RED}[!] Error: ${CLI_SRC} failed --version smoke check; nothing else was changed.${C_RESET}"
+    echo -e "${C_RED}[!] Error: ${SWIFT_BIN} failed --version smoke check; nothing else was changed.${C_RESET}"
     exit 3
 fi
 mv -f "${CLI_TMP}" /usr/local/bin/nukero
@@ -188,38 +179,14 @@ echo -e "    ${C_GREEN}✓ Installed /usr/local/bin/nukero (root:wheel 755)${C_R
 
 # 0d. nukero-probe & nukero-gid890-exec: GID 890 privilege-drop trampoline (no setuid) and probe worker.
 echo -e "${C_BOLD}[0/9] Installing nukero-probe and nukero-gid890-exec (GID 890 bypass worker)...${C_RESET}"
-PROBE_SRC=""
-for probe_cand in \
-    "${SCRIPT_DIR}/libexec/nukero-probe" \
-    "${SCRIPT_DIR}/app/NukeroApp/.build/release/nukero-probe" \
-    "/Applications/Nukero.app/Contents/Resources/backend/libexec/nukero-probe"; do
-    if [[ -x "${probe_cand}" ]]; then
-        PROBE_SRC="${probe_cand}"
-        break
-    fi
-done
-if (( ! BUNDLED )) && [[ -z "${PROBE_SRC}" && -f "${SCRIPT_DIR}/app/NukeroApp/Package.swift" ]] && command -v swift &>/dev/null; then
-    [[ -z "${TMP_SWIFT_BUILD}" ]] && TMP_SWIFT_BUILD="$(mktemp -d "/tmp/nukero-swift-build.XXXXXX")"
-    swift build --package-path "${SCRIPT_DIR}/app/NukeroApp" --scratch-path "${TMP_SWIFT_BUILD}" -c release --arch "${ARCH}" --product nukero-probe >/dev/null 2>&1 || true
-    if [[ -x "${TMP_SWIFT_BUILD}/release/nukero-probe" ]]; then
-        PROBE_SRC="${TMP_SWIFT_BUILD}/release/nukero-probe"
-    fi
-fi
-if [[ -z "${PROBE_SRC}" ]]; then
-    echo -e "${C_RED}[!] Error: no nukero-probe binary in this payload; nothing else was changed.${C_RESET}"
-    echo -e "${C_YELLOW}[i] Install from the Nukero release app, or from a checkout run ./update.sh.${C_RESET}\n"
-    exit 3
-fi
+require_swift_binary nukero-probe
 PROBE_TMP="$(mktemp "/usr/local/libexec/.nukero-probe.XXXXXX")"
-cp -f "${PROBE_SRC}" "${PROBE_TMP}"
-chown root:wheel "${PROBE_TMP}"
-chmod 755 "${PROBE_TMP}"
-xattr -c "${PROBE_TMP}" 2>/dev/null || true
-codesign --force -s - "${PROBE_TMP}" 2>/dev/null || true
+cp -f "${SWIFT_BIN}" "${PROBE_TMP}"
+seal_binary "${PROBE_TMP}"
 PROBE_SMOKE="$(printf '{"op":"probeServers","servers":[]}\n' | "${PROBE_TMP}" 2>/dev/null || true)"
 if [[ "${PROBE_SMOKE}" != *'"ok":true'* ]]; then
     rm -f "${PROBE_TMP}"
-    echo -e "${C_RED}[!] Error: ${PROBE_SRC} failed smoke check; nothing else was changed.${C_RESET}"
+    echo -e "${C_RED}[!] Error: ${SWIFT_BIN} failed smoke check; nothing else was changed.${C_RESET}"
     exit 3
 fi
 mv -f "${PROBE_TMP}" /usr/local/libexec/nukero-probe
@@ -244,10 +211,7 @@ else
     echo -e "${C_RED}[!] Error: no nukero-gid890-exec binary or source in this payload; nothing else was changed.${C_RESET}"
     exit 3
 fi
-chown root:wheel "${GID890_TMP}"
-chmod 755 "${GID890_TMP}"
-xattr -c "${GID890_TMP}" 2>/dev/null || true
-codesign --force -s - "${GID890_TMP}" 2>/dev/null || true
+seal_binary "${GID890_TMP}"
 mv -f "${GID890_TMP}" /usr/local/libexec/nukero-gid890-exec
 echo -e "    ${C_GREEN}✓ Installed /usr/local/libexec/nukero-gid890-exec (root:wheel 755, no setuid)${C_RESET}"
 
@@ -371,10 +335,7 @@ if [[ -n "${XRAY_BIN}" ]]; then
     if [[ "${HAS_INSTALLED_XRAY}" -eq 0 || ( "${CAND_XRAY_HASH}" != "${SAVED_XRAY_HASH}" && "${CAND_XRAY_HASH}" != "${INSTALLED_XRAY_HASH}" ) ]]; then
         XRAY_TMP="$(mktemp "/usr/local/libexec/.nukero-xray.XXXXXX")"
         cp -f "${XRAY_BIN}" "${XRAY_TMP}"
-        chown root:wheel "${XRAY_TMP}"
-        chmod 755 "${XRAY_TMP}"
-        xattr -c "${XRAY_TMP}" 2>/dev/null || true
-        codesign --force -s - "${XRAY_TMP}" 2>/dev/null || true
+        seal_binary "${XRAY_TMP}"
         mv -f "${XRAY_TMP}" "${INSTALLED_XRAY}"
         printf '%s\n' "${CAND_XRAY_HASH}" > "${XRAY_HASH_FILE}"
         chown root:wheel "${XRAY_HASH_FILE}"
@@ -523,10 +484,7 @@ if [[ -n "${SINGBOX_BIN}" && -f "${SINGBOX_BIN}" ]] && file -b "${SINGBOX_BIN}" 
     fi
     SINGBOX_TMP="$(mktemp "/usr/local/libexec/.nukero-singbox.XXXXXX")"
     cp -f "${SINGBOX_BIN}" "${SINGBOX_TMP}"
-    chown root:wheel "${SINGBOX_TMP}"
-    chmod 755 "${SINGBOX_TMP}"
-    xattr -c "${SINGBOX_TMP}" 2>/dev/null || true
-    codesign --force -s - "${SINGBOX_TMP}" 2>/dev/null || true
+    seal_binary "${SINGBOX_TMP}"
     mv -f "${SINGBOX_TMP}" /usr/local/libexec/nukero-singbox
     echo -e "    ${C_GREEN}✓ Installed Mach-O /usr/local/libexec/nukero-singbox v${SB_VER} (root:wheel 755)${C_RESET}"
 else
@@ -611,44 +569,18 @@ mkdir -p /var/db/nukero/awg
 chown _nukero_proxy:nukero-proxy /var/db/nukero/awg
 chmod 755 /var/db/nukero/awg
 
-cp "${SCRIPT_DIR}/src/xray/com.nukero.xray.plist" /Library/LaunchDaemons/com.nukero.xray.plist
-chown root:wheel /Library/LaunchDaemons/com.nukero.xray.plist
-chmod 644 /Library/LaunchDaemons/com.nukero.xray.plist
-
-cp "${SCRIPT_DIR}/src/awg/com.nukero.awg.plist" /Library/LaunchDaemons/com.nukero.awg.plist
-chown root:wheel /Library/LaunchDaemons/com.nukero.awg.plist
-chmod 644 /Library/LaunchDaemons/com.nukero.awg.plist
-
-cp "${SCRIPT_DIR}/src/singbox/com.nukero.singbox.plist" /Library/LaunchDaemons/com.nukero.singbox.plist
-chown root:wheel /Library/LaunchDaemons/com.nukero.singbox.plist
-chmod 644 /Library/LaunchDaemons/com.nukero.singbox.plist
-
-cp "${SCRIPT_DIR}/src/pf/com.nukero.pf.plist" /Library/LaunchDaemons/com.nukero.pf.plist
-chown root:wheel /Library/LaunchDaemons/com.nukero.pf.plist
-chmod 644 /Library/LaunchDaemons/com.nukero.pf.plist
-
-if [[ -f "${SCRIPT_DIR}/src/netwatch/com.nukero.netwatch.plist" ]]; then
-    cp "${SCRIPT_DIR}/src/netwatch/com.nukero.netwatch.plist" /Library/LaunchDaemons/com.nukero.netwatch.plist
-    chown root:wheel /Library/LaunchDaemons/com.nukero.netwatch.plist
-    chmod 644 /Library/LaunchDaemons/com.nukero.netwatch.plist
-fi
+for daemon in xray awg singbox pf netwatch; do
+    nukero_install_file root:wheel 644 "${SCRIPT_DIR}/src/${daemon}/com.nukero.${daemon}.plist" "/Library/LaunchDaemons/com.nukero.${daemon}.plist"
+done
 
 echo -e "    ${C_GREEN}✓ Installed all LaunchDaemons to /Library/LaunchDaemons/${C_RESET}"
 
 # 7. Install PF anchor rules and boot script
 echo -e "${C_BOLD}[7/9] Installing Fail-Closed Packet Filter (PF) anchor rules...${C_RESET}"
 mkdir -p /etc/pf.anchors
-cp "${SCRIPT_DIR}/src/pf/nukero.pf.conf" /etc/pf.anchors/nukero
-chown root:wheel /etc/pf.anchors/nukero
-chmod 644 /etc/pf.anchors/nukero
-
-cp "${SCRIPT_DIR}/src/pf/nukero-captive.pf.conf" /etc/pf.anchors/nukero-captive
-chown root:wheel /etc/pf.anchors/nukero-captive
-chmod 644 /etc/pf.anchors/nukero-captive
-
-cp "${SCRIPT_DIR}/src/pf/nukero-pf-boot.sh" /usr/local/libexec/nukero-pf-boot.sh
-chown root:wheel /usr/local/libexec/nukero-pf-boot.sh
-chmod 755 /usr/local/libexec/nukero-pf-boot.sh
+nukero_install_file root:wheel 644 "${SCRIPT_DIR}/src/pf/nukero.pf.conf" /etc/pf.anchors/nukero
+nukero_install_file root:wheel 644 "${SCRIPT_DIR}/src/pf/nukero-captive.pf.conf" /etc/pf.anchors/nukero-captive
+nukero_install_file root:wheel 755 "${SCRIPT_DIR}/src/pf/nukero-pf-boot.sh" /usr/local/libexec/nukero-pf-boot.sh
 
 if pfctl -vnf /etc/pf.anchors/nukero &>/dev/null && pfctl -vnf /etc/pf.anchors/nukero-captive &>/dev/null; then
     echo -e "    ${C_GREEN}✓ /etc/pf.anchors/nukero & nukero-captive syntax verified cleanly${C_RESET}"
@@ -664,29 +596,31 @@ fi
 echo -e "${C_BOLD}[8/9] Installing sandbox helper and configuring hardened sudoers (zero wildcards)...${C_RESET}"
 mkdir -p /usr/local/bin
 
-if [[ "${BACKEND_ONLY}" -eq 1 && -f "${SCRIPT_DIR}/libexec/nukero-exec" ]] && file -b "${SCRIPT_DIR}/libexec/nukero-exec" | grep -q "Mach-O"; then
-    cp -f "${SCRIPT_DIR}/libexec/nukero-exec" /usr/local/bin/nukero-exec
+# Setuid helper: the update payload ships it prebuilt; a source checkout compiles it when clang is available.
+is_macho() { [[ -f "$1" ]] && file -b "$1" | grep -q "Mach-O"; }
+EXEC_SRC=""
+if [[ "${BACKEND_ONLY}" -eq 1 ]] && is_macho "${SCRIPT_DIR}/libexec/nukero-exec"; then
+    EXEC_SRC="${SCRIPT_DIR}/libexec/nukero-exec"
 elif (( ! BUNDLED )) && xcode-select -p &>/dev/null && command -v clang &>/dev/null && [[ -f "${SCRIPT_DIR}/src/nukero_exec.c" ]]; then
-    clang -Wall -Wextra -Werror -O2 -mmacosx-version-min=14.0 -arch "${ARCH}" -o /usr/local/bin/nukero-exec "${SCRIPT_DIR}/src/nukero_exec.c"
-elif [[ -f "${SCRIPT_DIR}/libexec/nukero-exec" ]] && file -b "${SCRIPT_DIR}/libexec/nukero-exec" | grep -q "Mach-O"; then
-    cp -f "${SCRIPT_DIR}/libexec/nukero-exec" /usr/local/bin/nukero-exec
-elif [[ -f "${SCRIPT_DIR}/bin/nukero-exec" ]] && file -b "${SCRIPT_DIR}/bin/nukero-exec" | grep -q "Mach-O"; then
-    cp -f "${SCRIPT_DIR}/bin/nukero-exec" /usr/local/bin/nukero-exec
+    EXEC_TMP="$(mktemp "/usr/local/libexec/.nukero-exec.XXXXXX")"
+    clang -Wall -Wextra -Werror -O2 -mmacosx-version-min=14.0 -arch "${ARCH}" -o "${EXEC_TMP}" "${SCRIPT_DIR}/src/nukero_exec.c"
+    EXEC_SRC="${EXEC_TMP}"
+elif is_macho "${SCRIPT_DIR}/libexec/nukero-exec"; then
+    EXEC_SRC="${SCRIPT_DIR}/libexec/nukero-exec"
+elif is_macho "${SCRIPT_DIR}/bin/nukero-exec"; then
+    EXEC_SRC="${SCRIPT_DIR}/bin/nukero-exec"
 else
     echo -e "    ${C_RED}[!] Error: Neither clang (Xcode CLT) nor prebuilt Mach-O nukero-exec found!${C_RESET}"
     exit 1
 fi
-chown root:admin /usr/local/bin/nukero-exec
-chmod 4750 /usr/local/bin/nukero-exec
+nukero_install_file root:admin 4750 "${EXEC_SRC}" /usr/local/bin/nukero-exec
 
 if ! /usr/local/bin/nukero --help >/dev/null 2>&1; then
     echo -e "${C_RED}[!] Error: installed /usr/local/bin/nukero failed --help check.${C_RESET}"
     exit 1
 fi
 
-cp "${SCRIPT_DIR}/src/browser/nukero-browser" /usr/local/bin/nukero-browser
-chown root:wheel /usr/local/bin/nukero-browser
-chmod 755 /usr/local/bin/nukero-browser
+nukero_install_file root:wheel 755 "${SCRIPT_DIR}/src/browser/nukero-browser" /usr/local/bin/nukero-browser
 
 mkdir -p /etc/sudoers.d
 SUDOERS_FILE="/etc/sudoers.d/nukero"

@@ -35,7 +35,10 @@ class TestNetwatchInstall(unittest.TestCase):
         self.assertIn('"${NETWATCH_TMP}" sysnet probe usage', self.install)
         self.assertIn("kill -9 \"${NETWATCH_PROBE_PID}\"", self.install, "an old binary would start the daemon: bound the probe")
         block = self.install[self.install.index("# 0b."):self.install.index("# 0c.")]
-        self.assertEqual(block.count("exit 3"), 2)
+        self.assertIn("require_swift_binary nukero-netwatch", block)
+        self.assertEqual(block.count("exit 3"), 1)
+        finder = self.install.split("require_swift_binary() {", 1)[1].split("\n}\n", 1)[0]
+        self.assertTrue(finder.rstrip().endswith("exit 3"), "a missing binary must stop the install")
 
     def test_cli_installed_atomically_with_smoke_check(self):
         self.assertIn('CLI_TMP="$(mktemp "/usr/local/bin/.nukero.XXXXXX")"', self.install)
@@ -56,7 +59,8 @@ class TestNetwatchInstall(unittest.TestCase):
         block = self.install[self.install.index("# 0d."):self.install.index("[1/9] Target user identified")]
         self.assertNotIn("4750", block)
         self.assertNotIn("4755", block)
-        self.assertIn('chmod 755 "${GID890_TMP}"', block)
+        self.assertIn('seal_binary "${GID890_TMP}"', block)
+        self.assertIn('chmod 755 "$1"', self.install.split("seal_binary() {", 1)[1].split("\n}\n", 1)[0])
         self.assertIn("rm -f /usr/local/libexec/nukero-probe", self.uninstall)
         self.assertIn("rm -f /usr/local/libexec/nukero-gid890-exec", self.uninstall)
 

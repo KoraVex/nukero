@@ -6,6 +6,53 @@ nukero_resolve_arch() {
     printf '%s\n' "${NUKERO_ARCH:-$(uname -m)}"
 }
 
+# App version from VERSION, its single source of truth. A missing or empty file is an error, never a default.
+nukero_read_version() {
+    local version
+    version="$(tr -d '[:space:]' < "$1/VERSION")" || return 1
+    [[ -n "${version}" ]] || { echo "VERSION is empty in $1" >&2; return 1; }
+    printf '%s\n' "${version}"
+}
+
+# Replace an installed app bundle with a freshly built one: copy next to the target, then swap by rename,
+# restoring the previous bundle when the swap fails. An interrupted swap is undone by the caller's EXIT trap
+# through nukero_recover_app_swap. Usage: nukero_swap_app_bundle <built app> <target app>
+nukero_swap_app_bundle() {
+    local built="$1" target="$2" dir name
+    dir="$(dirname "${target}")"
+    name="$(basename "${target}")"
+    NUKERO_SWAP_NEW="${dir}/.${name}.new.$$"
+    NUKERO_SWAP_OLD="${dir}/.${name}.old.$$"
+    NUKERO_SWAP_TARGET="${target}"
+    rm -rf "${NUKERO_SWAP_NEW}" "${NUKERO_SWAP_OLD}"
+    if ! cp -R "${built}" "${NUKERO_SWAP_NEW}" || [[ ! -x "${NUKERO_SWAP_NEW}/Contents/MacOS/NukeroApp" ]]; then
+        echo "[!] Failed to copy ${name} into ${dir}; keeping the existing app." >&2
+        nukero_recover_app_swap
+        return 1
+    fi
+    if [[ -d "${target}" ]] && ! mv "${target}" "${NUKERO_SWAP_OLD}"; then
+        nukero_recover_app_swap
+        return 1
+    fi
+    if ! mv "${NUKERO_SWAP_NEW}" "${target}"; then
+        echo "[!] Failed to install ${target}; restoring the previous app." >&2
+        nukero_recover_app_swap
+        return 1
+    fi
+    rm -rf "${NUKERO_SWAP_OLD}"
+    NUKERO_SWAP_TARGET=""
+}
+
+# Safe to call at any time: does nothing unless a swap started and did not finish.
+nukero_recover_app_swap() {
+    [[ -n "${NUKERO_SWAP_TARGET:-}" ]] || return 0
+    if [[ ! -d "${NUKERO_SWAP_TARGET}" && -d "${NUKERO_SWAP_OLD}" ]]; then
+        mv "${NUKERO_SWAP_OLD}" "${NUKERO_SWAP_TARGET}" 2>/dev/null || true
+    fi
+    rm -rf "${NUKERO_SWAP_NEW}" 2>/dev/null || true
+    NUKERO_SWAP_TARGET=""
+}
+
 nukero_compute_frontend_hash() {
     local repo_root="$1"
     (
@@ -27,11 +74,9 @@ nukero_assemble_app_bundle() {
     local version_override="${4:-}"
     local app_pkg_dir="${repo_root}/app/NukeroApp"
 
-    local app_version="3.0.0"
-    if [[ -n "${version_override}" ]]; then
-        app_version="${version_override}"
-    elif [[ -f "${repo_root}/VERSION" ]]; then
-        app_version="$(tr -d '[:space:]' < "${repo_root}/VERSION")"
+    local app_version="${version_override}"
+    if [[ -z "${app_version}" ]]; then
+        app_version="$(nukero_read_version "${repo_root}")" || return 1
     fi
 
     mkdir -p "${output_app}/Contents/MacOS" "${output_app}/Contents/Resources"

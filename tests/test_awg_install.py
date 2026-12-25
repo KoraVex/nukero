@@ -61,8 +61,7 @@ class TestInstaller(unittest.TestCase):
         self.assertEqual(AWG_BIN, "/usr/local/libexec/nukero-awg")
 
     def test_plist_log_and_status_dir_permissions(self):
-        self.assertIn('cp "${SCRIPT_DIR}/src/awg/com.nukero.awg.plist" /Library/LaunchDaemons/com.nukero.awg.plist', self.install)
-        self.assertIn("chmod 644 /Library/LaunchDaemons/com.nukero.awg.plist", self.install)
+        self.assertIn("for daemon in xray awg singbox pf netwatch; do\n    nukero_install_file root:wheel 644 ", self.install)
         self.assertIn("chown _nukero_proxy:nukero-proxy /var/log/nukero-xray.log /var/log/nukero-awg.log", self.install)
         self.assertIn(f"mkdir -p {AWG_STATUS_DIR}", self.install)
         self.assertIn(f"chown _nukero_proxy:nukero-proxy {AWG_STATUS_DIR}", self.install)
@@ -98,7 +97,8 @@ class TestInstaller(unittest.TestCase):
 class TestUninstallerAndNetwatch(unittest.TestCase):
     def test_uninstall_removes_awg_artifacts(self):
         text = _read("uninstall.sh")
-        for needle in ("launchctl bootout system/com.nukero.awg", "rm -f /Library/LaunchDaemons/com.nukero.awg.plist",
+        for needle in ("for label in xray awg singbox pf netwatch; do\n    launchctl bootout",
+                       "rm -f /Library/LaunchDaemons/com.nukero.{xray,awg,singbox,pf,netwatch}.plist",
                        "rm -f /usr/local/libexec/nukero-awg", "/var/log/nukero-awg.log",
                        "rm -rf /usr/local/etc/nukero", "rm -rf /var/db/nukero"):
             self.assertIn(needle, text)
