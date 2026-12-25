@@ -190,15 +190,6 @@ public final class NukeroService {
         }
     }
 
-    // MARK: - Sandbox Launchers (Direct user execution, NEVER sudo)
-    public func findSupportedChromiumBrowser() -> String? {
-        BrowserLauncherService.shared.findSupportedChromiumBrowser()
-    }
-
-    public func launchProtectedBrowser() async throws {
-        try await BrowserLauncherService.shared.launchProtectedBrowser()
-    }
-
     // MARK: - Native App & Backend Updater
     public func checkForUpdates(repoPath: String) async throws -> UpdateCheckResult {
         try await LocalRepoUpdater.shared.checkForUpdates(repoPath: repoPath)

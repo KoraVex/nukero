@@ -13,7 +13,8 @@ import NukeroSchema
 /// - Binds the egress outbound's `streamSettings.sockopt.interface` to the physical interface
 ///   (`en0`/`en5`) and substitutes pre-resolved IPv4 addresses, so probes bypass `utun99` even
 ///   while VPN is active.
-/// - Reaps the ephemeral process group unconditionally via `killpg(pid, SIGKILL)` + `waitpid`.
+/// - Reaps the ephemeral process unconditionally via `kill(pid, SIGKILL)` + `waitpid`, and keeps it in the
+///   worker's own process group, so a worker killed on timeout (`BoundedProcess`) takes it along.
 /// - Also supports probing an already-active local HTTP proxy (`127.0.0.1:18089`) with the exact
 ///   same `generate_204` URL-test metric so every server in the list is directly comparable.
 public enum XrayURLProber {
@@ -377,7 +378,6 @@ public enum XrayURLProber {
         }
 
         defer {
-            _ = Darwin.killpg(pid, SIGKILL)
             _ = Darwin.kill(pid, SIGKILL)
             var status: Int32 = 0
             while Darwin.waitpid(pid, &status, 0) < 0 && errno == EINTR {}
@@ -427,8 +427,9 @@ public enum XrayURLProber {
         return results.compactMap { $0 }
     }
 
-    /// Spawns `<xrayBin> run -c stdin:` in its own process group (`POSIX_SPAWN_SETPGROUP`),
-    /// feeds `configData` over stdin, and closes stdin immediately so Xray starts serving.
+    /// Spawns `<xrayBin> run -c stdin:` in the worker's process group (never a new one: it would survive
+    /// `BoundedProcess` killing a timed-out worker's group), feeds `configData` over stdin, and closes stdin
+    /// immediately so Xray starts serving. No other descriptor of the worker is inherited.
     private static func spawnXrayWithStdin(xrayBin: String, configData: Data) -> pid_t? {
         var inPipe: [Int32] = [-1, -1]
         guard Darwin.pipe(&inPipe) == 0 else { return nil }
@@ -454,8 +455,7 @@ public enum XrayURLProber {
         var attr: posix_spawnattr_t? = nil
         posix_spawnattr_init(&attr)
         defer { posix_spawnattr_destroy(&attr) }
-        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETPGROUP))
-        posix_spawnattr_setpgroup(&attr, 0)
+        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT))
 
         let args = [xrayBin, "run", "-c", "stdin:"]
         var cArgs: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) }
