@@ -49,10 +49,8 @@ public final class NukeroViewModel {
     public var toastMessage: String? = nil
     public var toastIsError: Bool = false
 
-    // System Integration & Browser
+    // System Integration
     public var launchAtLogin: Bool = false
-    public var isLaunchingBrowser: Bool = false
-    public var hasSupportedBrowser: Bool = true
 
     // Self-Update State (stored in UserDefaults so ad-hoc signature stays intact)
     static let sourceRepoPathKey = "sourceRepoPath"
@@ -120,7 +118,6 @@ public final class NukeroViewModel {
         let defaultFallbackRepo = home.appendingPathComponent("Developer/nukero").path
         let storedRepo = UserDefaults.standard.string(forKey: Self.sourceRepoPathKey)
         self.sourceRepoPath = (storedRepo?.isEmpty == false) ? storedRepo! : defaultFallbackRepo
-        self.hasSupportedBrowser = true
 
         self.diagnosticsController = DiagnosticsController(
             service: service,
@@ -244,9 +241,9 @@ public final class NukeroViewModel {
                 TrafficMonitorService.shared.configure(url: "127.0.0.1:9090", secret: localSecret)
             }
 
-            Task { [weak self, service] in
+            Task { [weak self] in
                 let envRepo = ProcessInfo.processInfo.environment["NUKERO_REPO_PATH"]?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let (resolvedRepo, browserFound) = await Task.detached(priority: .utility) { () -> (String, Bool) in
+                let resolvedRepo = await Task.detached(priority: .utility) { () -> String in
                     let fm = FileManager.default
                     let home = fm.homeDirectoryForCurrentUser
                     var candidates: [String] = []
@@ -269,13 +266,12 @@ public final class NukeroViewModel {
                     } else {
                         repo = defaultRepo
                     }
-                    return (repo, service.findSupportedChromiumBrowser() != nil)
+                    return repo
                 }.value
                 guard let self else { return }
                 if self.sourceRepoPath != resolvedRepo {
                     self.sourceRepoPath = resolvedRepo
                 }
-                self.hasSupportedBrowser = browserFound
                 GitHubReleaseUpdater.shared.setDevRepoActive(self.hasLocalUpdateScript)
             }
 

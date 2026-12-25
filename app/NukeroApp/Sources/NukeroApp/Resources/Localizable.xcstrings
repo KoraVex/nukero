@@ -2570,22 +2570,6 @@
         }
       }
     },
-    "Запуск защищённого браузера (GID 888)..." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Launching the protected browser (GID 888)..."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在启动受保护的浏览器（GID 888）..."
-          }
-        }
-      }
-    },
     "Запуск при входе" : {
       "localizations" : {
         "en" : {
@@ -3308,54 +3292,6 @@
         }
       }
     },
-    "Не найден %@. Выполните установку/обновление бэкенда." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ not found. Install or update the backend."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未找到 %@。请安装或更新后端。"
-          }
-        }
-      }
-    },
-    "Не найден Chromium-браузер (Chrome, Brave, Edge, Arc, Vivaldi или Chromium)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No Chromium browser found (Chrome, Brave, Edge, Arc, Vivaldi or Chromium)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未找到 Chromium 浏览器（Chrome、Brave、Edge、Arc、Vivaldi 或 Chromium）"
-          }
-        }
-      }
-    },
-    "Не найден Chromium-браузер (Chrome, Brave, Edge, Arc, Vivaldi или Chromium). Fallback на Safari запрещён для защиты от утечек." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No Chromium browser found (Chrome, Brave, Edge, Arc, Vivaldi or Chromium). Falling back to Safari is not allowed, to prevent leaks."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未找到 Chromium 浏览器（Chrome、Brave、Edge、Arc、Vivaldi 或 Chromium）。为防止泄漏，不允许回退到 Safari。"
-          }
-        }
-      }
-    },
     "Не найден outbound прокси (vless/vmess/trojan/shadowsocks)" : {
       "localizations" : {
         "en" : {
@@ -3672,22 +3608,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法关闭保护"
-          }
-        }
-      }
-    },
-    "Не удалось открыть лог запуска %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Could not open the launch log %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法打开启动日志 %@"
           }
         }
       }
@@ -5001,22 +4921,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "启动审计出错：%@"
-          }
-        }
-      }
-    },
-    "Ошибка запуска: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Launch error: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "启动错误：%@"
           }
         }
       }
@@ -6393,22 +6297,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服务器配置已删除"
-          }
-        }
-      }
-    },
-    "Процесс завершился с кодом %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The process exited with code %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "进程退出，代码 %@"
           }
         }
       }
