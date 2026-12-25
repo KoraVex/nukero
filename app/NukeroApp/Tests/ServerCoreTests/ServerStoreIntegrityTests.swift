@@ -7,7 +7,6 @@ import XCTest
 
 private struct LocalStoreProbe: BypassProbing {
     func resolveHostIPv4(_ host: String) -> [String] { ["203.0.113.10"] }
-    func physicalDefaultInterface() -> String? { nil }
 }
 
 final class ServerStoreIntegrityTests: XCTestCase {

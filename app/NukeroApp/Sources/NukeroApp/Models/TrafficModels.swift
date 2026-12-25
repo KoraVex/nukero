@@ -39,7 +39,7 @@ public struct ClashMetadata: Codable, Equatable, Sendable {
     public let host: String?
     public let dnsMode: String?
     public let processPath: String?
-    
+
     public init(
         network: String? = nil,
         type: String? = nil,
@@ -72,7 +72,7 @@ public struct ClashConnection: Codable, Identifiable, Equatable, Sendable {
     public let chains: [String]?
     public let rule: String?
     public let rulePayload: String?
-    
+
     public init(
         id: String,
         metadata: ClashMetadata,
@@ -92,7 +92,7 @@ public struct ClashConnection: Codable, Identifiable, Equatable, Sendable {
         self.rule = rule
         self.rulePayload = rulePayload
     }
-    
+
     // MARK: - Helper Presentation Properties
     public var processName: String {
         if let path = metadata.processPath, !path.isEmpty {
@@ -103,14 +103,14 @@ public struct ClashConnection: Codable, Identifiable, Equatable, Sendable {
         }
         return L("Системный / Фоновый")
     }
-    
+
     public var destinationHost: String {
         if let h = metadata.host, !h.isEmpty {
             return h
         }
         return metadata.destinationIP ?? "—"
     }
-    
+
     public var destinationDisplay: String {
         let dest = destinationHost
         if let port = metadata.destinationPort, !port.isEmpty {
@@ -118,14 +118,14 @@ public struct ClashConnection: Codable, Identifiable, Equatable, Sendable {
         }
         return dest
     }
-    
+
     public var outboundTag: String {
         if let chain = chains?.first, !chain.isEmpty {
             return chain
         }
         return rulePayload ?? "—"
     }
-    
+
     public var isProxy: Bool {
         if let chain = chains?.first {
             return chain.contains("xray") || chain.contains("proxy")
@@ -166,42 +166,6 @@ public struct ClashConnection: Codable, Identifiable, Equatable, Sendable {
             return chains.joined(separator: " → ")
         }
         return outboundTag
-    }
-    
-    public var formattedUpload: String {
-        ByteFormatter.format(upload)
-    }
-    
-    public var formattedDownload: String {
-        ByteFormatter.format(download)
-    }
-    
-    private static let isoFormatterWithFractional: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
-
-    private static let isoFormatterStandard: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime]
-        return f
-    }()
-
-    public var formattedDuration: String {
-        let startDate = Self.isoFormatterWithFractional.date(from: start)
-            ?? Self.isoFormatterStandard.date(from: start)
-
-        guard let sDate = startDate else { return "—" }
-        let duration = max(0, Int(Date().timeIntervalSince(sDate)))
-
-        let minutes = duration / 60
-        let seconds = duration % 60
-        if minutes > 0 {
-            return L("%@м %@с", "\(minutes)", "\(seconds)")
-        } else {
-            return L("%@с", "\(seconds)")
-        }
     }
 }
 

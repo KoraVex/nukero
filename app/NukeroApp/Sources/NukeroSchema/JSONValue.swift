@@ -15,11 +15,6 @@ public enum JSONValue: Equatable, Sendable {
     case array([JSONValue])
     case object([String: JSONValue])
 
-    public var isNull: Bool {
-        if case .null = self { return true }
-        return false
-    }
-
     public var boolValue: Bool? {
         if case .bool(let v) = self { return v }
         return nil

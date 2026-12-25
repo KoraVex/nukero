@@ -82,7 +82,6 @@ public enum SakugaTheme {
     public static let effectLine = adaptive(dark: Palette.lineDark, light: Palette.lineLight)
     public static let track = adaptive(dark: Palette.trackDark, light: Palette.trackLight)
     public static let accent = Color(nsColor: Palette.accentPink)
-    public static let accentFill = Color(nsColor: Palette.accentPinkFill)
     /// WCAG AA safe accent for text & icons on Paper/Card (#D82E7E in Light, #FF5FA8 in Dark).
     public static let accentText = adaptive(dark: Palette.accentPink, light: Palette.accentPinkFill)
 

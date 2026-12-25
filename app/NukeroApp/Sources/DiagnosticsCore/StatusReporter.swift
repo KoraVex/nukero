@@ -277,7 +277,6 @@ public enum StatusReporter {
                 isOn: isOn,
                 paths: paths,
                 runner: runner,
-                prober: prober,
                 portChecker: portChecker
             )
         }
@@ -301,7 +300,6 @@ public enum StatusReporter {
         isOn: Bool,
         paths: NukeroPaths,
         runner: CommandRunner,
-        prober: BypassProbing?,
         portChecker: PortChecker
     ) -> String {
         var lines: [String] = []

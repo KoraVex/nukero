@@ -28,9 +28,9 @@ public struct NukeroApp: App {
     @AppStorage("showMenuBarTrafficSpeed") private var showMenuBarTrafficSpeed: Bool = false
     @Environment(\.openWindow) private var openWindow
     private let trafficMonitor = TrafficMonitorService.shared
-    
+
     public init() {}
-    
+
     public var body: some Scene {
         // Menu Bar Extra Item
         MenuBarExtra {
@@ -79,7 +79,7 @@ public struct NukeroApp: App {
             }
         }
         .menuBarExtraStyle(.window)
-        
+
         // Main Control Center Window
         Window("Nukero Control Center", id: "control-center") {
             MainContainerView(vm: vm)
@@ -99,7 +99,7 @@ public struct NukeroApp: App {
             }
         }
     }
-    
+
     private func openControlCenter() {
         openWindow(id: "control-center")
         // Without a Dock icon (`.accessory`) opening the window alone leaves it behind the

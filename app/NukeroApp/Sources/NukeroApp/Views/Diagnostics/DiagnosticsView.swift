@@ -25,10 +25,6 @@ public struct DiagnosticsView: View {
     @State private var supportReportPreview: String = ""
     @State private var isPreparingSupportReport: Bool = false
 
-    public init(vm: NukeroViewModel) {
-        self.init(vm: vm, initialTab: .audit)
-    }
-
     init(vm: NukeroViewModel, initialTab: SubTab) {
         self.vm = vm
         _selectedTab = State(initialValue: initialTab)

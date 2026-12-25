@@ -219,7 +219,7 @@ public final class GitHubReleaseUpdater {
 
     /// Version of this running process, fixed at launch.
     public var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "3.0.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? NukeroVersion.current
     }
 
     /// Version of Nukero.app on disk right now (read fresh: `Bundle.main` caches its Info.plist).

@@ -95,17 +95,17 @@ struct OnboardingView: View {
 
     private var stepIndicator: some View {
         HStack(spacing: 8) {
-            stepPill(index: 1, title: L("1. Защита"), active: step == .installBackend, done: step.rawValue > 0)
-            stepPill(index: 2, title: L("2. Сервер"), active: step == .addServer, done: step.rawValue > 1)
-            stepPill(index: 3, title: L("3. Запуск"), active: step == .enableProtection, done: false)
+            stepPill(title: L("1. Защита"), active: step == .installBackend, done: step.rawValue > 0)
+            stepPill(title: L("2. Сервер"), active: step == .addServer, done: step.rawValue > 1)
+            stepPill(title: L("3. Запуск"), active: step == .enableProtection, done: false)
             Spacer()
         }
     }
 
-    private func stepPill(index: Int, title: String, active: Bool, done: Bool) -> some View {
+    private func stepPill(title: String, active: Bool, done: Bool) -> some View {
         VGStatusBadge(
             title,
-            tone: done ? .protected : (active ? .neutral : .neutral),
+            tone: done ? .protected : .neutral,
             showDot: active || done
         )
         .opacity(active || done ? 1.0 : 0.55)

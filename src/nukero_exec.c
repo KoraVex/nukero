@@ -6,7 +6,7 @@
  *    - Check 1: /sbin/pfctl -s info -> Status: Enabled
  *    - Check 2: /sbin/pfctl -sr -> contains 'anchor "nukero"'
  *    - Check 3: /sbin/pfctl -a nukero -sr -> contains rules for group 888 & 889
- * 2. Pre-flight health: Verifies dedicated Xray proxy listeners (18088, 18089).
+ * 2. Pre-flight health: Verifies the upstream engine (Xray or AmneziaWG) listeners (18088, 18089).
  * 3. Non-root enforcement: Refuses execution if invoked by root/sudo (prevents LPE).
  * 4. Supplementary group clearance: Strips privileged groups (admin, wheel) via setgroups(1, &gid).
  * 5. Permanent, irrevocable drop of root: real UID == effective UID == calling user.
@@ -34,16 +34,15 @@
 #include <poll.h>
 #include <time.h>
 #include <stdint.h>
-
-#define PF_JOB_TIMEOUT_MS 5000
 #include <sys/select.h>
 #include <sys/stat.h>
 #include <ctype.h>
 
+#define PF_JOB_TIMEOUT_MS 5000
 #define DEFAULT_NUKERO_GID 888
 #define DEFAULT_GROUP_NAME   "nukero"
-#define XRAY_SOCKS_PORT      18088
-#define XRAY_HTTP_PORT       18089
+#define UPSTREAM_SOCKS_PORT  18088
+#define UPSTREAM_HTTP_PORT   18089
 #define DEFAULT_TIMEZONE     "America/New_York"
 #define DEFAULT_LOCALE       "en_US.UTF-8"
 #define STRICT_NO_PROXY      "127.0.0.1,localhost,::1"
@@ -189,12 +188,6 @@ static void run_pfctl_jobs_parallel(pfctl_job_t *jobs, size_t count) {
     }
 }
 
-/*
- * 3-point Fail-Closed verification of macOS Packet Filter:
- * 1. Global PF status is Enabled
- * 2. Main ruleset (/etc/pf.conf) references anchor "nukero"
- * 3. Anchor "nukero" contains active killswitch rules for both group 888 and group 889
- */
 /* True if any line of text starts with prefix (used to spot the permissive captive-portal rule). */
 static int has_line_with_prefix(const char *text, const char *prefix) {
     size_t plen = strlen(prefix);
@@ -210,6 +203,12 @@ static int has_line_with_prefix(const char *text, const char *prefix) {
     return 0;
 }
 
+/*
+ * 3-point Fail-Closed verification of macOS Packet Filter:
+ * 1. Global PF status is Enabled
+ * 2. Main ruleset (/etc/pf.conf) references anchor "nukero"
+ * 3. Anchor "nukero" contains active killswitch rules for both group 888 and group 889
+ */
 static int verify_pf_anchor_3point(void) {
     char info_buf[4096];
     char sr_buf[8192];
@@ -530,14 +529,14 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    /* 4. Pre-flight health check: Verify dedicated Xray proxy listeners (short-circuit on HTTP port) */
-    int proxy_up = check_port_open("127.0.0.1", XRAY_HTTP_PORT, 250)
-                || check_port_open("127.0.0.1", XRAY_SOCKS_PORT, 250);
+    /* 4. Pre-flight health check: Verify the upstream engine listeners (short-circuit on HTTP port) */
+    int proxy_up = check_port_open("127.0.0.1", UPSTREAM_HTTP_PORT, 250)
+                || check_port_open("127.0.0.1", UPSTREAM_SOCKS_PORT, 250);
 
     if (!proxy_up) {
-        fprintf(stderr, "nukero-exec: [!] Pre-flight Check Failed: Dedicated Xray proxy is not listening on 127.0.0.1:%d / %d!\n",
-                XRAY_HTTP_PORT, XRAY_SOCKS_PORT);
-        fprintf(stderr, "nukero-exec: [i] Please ensure com.nukero.xray LaunchDaemon is running.\n");
+        fprintf(stderr, "nukero-exec: [!] Pre-flight Check Failed: The upstream engine is not listening on 127.0.0.1:%d / %d!\n",
+                UPSTREAM_HTTP_PORT, UPSTREAM_SOCKS_PORT);
+        fprintf(stderr, "nukero-exec: [i] Please ensure the com.nukero.xray or com.nukero.awg LaunchDaemon is running (sudo nukero on).\n");
         _exit(1);
     }
 
@@ -598,8 +597,8 @@ int main(int argc, char *argv[]) {
     /* 6. Construct and inject fail-closed proxy environment variables */
     char http_url[64];
     char socks_url[64];
-    snprintf(http_url, sizeof(http_url), "http://127.0.0.1:%d", XRAY_HTTP_PORT);
-    snprintf(socks_url, sizeof(socks_url), "socks5h://127.0.0.1:%d", XRAY_SOCKS_PORT);
+    snprintf(http_url, sizeof(http_url), "http://127.0.0.1:%d", UPSTREAM_HTTP_PORT);
+    snprintf(socks_url, sizeof(socks_url), "socks5h://127.0.0.1:%d", UPSTREAM_SOCKS_PORT);
 
     /* Force both lower-case and upper-case variables with overwrite=1 */
     setenv("HTTP_PROXY",  http_url,  1);

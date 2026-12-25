@@ -19,7 +19,6 @@ private struct StaticProber: BypassProbing, Sendable {
         return ["203.0.113.10"]
     }
 
-    func physicalDefaultInterface() -> String? { "en0" }
 
     func resolveIPv4DirectViaGID890(hostname: String, dnsServers: [String], timeout: TimeInterval) -> [String] {
         resolveHostIPv4(hostname)
@@ -474,12 +473,12 @@ final class ServerCoreTests: XCTestCase {
         XCTAssertEqual(setRelay.payload["relayServerId"]?.stringValue, id1)
 
         // Cannot delete id1 while referenced as entry relay
-        let delRef = ServerCommands.deleteServer(rawId: id1, paths: paths, prober: prober)
+        let delRef = ServerCommands.deleteServer(rawId: id1, paths: paths)
         XCTAssertEqual(delRef.exitCode, 1)
         XCTAssertTrue((delRef.payload["message"]?.stringValue ?? "").contains("used as entry relay"))
 
         // Cannot delete active id2
-        let delActive = ServerCommands.deleteServer(rawId: id2, paths: paths, prober: prober)
+        let delActive = ServerCommands.deleteServer(rawId: id2, paths: paths)
         XCTAssertEqual(delActive.exitCode, 1)
 
         // Rename id1
@@ -501,9 +500,9 @@ final class ServerCoreTests: XCTestCase {
             pollIntervalSec: 0
         )
         XCTAssertEqual(clearRelay.exitCode, 0)
-        let delOk = ServerCommands.deleteServer(rawId: id1, paths: paths, prober: prober)
+        let delOk = ServerCommands.deleteServer(rawId: id1, paths: paths)
         XCTAssertEqual(delOk.exitCode, 0)
-        XCTAssertEqual(try ServerCommands.listServers(paths: paths, prober: prober).count, 1)
+        XCTAssertEqual(try ServerCommands.listServers(paths: paths).count, 1)
     }
 
     func testPingActiveAWGFromStatusAndTwoHopXrayEntryRelay() throws {

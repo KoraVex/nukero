@@ -6,7 +6,6 @@ import NukeroSchema
 /// Abstraction for tunnel-bypassing DNS, interface, and server probes.
 public protocol BypassProbing: Sendable {
     func resolveHostIPv4(_ host: String) -> [String]
-    func physicalDefaultInterface() -> String?
     func resolveIPv4DirectViaGID890(
         hostname: String,
         dnsServers: [String],
@@ -107,7 +106,7 @@ public struct BypassProbeClient: BypassProbing, Sendable {
     }
 
     /// Detect active physical IPv4 default interface (excluding `utun`/`lo`/etc.).
-    public func physicalDefaultInterface() -> String? {
+    func physicalDefaultInterface() -> String? {
         PhysicalInterface.detectDefaultInterface(runner: runner)
     }
 

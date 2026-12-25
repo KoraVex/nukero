@@ -8,7 +8,6 @@ import XCTest
 
 private struct MockPhase5Prober: BypassProbing {
     func resolveHostIPv4(_ host: String) -> [String] { ["203.0.113.10"] }
-    func physicalDefaultInterface() -> String? { "en0" }
 }
 
 /// Succeeds for every command unless `fail` matches; records argv.

@@ -443,12 +443,6 @@ public struct SystemStatus: Codable, Equatable, Sendable {
         upstream?.process ?? xrayRunning
     }
 
-    public var hasHardConflicts: Bool {
-        !(conflictingTunnels ?? []).isEmpty
-            || !(foreignSystemProxies ?? []).isEmpty
-            || !(conflictingDns ?? []).isEmpty
-    }
-
     /// Non-blocking advisories (DNS hygiene, IPv6-only uplink) shown as a soft warning banner.
     public var advisoryWarnings: [String] {
         var seen = Set<String>()

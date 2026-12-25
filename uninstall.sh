@@ -63,7 +63,7 @@ recovery_failed() {
     echo "[!] Uninstall stopped: $1. Recovery files retained. Retry after restoring the network." >&2
     exit 1
 }
-echo -e "${C_BOLD}[1/7] Restoring system DNS settings (if managed)...${C_RESET}"
+echo -e "${C_BOLD}[1/5] Restoring system DNS settings (if managed)...${C_RESET}"
 if [[ -x "/usr/local/bin/nukero" ]]; then
     /usr/local/bin/nukero off >/dev/null 2>&1 || recovery_failed "off / DNS"
 fi
@@ -71,17 +71,11 @@ fi
 [[ ! -e /var/run/nukero/pf.token ]] || recovery_failed "PF token still active"
 
 # 1. Unload and remove LaunchDaemons & LaunchAgent
-echo -e "${C_BOLD}[2/7] Stopping and removing LaunchDaemons & LaunchAgent...${C_RESET}"
-launchctl bootout system/com.nukero.xray 2>/dev/null || true
-launchctl unload /Library/LaunchDaemons/com.nukero.xray.plist 2>/dev/null || true
-launchctl bootout system/com.nukero.awg 2>/dev/null || true
-launchctl unload /Library/LaunchDaemons/com.nukero.awg.plist 2>/dev/null || true
-launchctl bootout system/com.nukero.singbox 2>/dev/null || true
-launchctl unload /Library/LaunchDaemons/com.nukero.singbox.plist 2>/dev/null || true
-launchctl bootout system/com.nukero.pf 2>/dev/null || true
-launchctl unload /Library/LaunchDaemons/com.nukero.pf.plist 2>/dev/null || true
-launchctl bootout system/com.nukero.netwatch 2>/dev/null || true
-launchctl unload /Library/LaunchDaemons/com.nukero.netwatch.plist 2>/dev/null || true
+echo -e "${C_BOLD}[2/5] Stopping and removing LaunchDaemons & LaunchAgent...${C_RESET}"
+for label in xray awg singbox pf netwatch; do
+    launchctl bootout "system/com.nukero.$label" 2>/dev/null || true
+    launchctl unload "/Library/LaunchDaemons/com.nukero.$label.plist" 2>/dev/null || true
+done
 
 for label in xray awg singbox pf netwatch; do
     rc=0
@@ -99,13 +93,9 @@ for anchor in nukero nukero/egress; do
 done
 "$SCRIPT_DIR/src/pf/nukero-pf-boot.sh" unlink || recovery_failed "PF configuration"
 
-rm -f /Library/LaunchDaemons/com.nukero.xray.plist
-rm -f /Library/LaunchDaemons/com.nukero.awg.plist
-rm -f /Library/LaunchDaemons/com.nukero.singbox.plist
-rm -f /Library/LaunchDaemons/com.nukero.pf.plist
-rm -f /Library/LaunchDaemons/com.nukero.netwatch.plist
+rm -f /Library/LaunchDaemons/com.nukero.{xray,awg,singbox,pf,netwatch}.plist
 
-rm -f /usr/local/libexec/nukero-pf-boot.sh
+rm -f /usr/local/libexec/nukero-pf-boot.sh /usr/local/libexec/.nukero-pf-boot.sh.*
 rm -f /usr/local/libexec/nukero-xray
 rm -f /usr/local/libexec/nukero-awg /usr/local/libexec/.nukero-awg.*
 rm -f /usr/local/libexec/nukero-singbox
@@ -131,8 +121,8 @@ rm -f /etc/pf.anchors/nukero-captive
 rm -rf /var/run/nukero
 rm -rf /var/db/nukero
 
-# 4. Backup servers.json if present, then remove binaries, configs, logs and app
-echo -e "${C_BOLD}[5/7] Removing installed binaries, configs, and logs...${C_RESET}"
+# 2. Back up servers.json if present, then remove binaries, configs, logs and app
+echo -e "${C_BOLD}[3/5] Removing installed binaries, configs, and logs...${C_RESET}"
 if [[ -f "/usr/local/etc/nukero/servers.json" && -n "${TARGET_HOME}" ]]; then
     BACKUP_DIR="${TARGET_HOME}/.nukero-backup"
     mkdir -p "${BACKUP_DIR}"
@@ -144,9 +134,9 @@ if [[ -f "/usr/local/etc/nukero/servers.json" && -n "${TARGET_HOME}" ]]; then
     echo -e "    ${C_YELLOW}[i] Backed up servers.json to ${BACKUP_FILE}${C_RESET}"
 fi
 
-rm -f /usr/local/bin/nukero-exec
+rm -f /usr/local/bin/nukero-exec /usr/local/bin/.nukero-exec.* /usr/local/libexec/.nukero-exec.*
 rm -f /usr/local/bin/nukero /usr/local/bin/.nukero.*
-rm -f /usr/local/bin/nukero-browser
+rm -f /usr/local/bin/nukero-browser /usr/local/bin/.nukero-browser.*
 rm -rf /usr/local/share/nukero
 rm -rf /usr/local/etc/nukero
 rm -f /var/log/nukero.log /var/log/nukero.log.1 \
@@ -158,13 +148,13 @@ rm -f /var/log/nukero.log /var/log/nukero.log.1 \
 rm -rf /Applications/Nukero.app
 echo -e "    ${C_GREEN}✓ Binaries, configs, logs, and app removed${C_RESET}"
 
-# 5. Remove sudoers rule
-echo -e "${C_BOLD}[6/7] Removing sudoers rule...${C_RESET}"
+# 3. Remove sudoers rule
+echo -e "${C_BOLD}[4/5] Removing sudoers rule...${C_RESET}"
 rm -f /etc/sudoers.d/nukero
 echo -e "    ${C_GREEN}✓ Removed /etc/sudoers.d/nukero${C_RESET}"
 
-# 6. Delete groups and system user
-echo -e "${C_BOLD}[7/7] Removing DirectoryService users and groups (888, 889, 890)...${C_RESET}"
+# 4. Delete groups and system user
+echo -e "${C_BOLD}[5/5] Removing DirectoryService users and groups (888, 889, 890)...${C_RESET}"
 # Newer macOS refuses to delete accounts from a process without Full Disk Access
 # (eDSPermissionError, even as root). Never hide that: a surviving _nukero_proxy keeps UID 489
 # and makes the next install fail.

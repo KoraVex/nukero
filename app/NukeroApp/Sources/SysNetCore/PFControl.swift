@@ -200,12 +200,6 @@ public enum PFControl {
         return status
     }
 
-    public static func getBlockedPackets(runner: CommandRunner = BoundedProcess()) -> Int {
-        let res = runner.runPrivileged(pfctl, ["-a", "nukero", "-s", "rules", "-v"], timeout: 5.0)
-        guard res.succeeded else { return 0 }
-        return parseBlockedPackets(res.stdout.components(separatedBy: .newlines))
-    }
-
     /// Reads, without changing anything, whether the kill-switch is in force in the kernel right now.
     /// Unlike `getStatus`, a missing `anchor "nukero"` line in `/etc/pf.conf` does not count: only the
     /// loaded main ruleset decides whether the anchor is evaluated.
@@ -382,15 +376,6 @@ public enum PFControl {
                 _ = runner.run(pfctl, ["-k", "::/0", "-k", ip], timeout: 3.0)
             }
         }
-    }
-
-    /// Replace or flush the `<gid888_lan_allow>` PF table inside anchor `nukero`.
-    @discardableResult
-    public static func syncLanAllowTable(ips: [String], runner: CommandRunner = BoundedProcess()) -> Bool {
-        if ips.isEmpty {
-            return runner.runPrivileged(pfctl, ["-a", "nukero", "-t", lanAllowTable, "-T", "flush"], timeout: 5.0).succeeded
-        }
-        return runner.runPrivileged(pfctl, ["-a", "nukero", "-t", lanAllowTable, "-T", "replace"] + ips, timeout: 5.0).succeeded
     }
 
     /// Read active IPs currently loaded in `<gid888_lan_allow>`.

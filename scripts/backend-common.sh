@@ -14,7 +14,7 @@ nukero_compute_backend_hash() {
             for src_dir in app/NukeroApp/Sources/*; do
                 [[ -d "${src_dir}" ]] || continue
                 case "$(basename "${src_dir}")" in
-                    NukeroApp|NukeroGolden) continue ;;
+                    NukeroApp) continue ;;
                 esac
                 swift_inputs+=("${src_dir}")
             done
@@ -95,7 +95,7 @@ nukero_ensure_third_party_dir() {
     # whole file made every installer edit rebuild sing-box and download Xray again.
     pin="$({
         cat "${repo_root}/scripts/fetch-third-party.sh" "${repo_root}/scripts/fetch-build-tools.sh" "${repo_root}/scripts/build-geoip-ru.sh"
-        declare -f nukero_build_singbox _nukero_awg_go
+        declare -f nukero_build_singbox _nukero_go _nukero_go_target _nukero_abs_output _nukero_write_go_notices
     } | shasum -a 256 | awk '{print substr($1, 1, 16)}')"
     local cache="${HOME}/Library/Caches/Nukero/third_party/${arch}-${pin}"
     if [[ ! -x "${cache}/sing-box" || ! -x "${cache}/xray" || ! -s "${cache}/rulesets/geosite-ru.srs" ]]; then
@@ -127,10 +127,10 @@ nukero_ensure_build_tools_dir() {
     printf '%s\n' "${cache}"
 }
 
-# Run the pinned `go` in src/awg with an explicit environment, so a developer's own Go settings (GOFLAGS,
+# Run the pinned `go` with an explicit environment, so a developer's own Go settings (GOFLAGS,
 # GOPROXY, GOPRIVATE, go.work, ...) never leak in; module checksums are always verified against go.sum and
-# the public checksum database. Usage: _nukero_awg_go <tools-dir> <goarch> <go args...>
-_nukero_awg_go() {
+# the public checksum database. Usage: _nukero_go <tools-dir> <goarch> <go args...>
+_nukero_go() {
     local tools="$1" goarch="$2"
     shift 2
     env -i \
@@ -142,57 +142,42 @@ _nukero_awg_go() {
         go "$@"
 }
 
-# Build nukero-awg (src/awg) reproducibly with the pinned toolchain into <output>. With [notices], also
-# write the license texts of everything linked into it (Go runtime + each non-main module) to that file:
-# the binary ships amneziawg-go (MIT), gVisor (Apache-2.0) and golang.org/x (BSD), whose licenses require it.
-nukero_build_awg() {
-    local repo_root="$1"
-    local output="$2"
-    local notices="${3:-}"
-    local arch="${NUKERO_ARCH:-$(uname -m)}"
-    local goarch
+# Resolve the target architecture and the pinned toolchain for one build; sets `goarch` and `tools` in the
+# calling function. Usage: _nukero_go_target <caller-name> <repo-root>
+_nukero_go_target() {
+    local caller="$1" repo_root="$2" arch="${NUKERO_ARCH:-$(uname -m)}"
     case "${arch}" in
         arm64) goarch="arm64" ;;
-        *) echo "nukero_build_awg: unsupported architecture '${arch}'" >&2; return 1 ;;
+        *) echo "${caller}: unsupported architecture '${arch}'" >&2; return 1 ;;
     esac
-    local tools
     tools="$(nukero_ensure_build_tools_dir "${repo_root}")" || return 1
-    if [[ ! -x "${tools}/go/bin/go" ]]; then
-        echo "nukero_build_awg: no Go toolchain in ${tools}; run scripts/fetch-build-tools.sh" >&2
-        return 1
-    fi
-    # go build runs inside src/awg: anchor relative paths (the release passes dist/Nukero.app/...)
-    # to the caller's directory first, or the binary would land under src/awg instead of the bundle.
-    mkdir -p "$(dirname "${output}")" || return 1
-    output="$(cd "$(dirname "${output}")" && pwd)/$(basename "${output}")" || return 1
-    if [[ -n "${notices}" ]]; then
-        mkdir -p "$(dirname "${notices}")" || return 1
-        notices="$(cd "$(dirname "${notices}")" && pwd)/$(basename "${notices}")" || return 1
-    fi
-    (
-        cd "${repo_root}/src/awg" || exit 1
-        _nukero_awg_go "${tools}" "${goarch}" build -ldflags="-s -w -buildid=" -o "${output}" ./cmd/nukero-awg
-    ) || { echo "nukero_build_awg: go build failed" >&2; return 1; }
-    chmod 755 "${output}" || return 1
-    if [[ -n "${notices}" ]]; then
-        nukero_write_awg_notices "${repo_root}" "${tools}" "${goarch}" "${notices}" || return 1
-    fi
 }
 
-# Deterministic third-party notice file for nukero-awg; fails if a linked module carries no license.
-nukero_write_awg_notices() {
-    local repo_root="$1" tools="$2" goarch="$3" notices="$4"
+# Create the parent directory of an output file and print its absolute path. `go build` runs inside the
+# module directory: a relative path (the release passes dist/Nukero.app/...) would otherwise land there.
+_nukero_abs_output() {
+    local dir
+    mkdir -p "$(dirname "$1")" || return 1
+    dir="$(cd "$(dirname "$1")" && pwd)" || return 1
+    printf '%s/%s\n' "${dir}" "$(basename "$1")"
+}
+
+# Deterministic third-party notice file for a Go binary: <header>, the Go runtime license, then the license
+# texts of every linked non-main module. Fails if a linked module carries no license.
+# Usage: _nukero_write_go_notices <caller> <tools> <goarch> <module-dir> <notices> <header> <package> [list flags...]
+_nukero_write_go_notices() {
+    local caller="$1" tools="$2" goarch="$3" module_dir="$4" notices="$5" header="$6" package="$7"
+    shift 7
     local modules
-    modules="$(cd "${repo_root}/src/awg" && _nukero_awg_go "${tools}" "${goarch}" list -deps \
-        -f '{{with .Module}}{{if not .Main}}{{.Path}}@{{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/nukero-awg \
-        | LC_ALL=C sort -u)" || { echo "nukero_build_awg: go list failed" >&2; return 1; }
-    mkdir -p "$(dirname "${notices}")"
+    modules="$(set -o pipefail; cd "${module_dir}" && _nukero_go "${tools}" "${goarch}" list "$@" -deps \
+        -f '{{with .Module}}{{if not .Main}}{{.Path}}@{{.Version}} {{.Dir}}{{end}}{{end}}' "${package}" \
+        | LC_ALL=C sort -u)" || { echo "${caller}: go list failed" >&2; return 1; }
+    mkdir -p "$(dirname "${notices}")" || return 1
     local tmp="${notices}.tmp.$$"
     # A subshell, so a missing license ends only this block and the temp file is still removed.
     (
-        printf 'nukero-awg — third-party license notices\n'
-        printf 'The binary is built from src/awg and statically links the components below.\n\n'
-        printf '==== Go toolchain and standard library (%s) ====\n\n' "$(cat "${tools}/go/VERSION" 2>/dev/null | head -n 1)"
+        printf '%s\n\n' "${header}"
+        printf '==== Go toolchain and standard library (%s) ====\n\n' "$(head -n 1 "${tools}/go/VERSION" 2>/dev/null)"
         cat "${tools}/go/LICENSE"
         local line module dir found file
         while IFS= read -r line; do
@@ -210,7 +195,7 @@ nukero_write_awg_notices() {
                 cat "${file}"
             done < <(find "${dir}" -maxdepth 1 -type f \( -name 'LICENSE*' -o -name 'LICENCE*' -o -name 'COPYING*' -o -name 'NOTICE*' \) | LC_ALL=C sort)
             if [[ "${found}" -eq 0 ]]; then
-                echo "nukero_build_awg: module ${module} has no license file" >&2
+                echo "${caller}: module ${module} has no license file" >&2
                 exit 1
             fi
         done <<< "${modules}"
@@ -219,49 +204,53 @@ nukero_write_awg_notices() {
     mv -f "${tmp}" "${notices}"
 }
 
+# Build nukero-awg (src/awg) reproducibly with the pinned toolchain into <output>. With [notices], also
+# write the license texts of everything linked into it (Go runtime + each non-main module) to that file:
+# the binary ships amneziawg-go (MIT), gVisor (Apache-2.0) and golang.org/x (BSD), whose licenses require it.
+nukero_build_awg() {
+    local repo_root="$1" output="$2" notices="${3:-}"
+    local goarch tools
+    _nukero_go_target nukero_build_awg "${repo_root}" || return 1
+    output="$(_nukero_abs_output "${output}")" || return 1
+    if [[ -n "${notices}" ]]; then
+        notices="$(_nukero_abs_output "${notices}")" || return 1
+    fi
+    (
+        cd "${repo_root}/src/awg" || exit 1
+        _nukero_go "${tools}" "${goarch}" build -ldflags="-s -w -buildid=" -o "${output}" ./cmd/nukero-awg
+    ) || { echo "nukero_build_awg: go build failed" >&2; return 1; }
+    chmod 755 "${output}" || return 1
+    if [[ -n "${notices}" ]]; then
+        nukero_write_awg_notices "${repo_root}" "${tools}" "${goarch}" "${notices}" || return 1
+    fi
+}
+
+nukero_write_awg_notices() {
+    local repo_root="$1" tools="$2" goarch="$3" notices="$4"
+    _nukero_write_go_notices nukero_build_awg "${tools}" "${goarch}" "${repo_root}/src/awg" "${notices}" \
+        $'nukero-awg — third-party license notices\nThe binary is built from src/awg and statically links the components below.' \
+        ./cmd/nukero-awg
+}
+
 # Build minimal custom sing-box reproducibly from the Go module cache (ADR 0006):
 # downloads github.com/sagernet/sing-box@v<version> via `go mod download` with GOSUMDB enabled,
 # verifies its pinned h1: module hash, builds with minimal tags (with_gvisor,with_clash_api,...),
 # and optionally writes LICENSE + third-party Go module notices.
 nukero_build_singbox() {
-    local repo_root="$1"
-    local version="$2"
-    local expected_sum="$3"
-    local build_tags="$4"
-    local output="$5"
-    local license_out="${6:-}"
-    local notices_out="${7:-}"
-    local arch="${NUKERO_ARCH:-$(uname -m)}"
-    local goarch
-    case "${arch}" in
-        arm64) goarch="arm64" ;;
-        *) echo "nukero_build_singbox: unsupported architecture '${arch}'" >&2; return 1 ;;
-    esac
-    local tools
-    tools="$(nukero_ensure_build_tools_dir "${repo_root}")" || return 1
-    if [[ ! -x "${tools}/go/bin/go" ]]; then
-        echo "nukero_build_singbox: no Go toolchain in ${tools}; run scripts/fetch-build-tools.sh" >&2
-        return 1
-    fi
-
-    mkdir -p "$(dirname "${output}")" || return 1
-    output="$(cd "$(dirname "${output}")" && pwd)/$(basename "${output}")" || return 1
+    local repo_root="$1" version="$2" expected_sum="$3" build_tags="$4" output="$5"
+    local license_out="${6:-}" notices_out="${7:-}"
+    local goarch tools
+    _nukero_go_target nukero_build_singbox "${repo_root}" || return 1
+    output="$(_nukero_abs_output "${output}")" || return 1
     if [[ -n "${license_out}" ]]; then
-        mkdir -p "$(dirname "${license_out}")" || return 1
-        license_out="$(cd "$(dirname "${license_out}")" && pwd)/$(basename "${license_out}")" || return 1
+        license_out="$(_nukero_abs_output "${license_out}")" || return 1
     fi
     if [[ -n "${notices_out}" ]]; then
-        mkdir -p "$(dirname "${notices_out}")" || return 1
-        notices_out="$(cd "$(dirname "${notices_out}")" && pwd)/$(basename "${notices_out}")" || return 1
+        notices_out="$(_nukero_abs_output "${notices_out}")" || return 1
     fi
 
     local mod_json
-    mod_json="$(env -i \
-        HOME="${HOME}" PATH="${tools}/go/bin:/usr/bin:/bin" TMPDIR="${TMPDIR:-/tmp}" \
-        GOENV=off GOTOOLCHAIN=local GOWORK=off \
-        GOPROXY="https://proxy.golang.org,direct" GOSUMDB="sum.golang.org" \
-        GOPATH="${tools}/gopath" GOMODCACHE="${tools}/gomod" GOCACHE="${tools}/gocache" \
-        go mod download -json "github.com/sagernet/sing-box@v${version}")" || {
+    mod_json="$(_nukero_go "${tools}" "${goarch}" mod download -json "github.com/sagernet/sing-box@v${version}")" || {
         echo "nukero_build_singbox: go mod download failed for sing-box@v${version}" >&2
         return 1
     }
@@ -280,7 +269,7 @@ nukero_build_singbox() {
 
     (
         cd "${mod_dir}" || exit 1
-        _nukero_awg_go "${tools}" "${goarch}" build \
+        _nukero_go "${tools}" "${goarch}" build \
             -tags "${build_tags}" \
             -ldflags="-checklinkname=0 -s -w -buildid= -X github.com/sagernet/sing-box/constant.Version=${version}" \
             -o "${output}" ./cmd/sing-box
@@ -296,34 +285,17 @@ nukero_build_singbox() {
     fi
 
     if [[ -n "${notices_out}" ]]; then
-        local modules
-        modules="$(cd "${mod_dir}" && _nukero_awg_go "${tools}" "${goarch}" list -tags "${build_tags}" -deps \
-            -f '{{with .Module}}{{if not .Main}}{{.Path}}@{{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/sing-box \
-            | LC_ALL=C sort -u)" || { echo "nukero_build_singbox: go list failed" >&2; return 1; }
-        local tmp="${notices_out}.tmp.$$"
-        (
-            printf 'sing-box %s (Nukero custom build) — third-party license notices\n' "${version}"
-            printf 'Build tags: %s\n\n' "${build_tags}"
-            printf '==== Go toolchain and standard library (%s) ====\n\n' "$(head -n 1 "${tools}/go/VERSION" 2>/dev/null || true)"
-            cat "${tools}/go/LICENSE"
-            local line module dir file
-            while IFS= read -r line; do
-                [[ -n "${line}" ]] || continue
-                module="${line%% *}"
-                dir="${line#* }"
-                printf '\n==== %s ====\n\n' "${module}"
-                while IFS= read -r file; do
-                    [[ -n "${file}" ]] || continue
-                    if [[ "$(basename "${file}")" != LICENSE* ]]; then
-                        printf -- '-- %s --\n' "$(basename "${file}")"
-                    fi
-                    cat "${file}"
-                done < <(find "${dir}" -maxdepth 1 -type f \( -name 'LICENSE*' -o -name 'LICENCE*' -o -name 'COPYING*' -o -name 'NOTICE*' \) | LC_ALL=C sort)
-            done <<< "${modules}"
-        ) > "${tmp}" || { rm -f "${tmp}"; return 1; }
-        chmod 644 "${tmp}"
-        mv -f "${tmp}" "${notices_out}"
+        _nukero_write_go_notices nukero_build_singbox "${tools}" "${goarch}" "${mod_dir}" "${notices_out}" \
+            "sing-box ${version} (Nukero custom build) — third-party license notices"$'\n'"Build tags: ${build_tags}" \
+            ./cmd/sing-box -tags "${build_tags}" || return 1
     fi
+}
+
+# Copy one release Swift product into the payload, executable and without local symbols.
+_nukero_stage_swift_binary() {
+    cp "$1" "$2" || return 1
+    chmod 755 "$2" || return 1
+    strip -x "$2" 2>/dev/null || true
 }
 
 nukero_stage_backend_payload() {
@@ -375,12 +347,11 @@ nukero_stage_backend_payload() {
             --exclude='/src/awg/nukero-awg' --exclude='nukero-awg' \
             "${repo_root}/src" "${dest_dir}/"
     fi
+    local arch="${NUKERO_ARCH:-$(uname -m)}"
     if [[ -f "${repo_root}/src/nukero_exec.c" ]]; then
-        local arch="${NUKERO_ARCH:-$(uname -m)}"
         clang -Wall -Wextra -Werror -O2 -mmacosx-version-min=14.0 -arch "${arch}" -o "${dest_dir}/libexec/nukero-exec" "${repo_root}/src/nukero_exec.c"
     fi
     if [[ -f "${repo_root}/src/nukero_gid890_exec.c" ]]; then
-        local arch="${NUKERO_ARCH:-$(uname -m)}"
         clang -Wall -Wextra -Werror -O2 -mmacosx-version-min=14.0 -arch "${arch}" -o "${dest_dir}/libexec/nukero-gid890-exec" "${repo_root}/src/nukero_gid890_exec.c"
         chmod 755 "${dest_dir}/libexec/nukero-gid890-exec"
     fi
@@ -393,35 +364,40 @@ nukero_stage_backend_payload() {
     # are, through scripts/fetch-third-party.sh above.
     if [[ -n "${third_party}" ]]; then
         mkdir -p "${dest_dir}/third_party"
-        rsync -a --exclude='.DS_Store' --exclude='/python' --exclude='/LICENSES/CPython.LICENSE' "${third_party}/" "${dest_dir}/third_party/"
+        rsync -a --exclude='.DS_Store' "${third_party}/" "${dest_dir}/third_party/"
     fi
-    if [[ -n "${netwatch_bin}" && -f "${netwatch_bin}" ]]; then
-        cp "${netwatch_bin}" "${dest_dir}/libexec/nukero-netwatch"
-        chmod 755 "${dest_dir}/libexec/nukero-netwatch"
-        strip -x "${dest_dir}/libexec/nukero-netwatch" 2>/dev/null || true
+    # The CLI and the probe default to the ones built next to nukero-netwatch.
+    if [[ -n "${netwatch_bin}" ]]; then
+        [[ -n "${cli_bin}" ]] || cli_bin="$(dirname "${netwatch_bin}")/nukero-cli"
+        [[ -n "${probe_bin}" ]] || probe_bin="$(dirname "${netwatch_bin}")/nukero-probe"
     fi
-    if [[ -z "${cli_bin}" && -n "${netwatch_bin}" ]]; then
-        local sibling_cli
-        sibling_cli="$(dirname "${netwatch_bin}")/nukero-cli"
-        [[ -f "${sibling_cli}" ]] && cli_bin="${sibling_cli}"
+    if [[ -f "${netwatch_bin}" ]]; then
+        _nukero_stage_swift_binary "${netwatch_bin}" "${dest_dir}/libexec/nukero-netwatch" || return 1
     fi
-    if [[ -n "${cli_bin}" && -f "${cli_bin}" ]]; then
-        cp "${cli_bin}" "${dest_dir}/libexec/nukero-cli"
-        chmod 755 "${dest_dir}/libexec/nukero-cli"
-        strip -x "${dest_dir}/libexec/nukero-cli" 2>/dev/null || true
+    if [[ -f "${cli_bin}" ]]; then
+        _nukero_stage_swift_binary "${cli_bin}" "${dest_dir}/libexec/nukero-cli" || return 1
     fi
-    if [[ -z "${probe_bin}" && -n "${netwatch_bin}" ]]; then
-        local sibling_probe
-        sibling_probe="$(dirname "${netwatch_bin}")/nukero-probe"
-        [[ -f "${sibling_probe}" ]] && probe_bin="${sibling_probe}"
-    fi
-    if [[ -n "${probe_bin}" && -f "${probe_bin}" ]]; then
-        cp "${probe_bin}" "${dest_dir}/libexec/nukero-probe"
-        chmod 755 "${dest_dir}/libexec/nukero-probe"
-        strip -x "${dest_dir}/libexec/nukero-probe" 2>/dev/null || true
+    if [[ -f "${probe_bin}" ]]; then
+        _nukero_stage_swift_binary "${probe_bin}" "${dest_dir}/libexec/nukero-probe" || return 1
     fi
 
     nukero_compute_backend_hash "${repo_root}" > "${dest_dir}/backend.sha256"
+}
+
+# Install one file atomically: a temporary file next to the target gets its owner and mode first, then
+# replaces the target by rename. A running script or a mapped signed binary keeps its old inode, and an
+# interrupted install never leaves a half-written file. Run by install.sh as root.
+# Usage: nukero_install_file <owner:group> <mode> <source> <target>
+nukero_install_file() {
+    local owner="$1" mode="$2" src="$3" dst="$4" tmp
+    tmp="$(mktemp "$(dirname "${dst}")/.$(basename "${dst}").XXXXXX")" || return 1
+    # chown clears setuid bits, so the mode is set last.
+    if cp -f "${src}" "${tmp}" && chown "${owner}" "${tmp}" && chmod "${mode}" "${tmp}" && mv -f "${tmp}" "${dst}"; then
+        return 0
+    fi
+    rm -f "${tmp}"
+    echo "[!] Installation failed: ${dst}" >&2
+    return 1
 }
 
 # Install probes run before the installed revision is committed. Never print command output

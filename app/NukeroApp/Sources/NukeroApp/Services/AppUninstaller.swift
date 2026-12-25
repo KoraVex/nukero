@@ -84,10 +84,6 @@ public final class AppUninstaller {
         phase = .failed(Self.describeFailure(status: result.status, stderr: result.stderr))
     }
 
-    public func reset() {
-        if phase != .running { phase = .idle }
-    }
-
     nonisolated private static func runOsascript(_ args: [String]) -> (status: Int32, stderr: String) {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")

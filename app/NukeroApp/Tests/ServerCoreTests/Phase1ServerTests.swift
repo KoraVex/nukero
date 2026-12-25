@@ -12,7 +12,6 @@ private struct MockPhase1Prober: BypassProbing {
         if host == "priv.example.com" { return ["192.168.1.1"] }
         return ips
     }
-    func physicalDefaultInterface() -> String? { "en0" }
 }
 
 final class Phase1ServerTests: XCTestCase {

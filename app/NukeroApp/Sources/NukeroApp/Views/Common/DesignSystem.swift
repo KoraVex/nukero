@@ -15,12 +15,6 @@ public final class AppIconCache: @unchecked Sendable {
         iconCache.countLimit = 256
     }
 
-    internal var cachedExistsCount: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return existsCache.count
-    }
-
     public func exists(_ path: String) -> Bool {
         let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
@@ -508,40 +502,6 @@ public struct VGCopyButton: View {
         .onChange(of: valueToCopy) { copyID = nil }
         .help(helpText)
         .accessibilityLabel(isCopied ? L("Скопировано") : (label ?? helpText))
-    }
-}
-
-public struct VGUnsavedChangesBar: View {
-    let isApplying: Bool
-    let onDiscard: () -> Void
-    let onApply: () -> Void
-
-    public var body: some View {
-        VStack(spacing: 0) {
-            Divider().overlay(SakugaTheme.divider)
-            HStack(spacing: VGTokens.Spacing.gridGap) {
-                HStack(spacing: VGTokens.Spacing.inlineGap) {
-                    Circle()
-                        .fill(VGTokens.Colors.statusWarning)
-                        .frame(width: 7, height: 7)
-                        .accessibilityHidden(true)
-                    Text(L("Есть несохранённые изменения правил"))
-                        .font(VGTokens.Typography.bodyEmphasis)
-                        .foregroundStyle(VGTokens.Colors.textPrimary)
-                }
-
-                Spacer()
-
-                SakugaButton(L("Сбросить"), variant: .secondary, impact: .light, action: onDiscard)
-                    .disabled(isApplying)
-
-                SakugaButton(L("Применить изменения"), systemImage: "checkmark", variant: .primary, impact: .high, isLoading: isApplying, action: onApply)
-                    .disabled(isApplying)
-            }
-            .padding(.horizontal, VGTokens.Spacing.pagePadding)
-            .padding(.vertical, VGTokens.Spacing.cardPaddingCompact)
-            .background(VGTokens.Colors.statusWarning.opacity(0.08))
-        }
     }
 }
 

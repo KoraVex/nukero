@@ -437,10 +437,6 @@ public final class ServerFailoverController {
         }
     }
 
-    public func importVless(uri: String, activateImmediately: Bool) async -> Bool {
-        await importServer(text: uri, activateImmediately: activateImmediately)
-    }
-
     /// Replaces a profile's config in place; for the active server the backend re-activates it
     /// with rollback, so state and rules are refreshed like after an activation.
     public func replaceServerConfig(id: String, text: String) async -> Bool {
@@ -677,10 +673,6 @@ public final class ServerFailoverController {
         selectFastestTask?.cancel()
         selectFastestTask = nil
         isSelectingFastest = false
-    }
-
-    public func sortServersByPing() {
-        servers = ServerListSorting.sort(servers, mode: .latencyAsc, latencies: serverLatencies)
     }
 
     public func resetHealthIndicators() {

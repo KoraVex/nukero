@@ -9,7 +9,6 @@ import XCTest
 
 private struct MockPhase4Prober: BypassProbing {
     func resolveHostIPv4(_ host: String) -> [String] { ["203.0.113.77"] }
-    func physicalDefaultInterface() -> String? { "en0" }
 }
 
 final class Phase4AntiDPIHysteriaTests: XCTestCase {

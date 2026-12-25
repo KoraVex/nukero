@@ -7,7 +7,7 @@
 | Цель | Устанавливается как | Что делает |
 |---|---|---|
 | `NukeroApp` | `/Applications/Nukero.app` | SwiftUI-приложение и строка меню. Зависит **только** от `NukeroSchema`; с привилегированным бэкендом говорит через `PrivilegedBackendTransport` (сейчас `SudoCLIExecutor`, [ADR 0004](../adr/0004-privileged-backend-transport.md)). |
-| `NukeroCLI` | `/usr/local/bin/nukero` | Root-CLI: все изменения состояния системы (`on`, `off`, `server …`, `rules apply` и т. д.). |
+| `NukeroCLI` | `/usr/local/bin/nukero` | Root-CLI: все изменения состояния системы (`on`, `off`, `server …`, `rules apply` и т. д.). `main.swift` только разбирает первую команду; обработчики лежат по областям в `*Commands.swift`, общий ввод-вывод — в `CLISupport.swift`. |
 | `NukeroNetWatch` | `/usr/local/libexec/nukero-netwatch` | Фоновая служба: сон и смена сети (`SCDynamicStore`, `IOKit`), восстановление демонов, самовосстановление PF kill-switch, captive-пауза, автопереключение. Вызывает `LifecycleCore` и `ServerCore` напрямую ([ADR 0003](../adr/0003-direct-core-calls-in-netwatch.md)). |
 | `NukeroProbe` | `/usr/local/libexec/nukero-probe` | Процесс `nobody`. Для прямых проб получает GID 890. Подписки загружает в режиме `--no-bypass` без групп 888/889/890. |
 

@@ -36,7 +36,6 @@ public struct ManualServerDraft: Equatable, Sendable {
     /// Transports `ShareLinkParser.supportedTransports` builds settings for.
     public static let transports = ["tcp", "ws", "grpc", "xhttp", "httpupgrade"]
     public static let fingerprints = ["chrome", "firefox", "safari", "ios", "edge", "random"]
-    public static let flows = ["", "xtls-rprx-vision"]
     public static let xhttpModes = ["auto", "packet-up", "stream-up", "stream-one"]
     /// Ciphers `ShadowsocksURIParser.methods` accepts, in the order the form offers them.
     public static let shadowsocksMethods = [

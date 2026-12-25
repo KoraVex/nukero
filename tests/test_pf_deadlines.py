@@ -29,6 +29,7 @@ class PFDeadlines(unittest.TestCase):
         src = (ROOT / "src/nukero_exec.c").read_text()
         self.assertIn('execve("/sbin/pfctl"', src)
         src = src.replace('execve("/sbin/pfctl"', 'fake_exec("/sbin/pfctl"')
+        self.assertIn("#define PF_JOB_TIMEOUT_MS 5000\n", src)
         src = src.replace("PF_JOB_TIMEOUT_MS 5000", "PF_JOB_TIMEOUT_MS 150")
         with tempfile.TemporaryDirectory() as tmp:
             probe = Path(tmp) / "probe.c"

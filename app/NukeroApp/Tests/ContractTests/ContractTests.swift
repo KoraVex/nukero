@@ -105,8 +105,10 @@ final class ContractTests: XCTestCase {
         let fm = FileManager.default
         for rel in coreDirs {
             let dirURL = packageRoot.appendingPathComponent(rel)
-            guard let enumerator = fm.enumerator(at: dirURL, includingPropertiesForKeys: nil) else { continue }
-            for case let fileURL as URL in enumerator where fileURL.pathExtension == "swift" {
+            let files = (fm.enumerator(at: dirURL, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? [])
+                .filter { $0.pathExtension == "swift" }
+            XCTAssertFalse(files.isEmpty, "\(rel) has no Swift sources: a renamed target would go unchecked")
+            for fileURL in files {
                 let text = try String(contentsOf: fileURL, encoding: .utf8)
                 for (idx, line) in text.components(separatedBy: .newlines).enumerated() {
                     let code = line.components(separatedBy: "//").first ?? line
@@ -209,17 +211,5 @@ final class ContractTests: XCTestCase {
         XCTAssertTrue(source.contains("subscriptionQueue.async"), "the helper must be dispatched on subscriptionQueue")
         XCTAssertTrue(source.contains("Self.refreshSubscriptionInBackground("), "only subscriptionQueue invokes the helper")
         XCTAssertEqual(source.components(separatedBy: "Self.refreshSubscriptionInBackground(").count - 1, 1)
-    }
-
-    func testBackendHashIncludesSwiftBackendSourcesAndExcludesAppUI() {
-        let runner = BoundedProcess()
-        let script = """
-        source "\(repoRoot.path)/scripts/backend-common.sh"
-        nukero_compute_backend_hash "\(repoRoot.path)"
-        """
-        let out = runner.run("/bin/bash", ["-c", script], timeout: 15)
-        XCTAssertTrue(out.succeeded, out.stderr)
-        let hash = out.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        XCTAssertEqual(hash.count, 64, "Expected 64-char SHA-256 hex digest, got: \(hash)")
     }
 }

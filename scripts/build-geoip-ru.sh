@@ -56,7 +56,7 @@ case "${ARCH}" in
     *) echo "build-geoip-ru: unsupported architecture '${ARCH}'" >&2; exit 2 ;;
 esac
 TOOLS="$(nukero_ensure_build_tools_dir "${REPO_ROOT}")"
-(cd "${REPO_ROOT}/src/geoip" && _nukero_awg_go "${TOOLS}" "${GOARCH}" build -ldflags="-s -w -buildid=" \
+(cd "${REPO_ROOT}/src/geoip" && _nukero_go "${TOOLS}" "${GOARCH}" build -ldflags="-s -w -buildid=" \
     -o "${WORK}/rir-geoip" ./cmd/rir-geoip) || { echo "build-geoip-ru: go build failed" >&2; exit 1; }
 
 "${WORK}/rir-geoip" -in "${SNAPSHOT}" -cc "${RIR_COUNTRY}" -out "${WORK}/geoip-ru.json"

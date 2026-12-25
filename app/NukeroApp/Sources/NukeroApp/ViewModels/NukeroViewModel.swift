@@ -42,7 +42,6 @@ public final class NukeroViewModel {
     public var isKillSwitchArmed: Bool { protectionState.isKillSwitchArmed }
     public var isTunnelRecovering: Bool { presentation == .recovering }
     public var isTogglingPower: Bool { protectionState.isTogglingPower }
-    public var isResolvingExitIP: Bool { protectionState.isResolvingExitIP }
 
     // Navigation & UI Messages
     public var requestedNavigationSection: NavigationSection? = nil
@@ -65,7 +64,6 @@ public final class NukeroViewModel {
 
     // Services & Timers
     @ObservationIgnored let service: NukeroService
-    @ObservationIgnored private var cancellables: Set<AnyCancellable> = []
     @ObservationIgnored var nativeProbeCancellable: AnyCancellable?
     @ObservationIgnored var periodicSyncCancellable: AnyCancellable?
     @ObservationIgnored var healthProbeCancellable: AnyCancellable?

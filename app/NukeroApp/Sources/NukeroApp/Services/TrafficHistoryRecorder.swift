@@ -56,10 +56,6 @@ public struct TrafficHistoryStore: Sendable {
         }
     }
 
-    public func delete() {
-        try? FileManager.default.removeItem(at: fileURL)
-    }
-
     private func setAside() {
         let fm = FileManager.default
         let corrupt = fileURL.appendingPathExtension("corrupt")
@@ -135,10 +131,6 @@ public final class TrafficHistoryRecorder {
                 self.changeCursor(change)
             }
         }
-    }
-
-    public static var isEnabled: Bool {
-        UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
     }
 
     public func statusDidChange(protectionActive: Bool, singboxPid: Int?, serverId: String?) {

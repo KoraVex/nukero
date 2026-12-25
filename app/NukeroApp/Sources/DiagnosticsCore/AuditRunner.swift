@@ -106,7 +106,6 @@ public enum AuditRunner {
         includeHumanText: Bool = false,
         paths: NukeroPaths = .system,
         runner: CommandRunner = BoundedProcess(),
-        prober: BypassProbing? = nil,
         isRoot: Bool = (geteuid() == 0),
         env: [String: String] = ProcessInfo.processInfo.environment,
         probeBinaryPath: String? = nil,

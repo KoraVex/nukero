@@ -65,8 +65,11 @@ class TestNetwatchRotation(unittest.TestCase):
         path = os.path.join(PROJECT_ROOT, "app/NukeroApp/Sources/NetWatchCore/NetWatchLogRotation.swift")
         with open(path, encoding="utf-8") as f:
             src = f.read()
-        self.assertIn("0o640", src)
-        self.assertNotIn("0o644", src)
+        # The mode ceiling lives in CoreRuntime.LogRotation; netwatch must not rotate on its own.
+        self.assertIn("LogRotation.rotateInPlaceIfNeeded(", src)
+        self.assertNotIn("0o6", src)
+        with open(os.path.join(PROJECT_ROOT, "app/NukeroApp/Sources/NukeroSchema/NukeroPaths.swift"), encoding="utf-8") as f:
+            self.assertRegex(f.read(), r"logMaxMode\b[^\n]*= 0o640")
 
 
 if __name__ == "__main__":

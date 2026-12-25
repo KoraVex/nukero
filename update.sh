@@ -229,15 +229,9 @@ export NUKERO_THIRD_PARTY_DIR
 STAGING_ROOT=""
 STAGED_APP=""
 BACKEND_STAGE_ROOT=""
-SYNC_BACKUP_APP=""
-SYNC_NEW_APP=""
-SYNC_SWAP_COMPLETED=0
 
 cleanup() {
-    if [[ "${SYNC_SWAP_COMPLETED}" -eq 0 && -n "${SYNC_BACKUP_APP}" && ! -d "${TARGET_APP}" && -d "${SYNC_BACKUP_APP}" ]]; then
-        mv "${SYNC_BACKUP_APP}" "${TARGET_APP}" 2>/dev/null || true
-    fi
-    [[ -n "${SYNC_NEW_APP}" ]] && rm -rf "${SYNC_NEW_APP}" 2>/dev/null || true
+    nukero_recover_app_swap
     [[ -n "${BACKEND_STAGE_ROOT}" ]] && rm -rf "${BACKEND_STAGE_ROOT}" || true
     [[ -n "${STAGING_ROOT}" ]] && rm -rf "${STAGING_ROOT}" || true
 }
@@ -362,28 +356,7 @@ if [[ "${NEEDS_FRONTEND_UPDATE}" -eq 1 ]]; then
         STAGING_ROOT=""
         echo "NUKERO_RELAUNCH_SCHEDULED"
     else
-        SYNC_BACKUP_APP="/Applications/.Nukero.app.old.$$"
-        SYNC_NEW_APP="/Applications/.Nukero.app.new.$$"
-        rm -rf "${SYNC_NEW_APP}" "${SYNC_BACKUP_APP}"
-        if ! cp -R "${STAGED_APP}" "${SYNC_NEW_APP}" || [[ ! -x "${SYNC_NEW_APP}/Contents/MacOS/NukeroApp" ]]; then
-            echo "[!] Failed to copy staged app bundle into ${SYNC_NEW_APP}; keeping existing ${TARGET_APP}." >&2
-            exit 1
-        fi
-        if [[ -d "${TARGET_APP}" ]]; then
-            mv "${TARGET_APP}" "${SYNC_BACKUP_APP}"
-        fi
-        if mv "${SYNC_NEW_APP}" "${TARGET_APP}"; then
-            SYNC_SWAP_COMPLETED=1
-            SYNC_NEW_APP=""
-            rm -rf "${SYNC_BACKUP_APP}"
-            SYNC_BACKUP_APP=""
-        else
-            if [[ -d "${SYNC_BACKUP_APP}" ]]; then
-                mv "${SYNC_BACKUP_APP}" "${TARGET_APP}" || true
-                SYNC_BACKUP_APP=""
-            fi
-            exit 1
-        fi
+        nukero_swap_app_bundle "${STAGED_APP}" "${TARGET_APP}"
         # A running app keeps its launch-time version in memory: left alone, it would compare GitHub
         # releases against that stale version (and could offer a rollback), so restart it as well.
         if [[ "${RELAUNCH}" -eq 1 ]] || pgrep -x NukeroApp >/dev/null 2>&1; then
