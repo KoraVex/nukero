@@ -10,7 +10,4 @@ public struct FallbackBypassProber: BypassProbing, Sendable {
         BypassProbeClient().resolveHostIPv4(host)
     }
 
-    public func physicalDefaultInterface() -> String? {
-        nil
-    }
 }

@@ -8,7 +8,6 @@ import XCTest
 
 private struct OfflineTLSProber: BypassProbing {
     func resolveHostIPv4(_ host: String) -> [String] { ["203.0.113.10"] }
-    func physicalDefaultInterface() -> String? { "en0" }
 }
 
 /// Xray 26.11.9 removed `tlsSettings.allowInsecure: true` (hard error at `run` and `-test`).

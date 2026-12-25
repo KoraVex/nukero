@@ -11,7 +11,6 @@ private final class URLMapProber: BypassProbing, @unchecked Sendable {
     var fetched: [String] = []
 
     func resolveHostIPv4(_ host: String) -> [String] { ["203.0.113.10"] }
-    func physicalDefaultInterface() -> String? { "en0" }
 
     func fetchSubscriptionViaUnprivilegedWorker(
         url: String, userAgent: SubscriptionUserAgent, extraHeaders: [(String, String)], timeout: TimeInterval

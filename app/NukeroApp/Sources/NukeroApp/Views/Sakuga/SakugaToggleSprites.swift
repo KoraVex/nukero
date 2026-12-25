@@ -35,7 +35,6 @@ public enum SakugaToggleSprites {
     public static let targetWidth = 212
     public static let targetHeight = 230
     public static let columns = 8
-    public static let fps: Double = 30.0
     public static let onSequence: [Int] = Array(0..<43)
     public static let offSequence: [Int] = Array((0...11).reversed())
 

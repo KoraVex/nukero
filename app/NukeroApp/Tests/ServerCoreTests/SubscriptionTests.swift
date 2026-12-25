@@ -15,7 +15,6 @@ private final class MockSubscriptionProber: BypassProbing, @unchecked Sendable {
     }
 
     func resolveHostIPv4(_ host: String) -> [String] { ["203.0.113.10"] }
-    func physicalDefaultInterface() -> String? { "en0" }
 
     func fetchSubscriptionViaUnprivilegedWorker(
         url: String,

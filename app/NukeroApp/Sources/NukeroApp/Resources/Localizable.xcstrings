@@ -593,22 +593,6 @@
         }
       }
     },
-    "%@м %@с" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@m %@s"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@分 %@秒"
-          }
-        }
-      }
-    },
     "%@с" : {
       "localizations" : {
         "en" : {
@@ -2394,22 +2378,6 @@
         }
       }
     },
-    "Есть несохранённые изменения правил" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "There are unsaved rule changes"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "有未保存的规则更改"
-          }
-        }
-      }
-    },
     "Загрузка" : {
       "localizations" : {
         "en" : {
@@ -3644,22 +3612,6 @@
         }
       }
     },
-    "Не удалось обновить nukero/egress" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Could not update nukero/egress"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法更新 nukero/egress"
-          }
-        }
-      }
-    },
     "Не удалось обновить бэкенд" : {
       "localizations" : {
         "en" : {
@@ -4040,22 +3992,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法解压发布压缩包"
-          }
-        }
-      }
-    },
-    "Не удалось синхронизировать DNS" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Could not sync DNS"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法同步 DNS"
           }
         }
       }
@@ -6285,22 +6221,6 @@
         }
       }
     },
-    "Применить изменения" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apply changes"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "应用更改"
-          }
-        }
-      }
-    },
     "Применить новую конфигурацию сервера?" : {
       "localizations" : {
         "en" : {
@@ -6553,22 +6473,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服务器返回空响应"
-          }
-        }
-      }
-    },
-    "Путь процесса не определён" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Process path unknown"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法确定进程路径"
           }
         }
       }

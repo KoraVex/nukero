@@ -167,14 +167,6 @@ public final class NukeroService {
         }
     }
 
-    public func syncDns() async throws {
-        let result = await executor.execute(arguments: ["dns-sync"], timeout: 20.0)
-        if !result.isSuccess {
-            let details = result.stderr.isEmpty ? result.stdout : result.stderr
-            throw NukeroError.commandFailed(Self.sanitizeCLIError(details, fallback: L("Не удалось синхронизировать DNS")))
-        }
-    }
-
     public func pauseProtection(seconds: Int = 300) async throws -> Date {
         let allowed = (seconds == 900) ? "900" : "300"
         let result = await executor.execute(arguments: ["pause", allowed], timeout: 30.0)
@@ -296,7 +288,7 @@ public final class NukeroService {
     // MARK: - Server Update (via stdin)
     public func updateServer(xrayConfigText: String) async throws -> String {
         guard let data = xrayConfigText.data(using: .utf8),
-              let _ = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+              (try? JSONSerialization.jsonObject(with: data)) is [String: Any] else {
             throw NukeroError.invalidConfig(L("Введенный текст не является валидным JSON"))
         }
 
@@ -898,14 +890,6 @@ public final class NukeroService {
         guard result.isSuccess else {
             let details = result.stderr.isEmpty ? result.stdout : result.stderr
             throw NukeroError.commandFailed(Self.sanitizeCLIError(details, fallback: L("Не удалось сохранить порядок запасных серверов")))
-        }
-    }
-
-    public func syncPfEgress() async throws {
-        let result = await executor.execute(arguments: ["server", "sync-pf"], timeout: 25.0)
-        if !result.isSuccess {
-            let details = result.stderr.isEmpty ? result.stdout : result.stderr
-            throw NukeroError.commandFailed(Self.sanitizeCLIError(details, fallback: L("Не удалось обновить nukero/egress")))
         }
     }
 

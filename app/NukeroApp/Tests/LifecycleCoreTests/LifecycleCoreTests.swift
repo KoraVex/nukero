@@ -56,9 +56,6 @@ private struct StubProber: BypassProbing {
         return resolveHostIPv4(hostname)
     }
 
-    func physicalDefaultInterface() -> String? {
-        iface
-    }
 }
 
 final class LifecycleCoreTests: XCTestCase {

@@ -439,8 +439,7 @@ public struct DashboardView: View {
 
     private var internetCard: some View {
         DashboardInternetCard(
-            isProtectionActive: vm.isProtectionActive,
-            reduceMotion: reduceMotion
+            isProtectionActive: vm.isProtectionActive
         ) {
             vm.requestedNavigationSection = .traffic
         }
@@ -708,7 +707,6 @@ public struct DashboardView: View {
 /// into separate subviews so 1 Hz speed ticks don't re-diff the session app breakdown.
 private struct DashboardInternetCard: View {
     let isProtectionActive: Bool
-    let reduceMotion: Bool
     let onOpenTraffic: () -> Void
 
     var body: some View {

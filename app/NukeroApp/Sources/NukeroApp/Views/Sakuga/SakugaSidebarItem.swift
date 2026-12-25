@@ -4,7 +4,6 @@ import SwiftUI
 struct SakugaSidebarItem: View {
     let section: NavigationSection
     let isSelected: Bool
-    let isCalm: Bool
     /// Short attention badge (e.g. days left on a subscription); `nil` hides it.
     var badge: String? = nil
     let action: (CGRect) -> Void

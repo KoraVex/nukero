@@ -161,10 +161,6 @@ public enum Launchctl {
         _ = runner.run(binary, [subcmd, serviceTarget], timeout: 10)
     }
 
-    public static func bootout(service: String, timeout: TimeInterval = 15, runner: CommandRunner = BoundedProcess()) {
-        _ = runner.run(binary, ["bootout", service], timeout: timeout)
-    }
-
     public static func startOrRestart(
         service: String,
         plistPath: String,

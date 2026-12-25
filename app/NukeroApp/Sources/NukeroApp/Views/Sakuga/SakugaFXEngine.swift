@@ -646,9 +646,4 @@ public final class SakugaFXEngine {
         sfx(isError ? .don : .zuza, x: cx - 24, y: cy - 44, size: 108, rot: -0.1, style: .dotted)
         wob(x: cx + hw + 6, y: cy, dir: 1)
     }
-
-    public func triggerToastHide(rect: CGRect) {
-        guard !isCalm else { return }
-        puff(x: rect.midX, y: rect.midY, n: 4, size: 8, life: 0.45)
-    }
 }

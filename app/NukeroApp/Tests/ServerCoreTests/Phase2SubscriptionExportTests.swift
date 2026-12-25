@@ -14,7 +14,6 @@ private final class MockPhase2Prober: BypassProbing, @unchecked Sendable {
     }
 
     func resolveHostIPv4(_ host: String) -> [String] { ["203.0.113.10"] }
-    func physicalDefaultInterface() -> String? { "en0" }
 
     func fetchSubscriptionViaUnprivilegedWorker(
         url: String,
@@ -180,7 +179,7 @@ final class Phase2SubscriptionExportTests: XCTestCase {
         let applied = try ServerStore.load(paths: paths)
         XCTAssertNil(applied["pendingConfigRevision"])
         XCTAssertEqual(applied["appliedConfigRevision"], revision)
-        let list = try ServerCommands.listServers(paths: paths, prober: prober)
+        let list = try ServerCommands.listServers(paths: paths)
         let alphaView = list.first(where: { $0["id"]?.stringValue == alphaId })
         XCTAssertEqual(alphaView?["orphaned"]?.boolValue, true)
         XCTAssertEqual(alphaView?["isActive"]?.boolValue, true)

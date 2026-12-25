@@ -4,17 +4,10 @@ import Foundation
 /// kept on the view model so views keep a single entry point.
 extension NukeroViewModel {
     // Forwarded Domain State (kept as computed properties for View compatibility)
-    public var isApplyingRules: Bool { rulesStore.isApplyingRules }
     public var rules: UserRules {
         get { rulesStore.rules }
         set { rulesStore.rules = newValue }
     }
-    public var hasUnappliedChanges: Bool {
-        get { rulesStore.hasUnappliedChanges }
-        set { rulesStore.hasUnappliedChanges = newValue }
-    }
-    public var lastAppliedRules: UserRules { rulesStore.lastAppliedRules }
-
     public var isRunningAudit: Bool { diagnosticsController.isRunningAudit }
     public var auditReport: AuditReport? { diagnosticsController.auditReport }
     public var lastAudit: AuditSummary? { diagnosticsController.lastAudit }
@@ -25,7 +18,6 @@ extension NukeroViewModel {
     public var pauseEndDate: Date? { pauseController.pauseEndDate }
     public var isTogglingPause: Bool { pauseController.isTogglingPause }
     public var isPauseActive: Bool { pauseController.isPauseActive }
-    public var menuBarPauseText: String? { pauseController.menuBarPauseText }
 
     public var servers: [ServerProfile] {
         get { serverFailoverController.servers }
@@ -79,9 +71,6 @@ extension NukeroViewModel {
     public func cancelSelectFastest() {
         serverFailoverController.cancelSelectFastest()
     }
-    public var tunnelHealthOk: Bool? { serverFailoverController.tunnelHealthOk }
-    public var tunnelLatencyMs: Int? { serverFailoverController.tunnelLatencyMs }
-    public var lastHealthCheckAt: Date? { serverFailoverController.lastHealthCheckAt }
     public var autoFailoverEnabled: Bool { serverFailoverController.autoFailoverEnabled }
     public var isFailoverAvailable: Bool { serverFailoverController.isFailoverAvailable }
     public var isSavingFailoverSetting: Bool { serverFailoverController.isSavingFailoverSetting }
@@ -143,14 +132,6 @@ extension NukeroViewModel {
         await rulesStore.loadRules()
     }
 
-    public func applyChanges() async {
-        await rulesStore.applyChanges()
-    }
-
-    public func discardChanges() {
-        rulesStore.discardChanges()
-    }
-
     /// Adds an app rule and applies it at once (the Apps tab has no «Применить» bar).
     public func addApp(name: String, bundlePath: String, action: RuleAction = .proxy) {
         guard !rules.apps.contains(where: { $0.bundlePath == bundlePath }) else {
@@ -166,37 +147,10 @@ extension NukeroViewModel {
         await rulesStore.commitApps(apps)
     }
 
-    public var isApplyingApps: Bool { rulesStore.isApplyingApps }
-    public var isApplyingSites: Bool { rulesStore.isApplyingSites }
-
     /// Applies the given sections of `next` at once (sites/presets/DNS/IP, apps, or both).
     @discardableResult
     public func commitRules(_ next: UserRules, sections: Set<RulesSection>) async -> Bool {
         await rulesStore.commit(next, sections: sections)
-    }
-
-    public func removeApp(at indexSet: IndexSet) {
-        rulesStore.removeApp(at: indexSet)
-    }
-
-    public func removeApp(id: String) {
-        rulesStore.removeApp(id: id)
-    }
-
-    public func addDomain(input: String, action: RuleAction = .proxy) {
-        rulesStore.addDomain(input: input, action: action)
-    }
-
-    public func removeDomain(id: String) {
-        rulesStore.removeDomain(id: id)
-    }
-
-    public func removeDomain(at indexSet: IndexSet) {
-        rulesStore.removeDomain(at: indexSet)
-    }
-
-    public func sanitizeDomain(_ input: String) -> String {
-        rulesStore.sanitizeDomain(input)
     }
 
     nonisolated public static func canonicalProcessTarget(from processPath: String) -> (name: String, path: String) {
@@ -211,14 +165,6 @@ extension NukeroViewModel {
         RulesStore.rootDomain(from: host)
     }
 
-    public func upsertDomainRule(domain input: String, action: RuleAction, applyImmediately: Bool = true) async {
-        await rulesStore.upsertDomainRule(domain: input, action: action, applyImmediately: applyImmediately)
-    }
-
-    public func upsertAppRule(processPath: String, action: RuleAction, applyImmediately: Bool = true) async {
-        await rulesStore.upsertAppRule(processPath: processPath, action: action, applyImmediately: applyImmediately)
-    }
-
     // MARK: - Server Profiles & Failover (Delegated)
     public func updateServerConfig(jsonText: String) async -> Bool {
         await serverFailoverController.updateServerConfig(jsonText: jsonText)
@@ -226,10 +172,6 @@ extension NukeroViewModel {
 
     public func loadServers(force: Bool = false) async {
         await serverFailoverController.loadServers(force: force)
-    }
-
-    public func importVless(uri: String, activateImmediately: Bool) async -> Bool {
-        await serverFailoverController.importVless(uri: uri, activateImmediately: activateImmediately)
     }
 
     public func importServer(text: String, name: String? = nil, activateImmediately: Bool) async -> Bool {
@@ -276,10 +218,6 @@ extension NukeroViewModel {
 
     public func pingAllServers(silent: Bool = false) async {
         await serverFailoverController.pingAllServers(silent: silent)
-    }
-
-    public func sortServersByPing() {
-        serverFailoverController.sortServersByPing()
     }
 
     public func setAutoFailback(_ enabled: Bool) async {

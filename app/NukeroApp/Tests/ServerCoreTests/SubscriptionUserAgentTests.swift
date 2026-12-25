@@ -12,7 +12,6 @@ private final class UARecordingProber: BypassProbing, @unchecked Sendable {
     init(_ result: Result<SubscriptionFetchResult, Error>) { fetchResult = result }
 
     func resolveHostIPv4(_ host: String) -> [String] { ["203.0.113.10"] }
-    func physicalDefaultInterface() -> String? { "en0" }
 
     func fetchSubscriptionViaUnprivilegedWorker(
         url: String,

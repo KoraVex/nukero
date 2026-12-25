@@ -815,7 +815,6 @@ public enum SubscriptionCommands {
             return ips
         }
 
-        func physicalDefaultInterface() -> String? { base.physicalDefaultInterface() }
 
         func resolveIPv4DirectViaGID890(hostname: String, dnsServers: [String], timeout: TimeInterval) -> [String] {
             base.resolveIPv4DirectViaGID890(hostname: hostname, dnsServers: dnsServers, timeout: timeout)

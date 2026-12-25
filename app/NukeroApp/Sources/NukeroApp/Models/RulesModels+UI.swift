@@ -9,12 +9,4 @@ extension RuleAction {
         case .block: return L("Блок")
         }
     }
-
-    public var iconName: String {
-        switch self {
-        case .proxy: return "shield.fill"
-        case .direct: return "arrow.triangle.turn.up.right.diamond.fill"
-        case .block: return "xmark.octagon.fill"
-        }
-    }
 }

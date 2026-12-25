@@ -34,7 +34,6 @@ private final class StubDiagRunner: CommandRunner, @unchecked Sendable {
 
 private struct StubDiagProber: BypassProbing {
     func resolveHostIPv4(_ host: String) -> [String] { ["203.0.113.10"] }
-    func physicalDefaultInterface() -> String? { "en0" }
 }
 
 final class DiagnosticsCoreTests: XCTestCase {
@@ -337,7 +336,6 @@ final class DiagnosticsCoreTests: XCTestCase {
                 includeHumanText: true,
                 paths: paths,
                 runner: runner,
-                prober: StubDiagProber(),
                 isRoot: true,
                 env: [:],
                 probeBinaryPath: "/usr/local/bin/nukero",

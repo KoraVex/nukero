@@ -45,9 +45,6 @@ private struct FakeProber: BypassProbing {
         resolved[host] ?? FallbackBypassProber().resolveHostIPv4(host)
     }
 
-    func physicalDefaultInterface() -> String? {
-        iface
-    }
 }
 
 final class StateCoreTests: XCTestCase {

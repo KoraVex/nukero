@@ -130,26 +130,6 @@ public final class RulesStore {
         return succeeded
     }
 
-    public func addApp(name: String, bundlePath: String, action: RuleAction = .proxy) {
-        guard !rules.apps.contains(where: { $0.bundlePath == bundlePath }) else {
-            onToast(L("Приложение уже добавлено"), true)
-            return
-        }
-        let newRule = AppRule(name: name, bundlePath: bundlePath, action: action, enabled: true)
-        rules.apps.append(newRule)
-        hasUnappliedChanges = true
-    }
-
-    public func removeApp(at indexSet: IndexSet) {
-        rules.apps.remove(atOffsets: indexSet)
-        hasUnappliedChanges = true
-    }
-
-    public func removeApp(id: String) {
-        rules.apps.removeAll(where: { $0.id == id })
-        hasUnappliedChanges = true
-    }
-
     public func addDomain(input: String, action: RuleAction = .proxy) {
         let cleaned = sanitizeDomain(input)
         guard Self.isValidDomainHost(cleaned) else {
@@ -164,16 +144,6 @@ public final class RulesStore {
 
         let newRule = DomainRule(domain: cleaned, action: action, enabled: true)
         rules.domains.append(newRule)
-        hasUnappliedChanges = true
-    }
-
-    public func removeDomain(id: String) {
-        rules.domains.removeAll(where: { $0.id == id })
-        hasUnappliedChanges = true
-    }
-
-    public func removeDomain(at indexSet: IndexSet) {
-        rules.domains.remove(atOffsets: indexSet)
         hasUnappliedChanges = true
     }
 
@@ -309,45 +279,5 @@ public final class RulesStore {
         let registrableLabelCount = isCompoundSuffix ? 3 : 2
         guard parts.count > registrableLabelCount else { return nil }
         return parts.suffix(registrableLabelCount).joined(separator: ".")
-    }
-
-    public func upsertDomainRule(domain input: String, action: RuleAction, applyImmediately: Bool = true) async {
-        let cleaned = sanitizeDomain(input)
-        guard Self.isValidDomainHost(cleaned) else {
-            onToast(L("Некорректный домен для правила: %@", "\(input)"), true)
-            return
-        }
-
-        if let idx = rules.domains.firstIndex(where: { $0.domain.caseInsensitiveCompare(cleaned) == .orderedSame }) {
-            rules.domains[idx].action = action
-            rules.domains[idx].enabled = true
-        } else {
-            rules.domains.append(DomainRule(domain: cleaned, action: action, enabled: true))
-        }
-        hasUnappliedChanges = true
-
-        if applyImmediately {
-            await applyChanges()
-        }
-    }
-
-    public func upsertAppRule(processPath: String, action: RuleAction, applyImmediately: Bool = true) async {
-        let target = Self.canonicalProcessTarget(from: processPath)
-        guard !target.path.isEmpty else {
-            onToast(L("Путь процесса не определён"), true)
-            return
-        }
-
-        if let idx = rules.apps.firstIndex(where: { $0.bundlePath == target.path }) {
-            rules.apps[idx].action = action
-            rules.apps[idx].enabled = true
-        } else {
-            rules.apps.append(AppRule(name: target.name, bundlePath: target.path, action: action, enabled: true))
-        }
-        hasUnappliedChanges = true
-
-        if applyImmediately {
-            await applyChanges()
-        }
     }
 }

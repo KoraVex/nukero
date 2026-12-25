@@ -35,8 +35,7 @@ public enum ServerCommands {
     // MARK: - List
 
     public static func listServers(
-        paths: NukeroPaths = .system,
-        prober: BypassProbing? = nil
+        paths: NukeroPaths = .system
     ) throws -> [JSONValue] {
         let store = try ServerStore.load(paths: paths)
         let activeId = store["activeId"]?.stringValue ?? ""
@@ -191,11 +190,6 @@ public enum ServerCommands {
         public let expect: ActivationExpectation?
     }
 
-    public static func parseActivationRequest(rawInput: String, fromStdin: Bool) throws -> (serverId: String, origin: String) {
-        let full = try parseActivationRequestFull(rawInput: rawInput, fromStdin: fromStdin)
-        return (full.serverId, full.origin)
-    }
-
     /// Current values of every field an automatic switch was decided on (same definitions as netwatch).
     public static func currentActivationState(paths: NukeroPaths = .system, store: [String: JSONValue]) -> ActivationExpectation {
         let desiredRaw = (try? String(contentsOfFile: paths.desiredStatePath, encoding: .utf8)) ?? ""
@@ -216,7 +210,7 @@ public enum ServerCommands {
         )
     }
 
-    public static func parseActivationRequestFull(rawInput: String, fromStdin: Bool) throws -> ActivationRequest {
+    public static func parseActivationRequest(rawInput: String, fromStdin: Bool) throws -> ActivationRequest {
         let serverId: String
         let origin: String
         var expect: ActivationExpectation?
@@ -304,7 +298,7 @@ public enum ServerCommands {
         let origin: String
         let expect: ActivationExpectation?
         do {
-            let request = try parseActivationRequestFull(rawInput: rawInput, fromStdin: fromStdin)
+            let request = try parseActivationRequest(rawInput: rawInput, fromStdin: fromStdin)
             (serverId, origin, expect) = (request.serverId, request.origin, request.expect)
         } catch {
             return .error("\(error)")
@@ -365,8 +359,7 @@ public enum ServerCommands {
 
     public static func deleteServer(
         rawId: String,
-        paths: NukeroPaths = .system,
-        prober: BypassProbing? = nil
+        paths: NukeroPaths = .system
     ) -> CommandOutput {
         let serverId = rawId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !serverId.isEmpty && serverId.count <= 128 else {
@@ -995,8 +988,7 @@ public enum ServerCommands {
 
     private static func renameServer(
         _ request: [String: JSONValue],
-        paths: NukeroPaths,
-        prober: BypassProbing?
+        paths: NukeroPaths
     ) -> CommandOutput {
         let serverId = (request["id"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !serverId.isEmpty && serverId.count <= 128 else {
@@ -1330,7 +1322,7 @@ public enum ServerCommands {
         }
 
         if isRenameRequest(obj) {
-            return renameServer(obj, paths: paths, prober: prober)
+            return renameServer(obj, paths: paths)
         }
         if isReplaceRequest(obj) {
             return replaceServer(obj, paths: paths, runner: runner, prober: prober, pollIntervalSec: pollIntervalSec)

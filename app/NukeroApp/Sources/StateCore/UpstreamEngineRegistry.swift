@@ -214,15 +214,4 @@ public enum UpstreamEngineRegistry {
         }
         return (false, "Could not confirm launchctl bootout for \(svc)")
     }
-
-    public static func killEngineProcesses(paths: NukeroPaths = .system, runner: CommandRunner = BoundedProcess()) {
-        for eng in UpstreamEngineKind.allCases {
-            let s = spec(for: eng, paths: paths)
-            _ = runner.run("/usr/bin/pkill", ["-9", "-x", s.processName], timeout: 5)
-        }
-    }
-
-    public static func engineBinaryAvailable(_ engine: UpstreamEngineKind, paths: NukeroPaths = .system) -> Bool {
-        FileManager.default.fileExists(atPath: spec(for: engine, paths: paths).binaryPath)
-    }
 }

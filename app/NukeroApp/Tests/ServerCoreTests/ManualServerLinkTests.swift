@@ -6,7 +6,6 @@ import XCTest
 
 private struct ManualLinkProber: BypassProbing {
     func resolveHostIPv4(_ host: String) -> [String] { ["203.0.113.10"] }
-    func physicalDefaultInterface() -> String? { "en0" }
 }
 
 /// Every link the «Вручную» form builds must survive the real backend parser unchanged, so a

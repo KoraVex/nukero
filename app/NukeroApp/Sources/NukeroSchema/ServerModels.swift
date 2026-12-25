@@ -187,8 +187,6 @@ public struct ImportServerResponse: Codable, Sendable {
     }
 }
 
-public typealias ImportVlessResponse = ImportServerResponse
-
 /// Answer of `nukero server update --stdin` with an `{"id", "name"}` rename.
 public struct RenameServerResponse: Codable, Sendable {
     public let status: String

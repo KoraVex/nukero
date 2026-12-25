@@ -278,7 +278,6 @@ public struct MainContainerView: View {
         }
     }
 
-
     private func updateButton(_ notice: UpdateNotice, compact: Bool) -> some View {
         Button {
             showingUpdateSheet = true
@@ -322,7 +321,6 @@ public struct MainContainerView: View {
         SakugaSidebarItem(
             section: section,
             isSelected: selectedSection == section,
-            isCalm: isCalm,
             badge: section == .server ? serversBadge : nil
         ) { rect in
             guard selectedSection != section else { return }
@@ -453,15 +451,14 @@ public struct MainContainerView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
-            // Floating Toast (offset above VGUnsavedChangesBar when visible)
+            // Floating Toast
             if let toast = vm.toastMessage {
                 ToastView(message: toast, isError: vm.toastIsError)
-                    .padding(.bottom, vm.hasUnappliedChanges ? 76 : VGTokens.Spacing.sectionGap)
+                    .padding(.bottom, VGTokens.Spacing.sectionGap)
                     .transition(VGTokens.Motion.toastTransition(reduceMotion: reduceMotion))
             }
         }
         .animation(VGTokens.Motion.snappy(reduceMotion: reduceMotion), value: vm.toastMessage)
-        .animation(VGTokens.Motion.snappy(reduceMotion: reduceMotion), value: vm.hasUnappliedChanges)
     }
 
     /// While the window is visually visible and protection is on, keep the `/connections` stream

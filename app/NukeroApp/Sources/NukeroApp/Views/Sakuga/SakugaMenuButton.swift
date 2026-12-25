@@ -146,24 +146,6 @@ private struct SakugaRightClickCatcher: NSViewRepresentable {
     }
 }
 
-/// The «⋯» trigger used on cards: a dim ellipsis in a thin rounded frame.
-public struct SakugaEllipsisLabel: View {
-    var framed: Bool = true
-    public init(framed: Bool = true) { self.framed = framed }
-
-    public var body: some View {
-        Image(systemName: "ellipsis")
-            .font(.system(size: 13, weight: .heavy))
-            .foregroundStyle(SakugaTheme.dim)
-            .frame(width: 30, height: 30)
-            .overlay {
-                if framed {
-                    RoundedRectangle(cornerRadius: 9).strokeBorder(SakugaTheme.divider, lineWidth: 1.5)
-                }
-            }
-    }
-}
-
 /// A checkmark-or-blank icon for single-choice rows, so titles stay aligned.
 public struct SakugaMenuCheck: View {
     let isOn: Bool

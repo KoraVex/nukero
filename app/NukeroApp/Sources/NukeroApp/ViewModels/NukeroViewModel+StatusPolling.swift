@@ -311,7 +311,7 @@ extension NukeroViewModel {
                 recovering: protectionState.isTunnelRecovering
             )
             self.lastPeriodicSyncAt = Date()
-            reloadServersIfActiveChanged(statusActiveId: newStatus.activeServerId, fast: fast)
+            reloadServersIfActiveChanged(statusActiveId: newStatus.activeServerId)
             serverFailoverController?.applyBackendFailover(newStatus.failover)
             pauseController.setPauseEndDate(activePauseEnd)
             TrafficMonitorService.shared.configure(url: newStatus.clashApiUrl, secret: newStatus.clashApiSecret)
@@ -344,7 +344,7 @@ extension NukeroViewModel {
 
     /// Re-reads the server list when the active server was switched outside the app, so the
     /// cards, the «Активен» badge and the exit card name the server that actually runs.
-    private func reloadServersIfActiveChanged(statusActiveId: String?, fast: Bool) {
+    private func reloadServersIfActiveChanged(statusActiveId: String?) {
         guard let controller = serverFailoverController,
               Self.isServerListStale(statusActiveId: statusActiveId, listedActiveId: controller.activeServer?.id),
               let statusActiveId,

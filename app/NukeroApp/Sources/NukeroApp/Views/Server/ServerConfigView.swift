@@ -31,7 +31,6 @@ public struct ServerConfigView: View {
     @State private var groupHeights: [String: CGFloat] = [:]
     @State private var slamWord: (id: String, text: String)? = nil
     @State private var groupsMemo = GroupsMemo()
-    @Environment(\.sakugaFX) private var fx
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("sakugaQuietMode") private var quietMode: Bool = false
 

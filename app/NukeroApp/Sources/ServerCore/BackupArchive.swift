@@ -210,7 +210,6 @@ public enum BackupArchive {
     /// Resolves nothing: restore validation must never touch the network.
     struct OfflineProber: BypassProbing {
         func resolveHostIPv4(_ host: String) -> [String] { [] }
-        func physicalDefaultInterface() -> String? { nil }
     }
 
     /// Hand out ascending indices. Once an error arrives all smaller indices

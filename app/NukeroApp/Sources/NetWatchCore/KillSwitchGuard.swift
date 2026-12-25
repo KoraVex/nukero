@@ -33,11 +33,6 @@ public protocol KillSwitchGuardHost: AnyObject {
     func rearmKillSwitch() -> KillSwitchRearm
     func log(_ message: String)
     func notify(title: String, message: String)
-    var isLowPowerMode: Bool { get }
-}
-
-public extension KillSwitchGuardHost {
-    var isLowPowerMode: Bool { false }
 }
 
 public struct KillSwitchGuardPolicy: Equatable {

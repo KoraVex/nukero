@@ -26,15 +26,6 @@ public enum AuditProbe {
         /// No route / address to reach the destination (e.g. no IPv6 uplink): not attributable to PF.
         case noRoute = "noroute"
 
-        fileprivate var rank: Int {
-            switch self {
-            case .reached: return 3
-            case .noReply: return 2
-            case .noRoute: return 1
-            case .notSent: return 0
-            }
-        }
-
         public var exitCode: Int32 {
             switch self {
             case .reached: return 0
@@ -124,10 +115,6 @@ public enum AuditProbe {
         return combine(outcomes)
     }
 
-    public static func tcpConnect(host: String, port: Int, timeoutMs: Int32 = 1500) -> Bool {
-        tcpProbe(host: host, port: port, timeoutMs: timeoutMs) == .reached
-    }
-
     /// Attempt a direct UDP DNS query to `ip:port` and wait for any reply within `timeoutMs`.
     public static func udpDNSProbe(ip: String, port: Int = 53, timeoutMs: Int32 = 1000) -> Outcome {
         guard (1...65535).contains(port) else { return .notSent }
@@ -163,10 +150,6 @@ public enum AuditProbe {
             return recv(sock, base, raw.count, 0)
         }
         return n > 0 ? .reached : .noReply
-    }
-
-    public static func udpDNSQuery(ip: String, port: Int = 53, timeoutMs: Int32 = 1000) -> Bool {
-        udpDNSProbe(ip: ip, port: port, timeoutMs: timeoutMs) == .reached
     }
 
     /// Snapshot sandbox proxy/browser/TZ environment variables as JSON (for Check 10).

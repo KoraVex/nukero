@@ -6,7 +6,6 @@ import XCTest
 
 private struct MockHappProber: BypassProbing {
     func resolveHostIPv4(_ host: String) -> [String] { ["203.0.113.10"] }
-    func physicalDefaultInterface() -> String? { "en0" }
 }
 
 final class HappLinkImportTests: XCTestCase {

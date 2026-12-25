@@ -63,15 +63,6 @@ public final class LaunchAtLoginManager: @unchecked Sendable {
         }
     }
 
-    @discardableResult
-    public func setEnabled(_ enabled: Bool) -> Bool {
-        do {
-            return try updateEnabled(enabled)
-        } catch {
-            return isEnabled()
-        }
-    }
-
     private func installLaunchAgent(at targetURL: URL, appPath: String?) throws {
         let launchAgentsDir = targetURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: launchAgentsDir, withIntermediateDirectories: true)

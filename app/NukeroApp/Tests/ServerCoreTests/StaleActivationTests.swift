@@ -92,10 +92,10 @@ final class StaleActivationTests: XCTestCase {
     }
 
     func testRequestWithoutExpectationStillParses() throws {
-        let plain = try ServerCommands.parseActivationRequestFull(rawInput: #"{"id":"b","origin":"failover"}"#, fromStdin: true)
+        let plain = try ServerCommands.parseActivationRequest(rawInput: #"{"id":"b","origin":"failover"}"#, fromStdin: true)
         XCTAssertNil(plain.expect)
         XCTAssertEqual(plain.origin, "failover")
-        let withExpect = try ServerCommands.parseActivationRequestFull(rawInput: try request(try current()), fromStdin: true)
+        let withExpect = try ServerCommands.parseActivationRequest(rawInput: try request(try current()), fromStdin: true)
         XCTAssertEqual(withExpect.expect, try current())
     }
 }
