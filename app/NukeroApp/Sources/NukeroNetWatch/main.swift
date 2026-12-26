@@ -788,7 +788,7 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
 
 signal(SIGPIPE, SIG_IGN)
 
-// `nukero-netwatch sysnet …`: one-shot system DNS / PF egress tool for the Python CLI.
+// `nukero-netwatch sysnet …`: one-shot system DNS / PF egress tool; install.sh probes it before replacing the daemon.
 let cliArguments = Array(CommandLine.arguments.dropFirst())
 if cliArguments.first == "sysnet" {
     let result = SysNetCLI.main(Array(cliArguments.dropFirst()))

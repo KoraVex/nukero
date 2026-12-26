@@ -2,7 +2,7 @@
 # ==============================================================================
 # install.sh - Complete Unified Installer for Nukero on macOS
 # Architecture:
-#   Headless sing-box (TUN + DoT/DoH) + Dedicated nukero-xray (VLESS xhttp/Reality)
+#   Headless sing-box (TUN + DoH) + one upstream engine (nukero-xray or nukero-awg)
 #   + System-wide Fail-Closed Packet Filter (PF) Kill-Switch
 # ==============================================================================
 set -euo pipefail

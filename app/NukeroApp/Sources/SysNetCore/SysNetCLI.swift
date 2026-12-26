@@ -1,6 +1,6 @@
 import Foundation
 
-/// `nukero-netwatch sysnet …`: entry used by the Python CLI (root, under its state lock).
+/// `nukero-netwatch sysnet …`: manual one-shot entry (root). Nukero itself calls `SystemDNS` and `PFEgress` in process (ADR 0003).
 ///
 ///     sysnet dns sync    --managed <ip> --backup <path>
 ///     sysnet dns restore --managed <ip> --backup <path>

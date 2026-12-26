@@ -109,7 +109,7 @@ if [[ -n "${TOKEN}" ]]; then
     if [[ -z "${prs}" ]]; then
         row "Dependabot PRs" "-" "?" error "gh pr list -R KoraVex/nukero"
     elif (( prs > 0 )); then
-        row "Dependabot PRs" "-" "${prs} open" update "review, run §3, merge"
+        row "Dependabot PRs" "-" "${prs} open" update "review, run the CONTRIBUTING checks, merge"
     else
         row "Dependabot PRs" "-" "0 open" ok "-"
     fi

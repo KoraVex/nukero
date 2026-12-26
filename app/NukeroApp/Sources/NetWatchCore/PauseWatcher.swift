@@ -171,7 +171,7 @@ public protocol PauseWatcherHost: AnyObject {
     func readPauseSnapshot() -> PauseSnapshot?
     func clockSample() -> PauseClockSample
     func probeCaptivePortalSuccess(timeout: TimeInterval) -> Bool
-    /// Invokes `/usr/local/bin/nukero on` and returns its exit code (`0` = success).
+    /// Turns protection on in process (ADR 0003) if `expectedToken` still owns the pause; `0` = success.
     func runRearmOn(expectedToken: String, timeout: TimeInterval) -> Int32
     /// Clears `pause_until` and `pause_token` under `StateLock` if `expectedToken` still matches.
     func clearPauseFilesAfterFailure(expectedToken: String)

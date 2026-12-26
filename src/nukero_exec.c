@@ -1,5 +1,5 @@
 /*
- * nukero_exec.c - High-security, fail-closed setuid launcher for Nukero 2.0
+ * nukero_exec.c - High-security, fail-closed setuid launcher for Nukero
  *
  * Guarantees:
  * 1. Strict Fail-Closed (3-point verification):
