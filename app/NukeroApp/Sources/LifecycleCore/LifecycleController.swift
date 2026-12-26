@@ -928,10 +928,29 @@ public enum LifecycleController {
                     return LifecycleOutput(exitCode: 1, stderr: jsonError(captiveRes.error))
                 }
 
+                // The captive profile is open: without both files nothing would end the pause.
+                func rollBack(_ reason: String) -> LifecycleOutput {
+                    PauseStateStore.clearPauseState(paths: paths, killWatcher: true, runner: runner)
+                    let restored = turnOnLocked(
+                        force: true,
+                        paths: paths,
+                        runner: runner,
+                        prober: prober,
+                        portChecker: portChecker,
+                        sleepFn: sleepFn
+                    )
+                    let outcome = restored.exitCode == 0 ? "protection restored" : "protection could not be fully restored"
+                    return LifecycleOutput(exitCode: 1, stderr: jsonError("Fail-closed: \(reason); \(outcome)"))
+                }
+
                 let pauseUntil = Int(nowProvider()) + seconds
                 let pauseToken = randomHexToken(byteCount: 16)
-                try AtomicFile.writeText("\(pauseUntil)\n", to: paths.pauseUntilFile, mode: 0o644)
-                try AtomicFile.writeText("\(pauseToken)\n", to: paths.pauseTokenFile, mode: 0o644)
+                do {
+                    try AtomicFile.writeText("\(pauseUntil)\n", to: paths.pauseUntilFile, mode: 0o644)
+                    try AtomicFile.writeText("\(pauseToken)\n", to: paths.pauseTokenFile, mode: 0o644)
+                } catch {
+                    return rollBack("could not save the pause timer (\(error))")
+                }
                 // ADR 0002: never create pause_watcher.pid; clean up any stale legacy PID file.
                 if FileManager.default.fileExists(atPath: paths.pauseWatcherPidFile) {
                     try? FileManager.default.removeItem(atPath: paths.pauseWatcherPidFile)
@@ -940,19 +959,7 @@ public enum LifecycleController {
                 // Post-verify netwatch is still running; rollback fail-closed if it died.
                 let postStatus = DaemonStatusReader.getNetwatchProcessStatus(runner: runner)
                 if !postStatus.running {
-                    PauseStateStore.clearPauseState(paths: paths, killWatcher: true, runner: runner)
-                    _ = turnOnLocked(
-                        force: true,
-                        paths: paths,
-                        runner: runner,
-                        prober: prober,
-                        portChecker: portChecker,
-                        sleepFn: sleepFn
-                    )
-                    return LifecycleOutput(
-                        exitCode: 1,
-                        stderr: jsonError("Fail-closed: nukero-netwatch stopped during pause setup; protection restored")
-                    )
+                    return rollBack("nukero-netwatch stopped during pause setup")
                 }
 
                 let watcherPidVal: JSONValue = postStatus.pid.map { .int(Int64($0)) } ?? .null

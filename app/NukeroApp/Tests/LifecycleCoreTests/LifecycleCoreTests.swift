@@ -796,6 +796,41 @@ final class LifecycleCoreTests: XCTestCase {
         XCTAssertEqual(DesiredState.read(paths: paths), .on)
     }
 
+    /// `pause_until` alone stops both the pause watcher (it needs the token) and the kill-switch guard,
+    /// so a half-written pause must be undone instead of leaving the open captive profile loaded.
+    func testPauseRollsBackWhenPauseFilesCannotBeWritten() throws {
+        let dir = try makeTempDir()
+        let paths = NukeroPaths.under(root: dir.path)
+        try writeSampleStore(paths: paths)
+        // A directory in place of the token file makes its atomic rename fail after `pause_until` is written.
+        try FileManager.default.createDirectory(atPath: paths.pauseTokenFile, withIntermediateDirectories: true)
+        let runner = defaultOnRunner(paths: paths)
+        let baseHandler = runner.handler
+        runner.handler = { path, args, timeout in
+            if (path as NSString).lastPathComponent == "launchctl" && args == ["print", "system/com.nukero.netwatch"] {
+                return CommandOutput(status: 0, stdout: "state = running\npid = 555\n")
+            }
+            return baseHandler?(path, args, timeout) ?? CommandOutput(status: 0, stdout: "")
+        }
+
+        let out = LifecycleController.pause(
+            seconds: 300,
+            paths: paths,
+            runner: runner,
+            prober: StubProber(),
+            isRoot: true,
+            portChecker: { _, _, _ in true },
+            nowProvider: { 1_700_000_000 },
+            sleepFn: { _ in }
+        )
+        XCTAssertEqual(out.exitCode, 1)
+        XCTAssertTrue(out.stderr.contains("protection restored"), out.stderr)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: paths.pauseUntilFile))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: paths.pauseTokenFile))
+        let pfCalls = runner.calls.filter { $0.path == paths.pfBootScriptPath }.map { $0.args.first ?? "" }
+        XCTAssertEqual(pfCalls, ["captive", "on"])
+    }
+
     func testPauseWatcherNoopReturnsZero() {
         let out = LifecycleController.pauseWatcherNoop()
         XCTAssertEqual(out.exitCode, 0)

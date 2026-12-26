@@ -341,13 +341,16 @@ func runServer(_ args: [String]) throws -> Int32 {
 }
 
 func runBackup(_ args: [String]) throws -> Int32 {
+    let usage = "Usage: nukero backup <export|restore> --stdin"
     guard let sub = args.first else {
-        throw CLIError.usage("Usage: nukero backup <export|restore> --stdin")
+        throw CLIError.usage(usage)
     }
-    let rest = Array(args.dropFirst())
-    let useStdin = rest.contains("--stdin")
-    guard useStdin else {
-        throw CLIError.usage("Usage: nukero backup \(sub) --stdin")
+    if sub == "--help" || sub == "-h" {
+        print(usage)
+        return 0
+    }
+    guard args.dropFirst().contains("--stdin") else {
+        throw CLIError.usage(usage)
     }
     switch sub {
     case "export":
@@ -359,6 +362,6 @@ func runBackup(_ args: [String]) throws -> Int32 {
         let out = BackupArchive.restoreBackup(rawInput: rawInput)
         return try emitServerOutcome(out, pretty: !out.isError)
     default:
-        throw CLIError.usage("Usage: nukero backup <export|restore> --stdin")
+        throw CLIError.usage(usage)
     }
 }
