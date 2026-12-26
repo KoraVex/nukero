@@ -58,6 +58,32 @@ class TestPFSyntax(unittest.TestCase):
             source = f.read()
         self.assertIn("to <lan_networks> port { 53, 853 }", source)
 
+    def test_packets_of_unknown_group_cannot_leave_the_sandbox(self):
+        """The kernel sometimes cannot attribute a packet to a socket; its group is then "unknown" and the
+        `group 888` rejects do not match. Such packets must be dropped before the group-less lo0/utun99
+        passes. Compared after pfctl's optimizer, which silently removes rules it finds redundant."""
+        pf_conf_path = os.path.join(PROJECT_ROOT, "src", "pf", "nukero.pf.conf")
+        res = subprocess.run(["pfctl", "-n", "-v", "-f", pf_conf_path], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        lines = [l.strip() for l in res.stdout.splitlines() if l.strip().startswith(("pass", "block", "anchor"))]
+
+        def idx(text):
+            self.assertIn(text, lines)
+            return lines.index(text)
+
+        # "drop" (an app hit by the miss retransmits) and SYN only (picked-up connections survive).
+        tunnel = [idx("block drop out quick on utun99 proto tcp all group = unknown flags S/SA"),
+                  idx("block drop out quick on utun99 proto udp all group = unknown")]
+        happ = [idx(f"block drop out quick on lo0 {af} proto tcp from any to {ip} port = {port} "
+                    "group = unknown flags S/SA")
+                for af, ip in (("inet", "127.0.0.1"), ("inet6", "::1")) for port in (10808, 10809)]
+        self.assertLess(max(tunnel), idx("pass quick on utun99 all flags any keep state"))
+        self.assertLess(max(happ), idx("pass quick on lo0 all flags any keep state"))
+        # No group-less pass may let the tunnel or a Happ port be reached before the guards.
+        for line in lines[:max(tunnel + happ)]:
+            if line.startswith("pass"):
+                self.assertIn("group = ", line)
+
     def test_coredevice_ula_tunnel_is_private_scoped(self):
         """Xcode <-> iPhone (CoreDevice/remotepairingd) talks over utunN tunnels addressed from
         fd00::/8 (ULA). The pass must stay ULA-to-ULA, off utun99, after sandbox rejects and
