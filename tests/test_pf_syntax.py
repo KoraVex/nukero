@@ -84,6 +84,51 @@ class TestPFSyntax(unittest.TestCase):
             if line.startswith("pass"):
                 self.assertIn("group = ", line)
 
+    @staticmethod
+    def expanded(name):
+        """Rules after pfctl's optimizer, which silently removes rules it finds redundant."""
+        path = os.path.join(PROJECT_ROOT, "src", "pf", name)
+        res = subprocess.run(["pfctl", "-n", "-v", "-f", path], capture_output=True, text=True)
+        assert res.returncode == 0, res.stderr
+        return [l.strip() for l in res.stdout.splitlines() if l.strip().startswith(("pass", "block", "anchor"))]
+
+    def test_lan_pass_drops_unknown_group_first(self):
+        """Measured on macOS 27.0.1: under connection load a GID 888 SYN reaches the LAN pass with group "unknown"."""
+        lines = self.expanded("nukero.pf.conf")
+        lan = "on ! utun99 inet proto {} from <lan_networks> to <lan_networks>"
+        for proto, flags in (("tcp", " flags S/SA"), ("udp", "")):
+            guard = f"block drop out quick {lan.format(proto)} group = unknown{flags}"
+            self.assertIn(guard, lines)
+            passes = [i for i, l in enumerate(lines) if l.startswith("pass out quick " + lan.format(proto))]
+            self.assertTrue(passes)
+            self.assertLess(lines.index(guard), min(passes))
+
+    def test_sandbox_cannot_inherit_the_state_of_another_app(self):
+        """A packet that matches a state skips the rules: with `keep state` a GID 888 socket on another app's
+        source port passed 15 of 15 times, on utun99 (UDP) and to LAN hosts (UDP and TCP)."""
+        lines = self.expanded("nukero.pf.conf")
+        udp = lines.index("pass quick on utun99 proto udp all no state")
+        self.assertLess(udp, lines.index("pass quick on utun99 all flags any keep state"))
+        lan = "on ! utun99 inet proto {} from <lan_networks> to <lan_networks>"
+        for rule in (f"pass out quick {lan.format('tcp')}", f"pass out quick {lan.format('udp')}",
+                     f"pass in quick {lan.format('udp')}"):
+            found = [l for l in lines if l.startswith(rule)]
+            self.assertEqual(found, [rule + " no state"])
+
+    def test_captive_profile_closes_unknown_group_icmp_and_states(self):
+        lines = self.expanded("nukero-captive.pf.conf")
+        general = lines.index("pass out quick all no state")
+        self.assertEqual(general, len(lines) - 1)
+        for guard in ("block drop out quick proto tcp all group = unknown flags S/SA",
+                      "block drop out quick proto udp all group = unknown",
+                      "block return out quick inet proto icmp all",
+                      "block return out quick inet6 proto ipv6-icmp all icmp6-type echoreq"):
+            self.assertIn(guard, lines)
+        # Only link-local IPv6 may pass before the guards: PF cannot attribute fe80:: sockets of any app.
+        for line in lines[lines.index("block drop out quick all group = 890") + 1:general]:
+            if line.startswith("pass") and "on lo0" not in line:
+                self.assertRegex(line, r"^pass out quick inet6 from fe80::/10 to (fe80::/10|ff02::/16) no state$")
+
     def test_coredevice_ula_tunnel_is_private_scoped(self):
         """Xcode <-> iPhone (CoreDevice/remotepairingd) talks over utunN tunnels addressed from
         fd00::/8 (ULA). The pass must stay ULA-to-ULA, off utun99, after sandbox rejects and
