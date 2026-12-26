@@ -95,6 +95,10 @@ func runLogs(_ args: [String]) throws -> Int32 {
 /// lives only in `/var/run/nukero/reference_ip.json` (0600, valid for the current network, 1 h).
 func runReference(_ args: [String]) throws -> Int32 {
     let usage = "Usage: nukero reference <acquire --yes | clear> [--json]"
+    if args.first == "--help" || args.first == "-h" {
+        print(usage)
+        return 0
+    }
     guard let action = args.first, action == "acquire" || action == "clear" else {
         throw CLIError.usage(usage)
     }

@@ -18,6 +18,25 @@ final class ContractTests: XCTestCase {
             .deletingLastPathComponent() // repo root
     }
 
+    /// `--help` of every documented command prints its own usage and changes nothing.
+    func testEveryCLICommandAnswersHelp() throws {
+        let cli = Bundle(for: Self.self).bundleURL.deletingLastPathComponent().appendingPathComponent("nukero-cli").path
+        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: cli), "nukero-cli is not built next to the tests")
+        let runner = BoundedProcess()
+        for command in ["status", "test", "on", "off", "pause", "dns-sync", "resume-if-expired", "failover", "lan",
+                        "reference", "rules", "explain", "logs", "server", "backup", "run", "shell", "watch"] {
+            for flag in ["--help", "-h"] {
+                let out = runner.run(cli, [command, flag], timeout: 10)
+                XCTAssertEqual(out.status, 0, "\(command) \(flag): \(out.stderr)")
+                XCTAssertTrue(out.stdout.hasPrefix("Usage: nukero \(command)"), "\(command) \(flag): \(out.stdout)")
+                XCTAssertFalse(out.stdout.contains(flag), "\(command) \(flag) echoes the flag: \(out.stdout)")
+            }
+        }
+        let unknown = runner.run(cli, ["backup", "bogus"], timeout: 10)
+        XCTAssertEqual(unknown.status, 2)
+        XCTAssertTrue((unknown.stdout + unknown.stderr).contains("<export|restore>"), unknown.stderr)
+    }
+
     func testTargetDependencyGraphBoundaries() throws {
         let scratch = FileManager.default.temporaryDirectory
             .appendingPathComponent("nukero-dump-\(UUID().uuidString)", isDirectory: true)

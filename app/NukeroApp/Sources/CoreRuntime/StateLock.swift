@@ -4,7 +4,7 @@ import NukeroSchema
 
 /// Re-entrant (per-thread), non-blocking exclusive `flock` with bounded timeout and inode verification.
 ///
-/// Interoperates 1:1 with Python's `acquire_state_lock()` on the same `state.lock` file.
+/// Shared by the CLI and nukero-netwatch through the same `state.lock` file.
 /// Body is strictly synchronous (`rethrows`) so GCD thread hops cannot break thread-local depth.
 public enum StateLock {
     public enum LockError: Error, Equatable, CustomStringConvertible {
