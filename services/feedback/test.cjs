@@ -53,3 +53,12 @@ assert.equal(send(undefined, 5), 200)
 available = false
 assert.notEqual(send('b'.repeat(32)), 200)
 assert.deepEqual([charges, mail, rows.length, locked], [2, 2, 3, false])
+
+// Arrays stringify to valid keys and IDs, but are not valid field types.
+available = true
+const valid = { schema: 1, kind: 'feedback', installId: '1'.repeat(36), appVersion: '1', rating: 5 }
+for (const key of ['kind', 'installId']) {
+  const contents = JSON.stringify({ ...valid, [key]: [valid[key]] })
+  assert.equal(ctx.doPost({ postData: { contents } }).status, 400)
+}
+assert.deepEqual([charges, mail, rows.length, locked], [2, 2, 3, false])
