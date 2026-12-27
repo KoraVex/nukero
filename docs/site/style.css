@@ -35,6 +35,8 @@ body {
   font: 500 17px/1.55 "Rounded M+", "Hiragino Maru Gothic ProN", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased; overflow-x: clip;
 }
+/* Hiragino draws Cyrillic full-width: without this, Russian text is spaced out until the web font loads. */
+body:lang(ru) { font-family: "Rounded M+", system-ui, sans-serif; }
 h1, h2, h3, p, ol, ul { margin: 0; padding: 0; }
 ol, ul { list-style: none; }
 h2 { font-weight: 900; font-size: clamp(32px, 4.4vw, 56px); line-height: 1.08; letter-spacing: -.02em; text-wrap: balance; }
