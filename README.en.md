@@ -42,8 +42,6 @@ Apple Silicon · macOS 14+ · No Terminal or developer tools required. You need 
 
 See [manual verification](SECURITY.md#manual-downloads) for independent checks of [GitHub assets](https://github.com/KoraVex/nukero/releases/latest).
 
-The 1.6.0 ZIP requires macOS 15. For macOS 14, use 1.6.1 or later.
-
 ### What you get
 
 - **Protection during outages.** Packet Filter rules remain active when the app is closed. With protection enabled and no pause, a background service normally checks PF every 15 seconds. Recovery can take longer. If PF is disabled externally, direct traffic may escape before recovery.
