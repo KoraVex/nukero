@@ -188,6 +188,12 @@ extension NukeroAppTests {
             stderr: "\u{1B}[31m[!] Error: Unsupported sing-box version\u{1B}[0m\n\n"
         )
         XCTAssertTrue(failed.hasSuffix("[!] Error: Unsupported sing-box version"), failed)
+        // osascript adds its script offsets and its own exit status, which reads like a launchctl code.
+        let wrapped = GitHubReleaseUpdater.describeInstallFailure(
+            status: 1,
+            stderr: "180:229: execution error: [!] Installation failed: bootstrap com.nukero.netwatch (1)\n"
+        )
+        XCTAssertTrue(wrapped.hasSuffix(": [!] Installation failed: bootstrap com.nukero.netwatch"), wrapped)
         XCTAssertTrue(GitHubReleaseUpdater.describeInstallFailure(status: 7, stderr: "").contains("код 7"))
     }
 

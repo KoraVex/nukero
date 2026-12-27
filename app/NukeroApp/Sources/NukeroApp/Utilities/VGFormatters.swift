@@ -91,6 +91,17 @@ public enum VGFormatters {
         return regex.stringByReplacingMatches(in: text, range: range, withTemplate: "")
     }
 
+    /// Removes what `osascript` adds around the text of a failed `do shell script`: the leading
+    /// `180:229: execution error: ` and the trailing ` (1)`, its own exit status.
+    public static func stripOsascriptWrapper(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let prefix = trimmed.range(of: #"^(\d+:\d+: )?execution error: "#, options: .regularExpression) else {
+            return text
+        }
+        return String(trimmed[prefix.upperBound...])
+            .replacingOccurrences(of: #"\s*\(-?\d+\)$"#, with: "", options: .regularExpression)
+    }
+
     private static let isoFractional: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

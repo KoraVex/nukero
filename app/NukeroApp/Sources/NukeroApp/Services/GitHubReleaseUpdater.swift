@@ -298,6 +298,8 @@ public final class GitHubReleaseUpdater {
     links=$(find "$app" ! -type d ! -type f -print)
     [[ -z "$links" ]] || exit 3
     codesign --verify --strict --deep -R="$2" "$app"
+    # The private copy is verified: drop the browser's quarantine, or launchd rejects the daemons.
+    xattr -dr com.apple.quarantine "$app" 2>/dev/null || true
     backend="$app/Contents/Resources/backend"
     shift 2
     for component in "$@"; do
@@ -401,7 +403,7 @@ public final class GitHubReleaseUpdater {
         if stderr.contains("-128") || stderr.localizedCaseInsensitiveContains("User canceled") {
             return L("Установка отменена — подтверждение администратора не получено.")
         }
-        let lastLine = VGFormatters.stripANSI(stderr)
+        let lastLine = VGFormatters.stripOsascriptWrapper(VGFormatters.stripANSI(stderr))
             .split(separator: "\n")
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .last(where: { !$0.isEmpty })

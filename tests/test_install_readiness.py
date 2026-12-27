@@ -95,12 +95,38 @@ launchctl() {
     case "$1" in
         bootout) return 36 ;;
         print) [[ "$(grep -c print calls)" -ge 3 ]] && return 113; return 0 ;;
-        bootstrap) [[ "$(grep -c bootstrap calls)" -gt "$failures" ]] || return 37 ;;
+        bootstrap) [[ "$(grep -c bootstrap calls)" -gt "$failures" ]] || {
+            echo "Bootstrap failed: 5: Input/output error" >&2
+            echo "Try re-running the command as root for richer errors." >&2
+            return 5; } ;;
     esac
 }
 rc=0; nukero_reload_service com.nukero.awg x.plist || rc=$?
 tr '\n' ' ' < calls; exit "$rc"
 ''', "test", str(COMMON), tmp, str(bootstrap_failures)], capture_output=True, text=True, timeout=20)
+
+    def test_installed_files_lose_browser_quarantine(self):
+        """launchd refuses a quarantined plist, and cp (even -X) carries the attribute over."""
+        for blocked in (False, True):
+            with self.subTest(blocked=blocked), tempfile.TemporaryDirectory() as tmp:
+                src, dst = Path(tmp, "src.plist"), Path(tmp, "dst.plist")
+                src.write_text("payload")
+                subprocess.run(["/usr/bin/xattr", "-w", "com.apple.quarantine",
+                                "01c3;65a00000;Safari;", str(src)], check=True)
+                stub = 'xattr() { [[ "$1" == -d ]] || /usr/bin/xattr "$@"; }; ' if blocked else ""
+                result = subprocess.run(
+                    ["/bin/bash", "-c", 'set -euo pipefail; source "$1"; ' + stub +
+                     'nukero_install_file "$(id -un):$(id -gn)" 644 "$2" "$3"',
+                     "test", str(COMMON), str(src), str(dst)], capture_output=True, text=True, timeout=20)
+                if blocked:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("quarantine", result.stderr)
+                    self.assertFalse(dst.exists())
+                    continue
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(dst.read_text(), "payload")
+                left = subprocess.run(["/usr/bin/xattr", str(dst)], capture_output=True, text=True).stdout
+                self.assertNotIn("com.apple.quarantine", left)
 
     def test_reload_waits_for_the_old_job_and_retries(self):
         result = self.reload(1)
@@ -108,7 +134,9 @@ tr '\n' ' ' < calls; exit "$rc"
         self.assertEqual(result.stdout.split(), ["bootout", "print", "print", "print", "bootstrap", "bootstrap"])
         result = self.reload(9)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("bootstrap com.nukero.awg", result.stderr)
+        # The app shows only the last line, so launchd's own reason must be on it.
+        self.assertEqual(result.stderr.strip().splitlines()[-1],
+                         "[!] Installation failed: bootstrap com.nukero.awg: Bootstrap failed: 5: Input/output error")
 
     def test_failures_are_bounded_and_name_the_step(self):
         for failure in ("bootstrap", "kickstart", "dns", "port", "hang", "crash"):
