@@ -11,7 +11,7 @@ public struct AppsManagementView: View {
     @State private var pickerRequest: PickerRequest? = nil
     @State private var filterQuery: String = ""
     @State private var filter: AppFilter = .all
-    @State private var undo: UndoOffer? = nil
+    @State private var undo: RuleUndoOffer? = nil
     @State private var confirmedId: String? = nil
 
     public init(vm: NukeroViewModel, openWebsites: @escaping () -> Void = {}) {
@@ -22,12 +22,6 @@ public struct AppsManagementView: View {
     private struct PickerRequest: Identifiable {
         let id = UUID()
         let query: String
-    }
-
-    private struct UndoOffer: Equatable {
-        let id = UUID()
-        let text: String
-        let previous: [AppRule]
     }
 
     enum AppFilter: Hashable { case all, proxy, direct, block }
@@ -170,29 +164,31 @@ public struct AppsManagementView: View {
         guard let index = next.firstIndex(where: { $0.id == app.id }) else { return }
         next[index].action = action
         next[index].enabled = true
-        commit(next, previous: previous, confirm: app.id, text: "\(app.name) → \(action.displayName)")
+        commit(next, confirm: app.id, text: "\(app.name) → \(action.displayName)")
     }
 
     private func remove(_ app: AppRule) {
         let previous = vm.rules.apps
-        commit(previous.filter { $0.id != app.id }, previous: previous, confirm: nil,
+        commit(previous.filter { $0.id != app.id }, confirm: nil,
                text: L("%@: правило удалено — снова через туннель", app.name))
     }
 
-    private func commit(_ next: [AppRule], previous: [AppRule], confirm id: String?, text: String) {
+    private func commit(_ next: [AppRule], confirm id: String?, text: String) {
         Task {
-            guard await vm.commitApps(next) else { return }
+            var snapshot = vm.rules
+            snapshot.apps = next
+            guard let offer = await vm.rulesStore.commitWithUndo(snapshot, sections: [.apps], text: text) else { return }
             if let id {
                 confirmedId = id
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
                     if confirmedId == id { confirmedId = nil }
                 }
             }
-            showUndo(UndoOffer(text: text, previous: previous))
+            showUndo(offer)
         }
     }
 
-    private func showUndo(_ offer: UndoOffer) {
+    private func showUndo(_ offer: RuleUndoOffer) {
         withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { undo = offer }
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
             withAnimation(.easeOut(duration: 0.2)) {
@@ -203,11 +199,10 @@ public struct AppsManagementView: View {
 
     @ViewBuilder
     private var undoToast: some View {
-        if let undo {
+        if let undo, vm.rulesStore.canUndo(undo) {
             RuleUndoToast(text: undo.text) {
-                let previous = undo.previous
                 withAnimation(.easeOut(duration: 0.15)) { self.undo = nil }
-                Task { _ = await vm.commitApps(previous) }
+                Task { await vm.rulesStore.undo(undo) }
             }
         }
     }

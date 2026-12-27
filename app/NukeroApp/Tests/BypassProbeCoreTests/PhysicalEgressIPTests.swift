@@ -20,17 +20,26 @@ private struct WorkerStub: CommandRunner {
 final class PhysicalEgressIPTests: XCTestCase {
     func testNameIsResolvedByTheBoundDirectResolverNotTheSystemOne() {
         var asked: (host: String, ifIndex: UInt32?)?
-        let r = PhysicalEgressIPFetcher.fetch(interfaceName: "en0", timeout: 1.0, resolve: { host, ifIndex in
+        let r = PhysicalEgressIPFetcher.fetch(interfaceName: "lo0", timeout: 1.0, resolve: { host, ifIndex in
             asked = (host, ifIndex)
             return []
         })
         XCTAssertEqual(asked?.host, "api.ipify.org")
+        XCTAssertGreaterThan(asked?.ifIndex ?? 0, 0)
         XCTAssertEqual(r, .failure(.dns))
     }
 
     func testResolverAnswerThatIsNotIPv4IsADNSFailure() {
-        let r = PhysicalEgressIPFetcher.fetch(interfaceName: "en0", timeout: 1.0, resolve: { _, _ in ["not-an-ip", "::1"] })
+        let r = PhysicalEgressIPFetcher.fetch(interfaceName: "lo0", timeout: 1.0, resolve: { _, _ in ["not-an-ip", "::1"] })
         XCTAssertEqual(r, .failure(.dns))
+    }
+
+    func testMissingInterfaceNeverStartsDNS() {
+        let result = PhysicalEgressIPFetcher.fetch(interfaceName: "", resolve: { _, _ in
+            XCTFail("Unexpected unbound DNS request")
+            return []
+        })
+        XCTAssertEqual(result, .failure(.interface))
     }
 
     func testWorkerRejectsMissingInterfaceWithInterfaceStage() {
@@ -56,6 +65,10 @@ final class PhysicalEgressIPTests: XCTestCase {
     }
 
     func testHTTPAndParseStagesAreDistinguished() {
+        for line in ["HTTP/1.1 503 Not 200", "HTTP/1.1 2000", "HTTP/1.X 200 OK"] {
+            XCTAssertEqual(PhysicalEgressIPFetcher.interpret(line + "\r\n\r\n203.0.113.7"), .failure(.http))
+        }
+        XCTAssertEqual(PhysicalEgressIPFetcher.interpret("HTTP/1.0 200 OK\r\n\r\n203.0.113.7\0x"), .failure(.parse))
         XCTAssertEqual(PhysicalEgressIPFetcher.interpret("HTTP/1.1 503 Service Unavailable\r\n\r\nbusy"), .failure(.http))
         XCTAssertEqual(PhysicalEgressIPFetcher.interpret("HTTP/1.1 200 OK\r\n\r\n<html>"), .failure(.parse))
         XCTAssertEqual(PhysicalEgressIPFetcher.interpret(""), .failure(.http))

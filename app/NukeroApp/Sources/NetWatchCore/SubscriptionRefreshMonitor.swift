@@ -22,7 +22,7 @@ public struct SubscriptionRefreshMonitor: Sendable {
     public init() {}
 
     /// Returns subscription IDs that are due for background refresh at `now` (Unix epoch seconds).
-    /// Skips all refreshes during captive pause, wake grace, or when protection is off and offline.
+    /// Skips all refreshes during captive pause, wake grace, when protection is off, or while offline.
     public func dueSubscriptionIds(
         candidates: [SubscriptionRefreshCandidate],
         now: TimeInterval,
@@ -31,8 +31,7 @@ public struct SubscriptionRefreshMonitor: Sendable {
         desiredOn: Bool,
         hasNetwork: Bool
     ) -> [String] {
-        guard !captivePauseActive, !inWakeGrace else { return [] }
-        if !desiredOn && !hasNetwork { return [] }
+        guard desiredOn, hasNetwork, !captivePauseActive, !inWakeGrace else { return [] }
 
         var due: [String] = []
         for sub in candidates {

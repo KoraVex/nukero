@@ -253,7 +253,7 @@ public enum SandboxRunner {
             extraEnv["PS1"] = customPS1
             let messages = [
                 "🛡️  Entering Nukero Protected Shell Session (\(userShell))",
-                "Type 'exit' to leave this session. All commands executed here are leak-proof.",
+                "Type 'exit' to leave this session.",
                 "",
             ] + plan.infoMessages
             return .success(SandboxLaunchPlan(
@@ -324,10 +324,10 @@ public enum SandboxRunner {
                 output("[\(nowStr)] Initial State: \(statusTxt)")
             } else if isConnected != wasConnected {
                 if !isConnected {
-                    output("[\(nowStr)] ⚠️  VPN FLAP DETECTED: Proxy disconnected! Kill-switch active.")
+                    output("[\(nowStr)] ⚠️  VPN FLAP DETECTED: Local proxy unavailable. Check 'nukero status'.")
                     UserNotify.send(
                         title: "🛡️ Nukero Alert",
-                        message: "VPN disconnected! Fail-closed kill switch is blocking all leaks.",
+                        message: "Local proxy unavailable. Check VPN and kill-switch status.",
                         runner: runner
                     )
                 } else {

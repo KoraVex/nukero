@@ -245,6 +245,7 @@ public enum SubscriptionCommands {
     public static func refreshSubscription(
         rawInput: String,
         background: Bool = false,
+        canFetch: () -> Bool = { true },
         paths: NukeroPaths = .system,
         runner: CommandRunner = BoundedProcess(),
         prober: BypassProbing? = nil
@@ -316,6 +317,7 @@ public enum SubscriptionCommands {
 
         var fetched: SubscriptionFetchResult
         var usedFallback = false
+        guard canFetch() else { return .error("Subscription refresh interrupted") }
         switch resolvedProber.fetchSubscriptionViaUnprivilegedWorker(
             url: validatedURL.absoluteString,
             userAgent: effectiveUserAgent,
@@ -335,6 +337,7 @@ public enum SubscriptionCommands {
             let fallbackHeaders: [(String, String)] = effectiveSendHwid
                 ? SubscriptionHWID.headers(for: fallbackURL, paths: paths)
                 : []
+            guard canFetch() else { return .error("Subscription refresh interrupted") }
             switch resolvedProber.fetchSubscriptionViaUnprivilegedWorker(
                 url: fallbackURL.absoluteString,
                 userAgent: effectiveUserAgent,
@@ -490,9 +493,9 @@ public enum SubscriptionCommands {
                         continue
                     }
                     let wasOrphan = s["subscriptionId"]?.stringValue != subId
-                    if sid == activeId || referencedRelayIds.contains(sid) {
-                        // Detach instead of deleting to avoid breaking the active tunnel or a relay
-                        // chain; the orphan keeps a link back so it can be re-adopted or cleaned up.
+                    if sid == activeId || sid == store["preferredId"]?.stringValue || referencedRelayIds.contains(sid) {
+                        // Failover can temporarily leave the preferred profile inactive.
+                        // Keep its stable ID for failback and re-adoption.
                         s.removeValue(forKey: "subscriptionId")
                         s["orphaned"] = .bool(true)
                         s[orphanedFromKey] = .string(subId)
@@ -642,6 +645,9 @@ public enum SubscriptionCommands {
                         keptServers.append(s)
                         detachedCount += 1
                     } else {
+                        if store["preferredId"]?.stringValue == sid {
+                            store.removeValue(forKey: "preferredId")
+                        }
                         removedCount += 1
                     }
                 }

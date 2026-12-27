@@ -88,14 +88,15 @@ final class LocalizationTests: XCTestCase {
             switch next {
             case "n": out.append("\n")
             case "t": out.append("\t")
+            case "(": out.append("\\(") // Keep the interpolation marker for testKeysDoNotInterpolate.
             default: out.append(next)
             }
         }
         return out
     }
 
-    /// Cyrillic string literals in app sources, outside comments and multi-line literals.
-    private func cyrillicLiterals() throws -> [Literal] {
+    /// Cyrillic literals and all L() keys in app sources, outside comments and multi-line literals.
+    private func localizationLiterals() throws -> [Literal] {
         var result: [Literal] = []
         let files = FileManager.default.enumerator(at: Self.sourcesRoot, includingPropertiesForKeys: nil)!
         for case let url as URL in files where url.pathExtension == "swift" {
@@ -110,7 +111,10 @@ final class LocalizationTests: XCTestCase {
             let ns = source as NSString
             for match in Self.literalRegex.matches(in: source, range: NSRange(location: 0, length: ns.length)) {
                 let raw = ns.substring(with: match.range(at: 1))
-                guard raw.range(of: "[а-яА-ЯёЁ]", options: .regularExpression) != nil else { continue }
+                let offset = match.range.location
+                let isKey = offset >= 2 && ns.substring(with: NSRange(location: offset - 2, length: 2)) == "L("
+                    && (offset == 2 || !CharacterSet.alphanumerics.contains(UnicodeScalar(ns.character(at: offset - 3)) ?? " "))
+                guard isKey || raw.range(of: "[а-яА-ЯёЁ]", options: .regularExpression) != nil else { continue }
                 let before = ns.substring(to: match.range.location)
                 let preceding = String(before.suffix(80)).trimmingCharacters(in: .whitespacesAndNewlines)
                 let lineStart = before.range(of: "\n", options: .backwards).map { before[$0.upperBound...] } ?? Substring(before)
@@ -127,7 +131,7 @@ final class LocalizationTests: XCTestCase {
 
     func testEveryRussianLiteralIsLocalizedOrAllowed() throws {
         let keys = Set(try loadCatalog().strings.keys)
-        let literals = try cyrillicLiterals()
+        let literals = try localizationLiterals()
         XCTAssertGreaterThan(literals.count, 500, "the scan should see the app's L() keys")
         for literal in literals {
             let where_ = "\(literal.file): «\(literal.value.prefix(60))»"
@@ -149,14 +153,15 @@ final class LocalizationTests: XCTestCase {
 
     /// A key whose text left the code is removed from the catalog in the same change.
     func testCatalogHasNoUnusedKeys() throws {
-        let used = Set(try cyrillicLiterals().map(\.value))
+        let used = Set(try localizationLiterals().map(\.value))
         for key in try loadCatalog().strings.keys {
             XCTAssertTrue(used.contains(key), "Unused key in Localizable.xcstrings: «\(key.prefix(60))»")
         }
     }
 
     func testKeysDoNotInterpolate() throws {
-        for literal in try cyrillicLiterals() where literal.preceding.hasSuffix("L(") {
+        XCTAssertTrue(Self.unescape(#"Hello \(name)"#).contains("\\("))
+        for literal in try localizationLiterals() where literal.preceding.hasSuffix("L(") {
             XCTAssertFalse(literal.value.contains("\\("), "Use %@ arguments, not interpolation — \(literal.file)")
         }
     }

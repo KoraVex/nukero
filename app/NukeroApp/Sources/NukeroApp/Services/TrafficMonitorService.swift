@@ -245,6 +245,37 @@ public final class TrafficMonitorService {
         return req
     }
 
+    private static func receivePayload(from socket: URLSessionWebSocketTask) async throws -> Data? {
+        switch try await socket.receive() {
+        case .string(let text): return Data(text.utf8)
+        case .data(let data): return data
+        @unknown default: return nil
+        }
+    }
+
+    /// HTTP and WebSocket snapshots share one accounting path after the caller checks its session.
+    private func applySnapshot(_ snapshot: ClashConnectionSnapshot, appNames: [String: String]) {
+        let now = Date()
+        self.latestSnapshot = (snapshot, now)
+        self.isConnected = true
+        self.lastError = nil
+        self.lastUpdated = now
+        self.uploadTotal = snapshot.uploadTotal
+        self.downloadTotal = snapshot.downloadTotal
+        if self.connectionDemand.contains("traffic") {
+            self.connections = snapshot.connections
+            self.connectionsVersion &+= 1
+        }
+        self.ledger.ingest(
+            connections: snapshot.connections,
+            downloadTotal: snapshot.downloadTotal,
+            uploadTotal: snapshot.uploadTotal
+        ) { connection in
+            appNames[connection.id] ?? connection.processName
+        }
+        self.syncThrottledBytesByAppIfNeeded(now: now)
+    }
+
     private func runConnectionsStream() async {
         // Immediate HTTP snapshot for instant first paint
         await fetchConnectionsOnce()
@@ -262,39 +293,10 @@ public final class TrafficMonitorService {
 
             do {
                 while isMonitoring && !Task.isCancelled {
-                    let message = try await ws.receive()
-                    let payloadData: Data?
-                    switch message {
-                    case .string(let text):
-                        payloadData = text.data(using: .utf8)
-                    case .data(let data):
-                        payloadData = data
-                    @unknown default:
-                        payloadData = nil
-                    }
-
-                    if let data = payloadData {
+                    if let data = try await Self.receivePayload(from: ws) {
                         let (snapshot, appNames) = try await payloadDecoder.decodeSnapshot(data)
                         guard isMonitoring && !Task.isCancelled else { break }
-                        let now = Date()
-                        self.latestSnapshot = (snapshot, now)
-                        self.isConnected = true
-                        self.lastError = nil
-                        self.lastUpdated = now
-                        self.uploadTotal = snapshot.uploadTotal
-                        self.downloadTotal = snapshot.downloadTotal
-                        if self.connectionDemand.contains("traffic") {
-                            self.connections = snapshot.connections
-                            self.connectionsVersion &+= 1
-                        }
-                        self.ledger.ingest(
-                            connections: snapshot.connections,
-                            downloadTotal: snapshot.downloadTotal,
-                            uploadTotal: snapshot.uploadTotal
-                        ) { connection in
-                            appNames[connection.id] ?? connection.processName
-                        }
-                        self.syncThrottledBytesByAppIfNeeded(now: now)
+                        applySnapshot(snapshot, appNames: appNames)
                     }
                 }
             } catch {
@@ -325,18 +327,7 @@ public final class TrafficMonitorService {
 
             do {
                 while isTrafficStreamActive && !Task.isCancelled {
-                    let message = try await ws.receive()
-                    let payloadData: Data?
-                    switch message {
-                    case .string(let text):
-                        payloadData = text.data(using: .utf8)
-                    case .data(let data):
-                        payloadData = data
-                    @unknown default:
-                        payloadData = nil
-                    }
-
-                    if let data = payloadData {
+                    if let data = try await Self.receivePayload(from: ws) {
                         let frame = try await payloadDecoder.decodeTrafficFrame(data)
                         guard isTrafficStreamActive && !Task.isCancelled else { break }
                         self.uploadSpeed = frame.up
@@ -414,25 +405,7 @@ public final class TrafficMonitorService {
             if httpResp.statusCode == 200 {
                 let (snapshot, appNames) = try await payloadDecoder.decodeSnapshot(data)
                 guard epoch == snapshotEpoch, !Task.isCancelled else { return }
-                let now = Date()
-                self.latestSnapshot = (snapshot, now)
-                self.isConnected = true
-                self.lastError = nil
-                self.lastUpdated = now
-                self.uploadTotal = snapshot.uploadTotal
-                self.downloadTotal = snapshot.downloadTotal
-                if self.connectionDemand.contains("traffic") {
-                    self.connections = snapshot.connections
-                    self.connectionsVersion &+= 1
-                }
-                self.ledger.ingest(
-                    connections: snapshot.connections,
-                    downloadTotal: snapshot.downloadTotal,
-                    uploadTotal: snapshot.uploadTotal
-                ) { connection in
-                    appNames[connection.id] ?? connection.processName
-                }
-                self.syncThrottledBytesByAppIfNeeded(now: now)
+                applySnapshot(snapshot, appNames: appNames)
             } else if httpResp.statusCode == 401 {
                 self.isConnected = false
                 self.lastError = L("401 Unauthorized: неверный секрет токена Clash API")

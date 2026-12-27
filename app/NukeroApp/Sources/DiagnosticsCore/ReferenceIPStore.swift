@@ -102,8 +102,9 @@ public enum ReferenceIPStore {
         load(signature: networkSignature(runner: runner), now: now, paths: paths)?.ip
     }
 
-    public static func clear(paths: NukeroPaths = .system) {
-        try? FileManager.default.removeItem(atPath: paths.referenceIPPath)
+    @discardableResult
+    public static func clear(paths: NukeroPaths = .system) -> Bool {
+        unlink(paths.referenceIPPath) == 0 || errno == ENOENT
     }
 
     /// `fetch` asks the GID 890 worker for the address seen on the physical interface;

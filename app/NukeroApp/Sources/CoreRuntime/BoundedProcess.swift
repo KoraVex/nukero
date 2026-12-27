@@ -273,7 +273,9 @@ public struct BoundedProcess: CommandRunner, Sendable {
     }
 
     private func drainRead(fd: inout Int32, into data: inout Data, buffer: inout [UInt8], cap: Int) {
-        while fd >= 0 {
+        // A hot producer may never yield EAGAIN, even after the capture cap.
+        // Return to poll after at most 64 KiB to service peers and the deadline.
+        for _ in 0..<8 {
             let n = buffer.withUnsafeMutableBytes { raw -> Int in
                 guard let base = raw.baseAddress else { return 0 }
                 return Darwin.read(fd, base, raw.count)
@@ -286,11 +288,13 @@ public struct BoundedProcess: CommandRunner, Sendable {
             } else if n == 0 {
                 close(fd)
                 fd = -1
+                return
             } else {
                 if errno == EINTR { continue }
                 if errno == EAGAIN || errno == EWOULDBLOCK { break }
                 close(fd)
                 fd = -1
+                return
             }
         }
     }
@@ -302,21 +306,14 @@ public struct BoundedProcess: CommandRunner, Sendable {
                 close(fd); fd = -1
                 return
             }
-            while offset < raw.count && fd >= 0 {
-                let n = Darwin.write(fd, base.advanced(by: offset), raw.count - offset)
-                if n > 0 {
-                    offset += n
-                } else if n < 0 {
-                    if errno == EINTR { continue }
-                    if errno == EAGAIN || errno == EWOULDBLOCK { break }
-                    close(fd); fd = -1
-                } else {
-                    close(fd); fd = -1
-                }
+            let n = Darwin.write(fd, base.advanced(by: offset), min(64 * 1024, raw.count - offset))
+            if n > 0 {
+                offset += n
+                if offset < raw.count { return }
+            } else if n < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) {
+                return
             }
-            if offset >= raw.count && fd >= 0 {
-                close(fd); fd = -1
-            }
+            close(fd); fd = -1
         }
     }
 

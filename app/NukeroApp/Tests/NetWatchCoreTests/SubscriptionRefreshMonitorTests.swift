@@ -30,11 +30,12 @@ final class SubscriptionRefreshMonitorTests: XCTestCase {
             monitor.dueSubscriptionIds(candidates: [c1, c2], now: t2h, captivePauseActive: false, inWakeGrace: true, desiredOn: true, hasNetwork: true),
             []
         )
-        // desiredOn == false && hasNetwork == false skips all
-        XCTAssertEqual(
-            monitor.dueSubscriptionIds(candidates: [c1, c2], now: t2h, captivePauseActive: false, inWakeGrace: false, desiredOn: false, hasNetwork: false),
-            []
-        )
+        for (on, online) in [(false, false), (false, true), (true, false)] {
+            XCTAssertTrue(monitor.dueSubscriptionIds(
+                candidates: [c1, c2], now: t2h, captivePauseActive: false, inWakeGrace: false,
+                desiredOn: on, hasNetwork: online
+            ).isEmpty)
+        }
 
         // Error backoff: 1h
         monitor.recordResult(id: "s1", succeeded: false, now: t2h)

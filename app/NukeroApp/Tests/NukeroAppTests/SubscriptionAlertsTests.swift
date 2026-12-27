@@ -13,6 +13,12 @@ final class SubscriptionAlertsTests: XCTestCase {
         super.tearDown()
     }
 
+    func testUsageClampsMalformedCountersIndependentlyAndSaturates() {
+        XCTAssertEqual(SubscriptionUserInfo(upload: .min, download: 17).usedBytes, 17)
+        XCTAssertEqual(SubscriptionUserInfo(upload: .max, download: 1).usedBytes, .max)
+        XCTAssertEqual(SubscriptionUserInfo(upload: 3, download: 5).usedBytes, 8)
+    }
+
     private func expiring(in seconds: Int64) -> SubscriptionUserInfo {
         SubscriptionUserInfo(expire: Int64(now.timeIntervalSince1970) + seconds)
     }

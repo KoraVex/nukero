@@ -263,7 +263,10 @@ public struct SubscriptionUserInfo: Codable, Equatable, Sendable {
     }
 
     public var usedBytes: Int64 {
-        max(0, (upload ?? 0) + (download ?? 0))
+        let sent = max(0, upload ?? 0)
+        let received = max(0, download ?? 0)
+        let (sum, overflow) = sent.addingReportingOverflow(received)
+        return overflow ? .max : sum
     }
 }
 

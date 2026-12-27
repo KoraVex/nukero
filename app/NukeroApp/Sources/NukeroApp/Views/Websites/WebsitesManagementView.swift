@@ -17,17 +17,10 @@ public struct WebsitesManagementView: View {
     /// Custom DoH being edited; sent only with «Применить», so a half-typed server never goes out.
     @State private var draftRemote: DNSUpstreamConfig? = nil
     @State private var draftDirect: DNSUpstreamConfig? = nil
-    @State private var undo: UndoOffer? = nil
+    @State private var undo: RuleUndoOffer? = nil
     @State private var confirmedId: String? = nil
     @State private var profileMenuOpen = false
     @FocusState private var finderFocused: Bool
-
-    private struct UndoOffer: Equatable {
-        let id = UUID()
-        let text: String
-        let previous: UserRules
-        let sections: Set<RulesSection>
-    }
 
     private struct PresetItem: Identifiable {
         let id: String
@@ -113,10 +106,10 @@ public struct WebsitesManagementView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if let undo {
+            if let undo, vm.rulesStore.canUndo(undo) {
                 RuleUndoToast(text: undo.text) {
                     withAnimation(.easeOut(duration: 0.15)) { self.undo = nil }
-                    Task { _ = await vm.commitRules(undo.previous, sections: undo.sections) }
+                    Task { await vm.rulesStore.undo(undo) }
                 }
             }
         }
@@ -644,20 +637,19 @@ public struct WebsitesManagementView: View {
     // MARK: - Applying
 
     private func commit(_ next: UserRules, sections: Set<RulesSection>, confirm id: String?, text: String) {
-        let previous = vm.rules
         Task {
-            guard await vm.commitRules(next, sections: sections) else { return }
+            guard let offer = await vm.rulesStore.commitWithUndo(next, sections: sections, text: text) else { return }
             if let id {
                 confirmedId = id
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
                     if confirmedId == id { confirmedId = nil }
                 }
             }
-            showUndo(UndoOffer(text: text, previous: previous, sections: sections))
+            showUndo(offer)
         }
     }
 
-    private func showUndo(_ offer: UndoOffer) {
+    private func showUndo(_ offer: RuleUndoOffer) {
         withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { undo = offer }
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
             withAnimation(.easeOut(duration: 0.2)) {

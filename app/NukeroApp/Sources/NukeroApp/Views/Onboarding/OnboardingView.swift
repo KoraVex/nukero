@@ -31,6 +31,7 @@ struct OnboardingView: View {
 
     @State private var step: Step
     @State private var serverInput: String = ""
+    @State private var retry = ServerImportRetry()
     @State private var isImporting: Bool = false
 
     init(vm: NukeroViewModel) {
@@ -137,6 +138,7 @@ struct OnboardingView: View {
                 .foregroundStyle(VGTokens.Colors.textSecondary)
 
             ServerConfigInputField(text: $serverInput)
+                .disabled(isImporting)
             ServerImportPreview(text: serverInput)
         }
     }
@@ -199,8 +201,8 @@ struct OnboardingView: View {
                         completeOnboarding()
                     } else {
                         Task {
-                            await vm.toggleProtection()
-                            completeOnboarding()
+                            await vm.enableProtection()
+                            if vm.isProtectionActive { completeOnboarding() }
                         }
                     }
                 }
@@ -210,7 +212,7 @@ struct OnboardingView: View {
 
     private func importFromOnboarding() {
         let text = serverInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !isImporting, !text.isEmpty else { return }
         isImporting = true
         let isSub = ServerImportFormat.detect(text) == .subscription
         Task {
@@ -218,7 +220,7 @@ struct OnboardingView: View {
             if isSub {
                 ok = await vm.importSubscription(url: text)
             } else {
-                ok = await vm.importServer(text: text, activateImmediately: true)
+                ok = await retry.connect(text: text, name: nil, controller: vm.serverFailoverController)
             }
             isImporting = false
             if ok {

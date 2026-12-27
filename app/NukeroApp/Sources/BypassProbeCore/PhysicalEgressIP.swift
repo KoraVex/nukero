@@ -37,12 +37,14 @@ public enum PhysicalEgressIPFetcher {
     public static func interpret(_ raw: String) -> Result<String, EgressFailure> {
         guard let split = raw.range(of: "\r\n\r\n") else { return .failure(.http) }
         let head = raw[..<split.lowerBound]
-        guard let status = head.components(separatedBy: "\r\n").first,
-              status.hasPrefix("HTTP/1."), status.contains(" 200") else { return .failure(.http) }
+        guard let status = head.components(separatedBy: "\r\n").first else { return .failure(.http) }
+        let fields = status.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
+        guard fields.count >= 2, fields[0] == "HTTP/1.0" || fields[0] == "HTTP/1.1",
+              fields[1] == "200" else { return .failure(.http) }
         for line in raw[split.upperBound...].components(separatedBy: .newlines) {
             let t = line.trimmingCharacters(in: .whitespacesAndNewlines)
             var a = in_addr()
-            if !t.isEmpty, t.count <= 15, inet_pton(AF_INET, t, &a) == 1 { return .success(t) }
+            if !t.isEmpty, t.utf8.count <= 15, !t.utf8.contains(0), inet_pton(AF_INET, t, &a) == 1 { return .success(t) }
         }
         return .failure(.parse)
     }
@@ -61,8 +63,8 @@ public enum PhysicalEgressIPFetcher {
         timeout: TimeInterval = 8.0,
         resolve: Resolver = defaultResolver
     ) -> Result<String, EgressFailure> {
-        let idx = if_nametoindex(interfaceName)
-        let ifIndex: UInt32? = idx > 0 ? idx : nil
+        let ifIndex = if_nametoindex(interfaceName)
+        guard ifIndex != 0 else { return .failure(.interface) }
         let addresses = resolve(host, ifIndex).filter { s in var a = in_addr(); return inet_pton(AF_INET, s, &a) == 1 }
         guard let target = addresses.first, let ipv4 = IPv4Address(target) else { return .failure(.dns) }
 
@@ -74,7 +76,7 @@ public enum PhysicalEgressIPFetcher {
         let pathSem = DispatchSemaphore(value: 0)
         monitor.pathUpdateHandler = { path in
             if state.iface == nil {
-                state.iface = path.availableInterfaces.first { $0.name == interfaceName }
+                state.iface = path.availableInterfaces.first { $0.name == interfaceName && $0.index == Int(ifIndex) }
                 pathSem.signal()
             }
         }

@@ -112,6 +112,21 @@ final class TrafficHistoryTests: XCTestCase {
         XCTAssertTrue(h.isEmpty)
     }
 
+    func testSparseHistoryExpiresByDateAndClampsImpossibleCounters() throws {
+        var h = TrafficHistory()
+        ingest(&h, down: 0, at: day(1))
+        ingest(&h, down: 20, at: day(1))
+        let later = try XCTUnwrap(calendar.date(byAdding: .day, value: TrafficHistory.retentionDays, to: day(1)))
+        ingest(&h, down: 30, conns: [
+            .init(id: "a", bytes: .max, isProxy: false),
+            .init(id: "b", bytes: .max, isProxy: false)
+        ], at: later)
+        XCTAssertEqual(h.days.count, 1)
+        XCTAssertEqual(h.days.values.first?.direct, 10)
+        ingest(&h, down: .max, up: .max, at: later)
+        XCTAssertEqual(h.days.values.first?.download, 10)
+    }
+
     func testRetentionDropsOldDays() {
         var h = TrafficHistory()
         var total: Int64 = 0

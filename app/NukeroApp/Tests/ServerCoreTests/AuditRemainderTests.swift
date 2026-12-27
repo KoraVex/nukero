@@ -176,6 +176,29 @@ final class AuditRemainderTests: XCTestCase {
         try ServerStore.save(store, paths: paths)
     }
 
+    func testSubscriptionDuringFailoverPreservesPreferredUntilExplicitDeletion() throws {
+        let prober = RecordingProber(body: "")
+        let subId = try importSub("\(alpha)\n\(beta)", prober: prober)
+        let all = try servers()
+        let primary = try XCTUnwrap(all.first { $0["name"]?.stringValue == "Alpha" }?["id"])
+        let backup = try XCTUnwrap(all.first { $0["name"]?.stringValue == "Beta" }?["id"])
+        var store = try ServerStore.load(paths: paths)
+        store["activeId"] = backup
+        store["preferredId"] = primary
+        try ServerStore.save(store, paths: paths)
+
+        refresh(subId, beta, prober: prober)
+        XCTAssertEqual(try servers().first { $0["id"] == primary }?["orphaned"], .bool(true))
+        XCTAssertEqual(try ServerStore.load(paths: paths)["preferredId"], primary)
+
+        let result = SubscriptionCommands.deleteSubscription(rawInput: #"{"id":"\#(subId)"}"#, paths: paths)
+        XCTAssertFalse(result.isError)
+        let remaining = try ServerStore.load(paths: paths)
+        XCTAssertNil(remaining["preferredId"])
+        XCTAssertEqual(remaining["activeId"], backup)
+        XCTAssertEqual(try servers().compactMap { $0["id"] }, [backup])
+    }
+
     func testOrphanIsReadoptedWhenItReturns() throws {
         let prober = RecordingProber(body: "")
         let subId = try importSub("\(alpha)\n\(beta)", prober: prober)

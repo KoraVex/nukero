@@ -72,7 +72,7 @@ public enum LogRotation {
         groupName: String? = nil
     ) -> Bool {
         var st = stat()
-        guard lstat(path, &st) == 0 else { return false }
+        guard lstat(path, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG else { return false }
         guard UInt64(max(0, st.st_size)) > maxBytes else { return false }
 
         let oldMode = st.st_mode & 0o7777
@@ -108,9 +108,11 @@ public enum LogRotation {
         let backup = path + ".1"
         try? fm.removeItem(atPath: backup)
         guard (try? fm.copyItem(atPath: path, toPath: backup)) != nil else { return false }
-        _ = chmod(backup, maxMode)
-        _ = truncate(path, 0)
-        return true
+        guard chmod(backup, st.st_mode & maxMode) == 0 else {
+            _ = unlink(backup)
+            return false
+        }
+        return truncate(path, 0) == 0
     }
 }
 
