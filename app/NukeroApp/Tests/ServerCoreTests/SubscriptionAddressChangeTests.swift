@@ -145,6 +145,18 @@ final class SubscriptionAddressChangeTests: XCTestCase {
         XCTAssertEqual(try subRecord()["fallbackUrl"]?.stringValue, backupURL)
         XCTAssertNil(try subRecord()["pendingFallbackUrl"])
 
+        let initialCount = prober.fetched.count
+        for allowed in 0...1 {
+            let result = SubscriptionCommands.refreshSubscription(
+                rawInput: #"{"id":"\#(subId)"}"#, background: true,
+                canFetch: { prober.fetched.count - initialCount < allowed },
+                paths: paths, prober: prober
+            )
+            XCTAssertTrue(result.isError)
+            XCTAssertEqual(prober.fetched.count, initialCount + allowed)
+            XCTAssertFalse(prober.fetched.contains(backupURL))
+        }
+
         let res = refresh(subId, "", prober)
         XCTAssertFalse(res.isError, "\(res.payload)")
         XCTAssertEqual(res.payload["usedFallback"]?.boolValue, true)

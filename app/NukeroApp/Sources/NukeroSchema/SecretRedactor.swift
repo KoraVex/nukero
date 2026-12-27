@@ -23,7 +23,7 @@ public enum SecretRedactor {
         options: [.caseInsensitive]
     )
     private static let bearerRegex = try? NSRegularExpression(
-        pattern: #"(Bearer\s+)[A-Za-z0-9._\-]+"#,
+        pattern: #"(Bearer\s+)[A-Za-z0-9._~+/\-]+=*"#,
         options: [.caseInsensitive]
     )
     private static let hwidHeaderRegex = try? NSRegularExpression(
@@ -43,11 +43,11 @@ public enum SecretRedactor {
         options: [.caseInsensitive]
     )
     private static let jsonFieldRegex = try? NSRegularExpression(
-        pattern: #"("(?:publicKey|shortId|secret|id|password|pass|psk|privateKey|presharedKey|headerProtectionKey|i[1-5]|token|auth|subscriptionUrl|pendingUrl|declinedUrl|fallbackUrl|pendingFallbackUrl|declinedFallbackUrl)"\s*:\s*")[^"]+(")"#,
+        pattern: #"("(?:publicKey|shortId|secret|id|password|pass|psk|privateKey|presharedKey|headerProtectionKey|i[1-5]|token|auth|subscriptionUrl|pendingUrl|declinedUrl|fallbackUrl|pendingFallbackUrl|declinedFallbackUrl)"\s*:\s*")(?:[^"\\]|\\.)++(")"#,
         options: [.caseInsensitive]
     )
     private static let jsonEncryptionRegex = try? NSRegularExpression(
-        pattern: #"("encryption"\s*:\s*")(?!none")[^"]+(")"#,
+        pattern: #"("encryption"\s*:\s*")(?!none")(?:[^"\\]|\\.)++(")"#,
         options: [.caseInsensitive]
     )
 

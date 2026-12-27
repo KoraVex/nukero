@@ -8,13 +8,14 @@ import NukeroSchema
 @MainActor
 final class RulesStoreCommitSectionsTests: XCTestCase {
     private final class RecordingExecutor: CLIExecuting, @unchecked Sendable {
-        var sent: [UserRules] = []
+        let recorded = LockedValue<[UserRules]>([])
+        var sent: [UserRules] { recorded.value }
         var delayNanoseconds: UInt64 = 0
 
         func execute(arguments: [String], stdinData: Data?, timeout: TimeInterval) async -> CLIResult {
             if arguments == ["rules", "apply", "--stdin"], let stdinData,
                let rules = try? JSONDecoder().decode(UserRules.self, from: stdinData) {
-                sent.append(rules)
+                recorded.value.append(rules)
                 if delayNanoseconds > 0 { try? await Task.sleep(nanoseconds: delayNanoseconds) }
             }
             return CLIResult(exitCode: 0, stdout: "", stderr: "")
@@ -78,9 +79,11 @@ final class RulesStoreCommitSectionsTests: XCTestCase {
         while executor.sent.isEmpty { await Task.yield() }
 
         XCTAssertTrue(store.isApplyingSites)
-        let queued = await store.commitApps([AppRule(id: "a", name: "Mail", bundlePath: "/Applications/Mail.app", action: .direct)])
-        XCTAssertTrue(queued)
-        XCTAssertTrue(store.isApplyingApps)
+        let queued = Task {
+            await store.commitApps([AppRule(id: "a", name: "Mail", bundlePath: "/Applications/Mail.app", action: .direct)])
+        }
+        let queuedOK = await queued.value
+        XCTAssertTrue(queuedOK)
 
         let ok = await first.value
 
@@ -93,6 +96,69 @@ final class RulesStoreCommitSectionsTests: XCTestCase {
         XCTAssertFalse(store.hasUnappliedChanges)
         XCTAssertFalse(store.isApplyingApps)
         XCTAssertFalse(store.isApplyingSites)
+    }
+
+    func testQueuedFailureIsReportedOnlyToTheAffectedCaller() async {
+        let gate = AsyncGate()
+        let cli = ClosureCLIExecutor { _, data, _ in
+            let snapshot = data.flatMap { try? JSONDecoder().decode(UserRules.self, from: $0) }
+            if snapshot?.apps.isEmpty == true {
+                await gate.wait()
+                return CLIResult(exitCode: 0, stdout: "", stderr: "")
+            }
+            return CLIResult(exitCode: 1, stdout: "", stderr: "failed")
+        }
+        let store = RulesStore(service: NukeroService(executor: cli), onToast: { _, _ in }, onRefreshStatus: {})
+        let first = Task { await store.commit(.empty, sections: [.sites]) }
+        await gate.waitUntilArrived()
+        let second = Task {
+            await store.commitApps([AppRule(id: "a", name: "Mail", bundlePath: "/Applications/Mail.app", action: .direct)])
+        }
+        while !store.isApplyingApps { await Task.yield() }
+        await gate.open()
+        let firstResult = await first.value
+        let secondResult = await second.value
+        XCTAssertTrue(firstResult)
+        XCTAssertFalse(secondResult)
+        XCTAssertTrue(store.rules.apps.isEmpty)
+    }
+
+    func testThreeRapidChangesUndoToLastAppliedBatchAndCannotReplay() async throws {
+        let gate = AsyncGate()
+        let sends = LockedCounter()
+        let cli = ClosureCLIExecutor { _, _, _ in
+            sends.increment()
+            if sends.value == 1 { await gate.wait() }
+            return CLIResult(exitCode: 0, stdout: "", stderr: "")
+        }
+        let store = RulesStore(service: NukeroService(executor: cli), onToast: { _, _ in }, onRefreshStatus: {})
+        func edit(_ id: String) async -> RuleUndoOffer? {
+            var next = store.rules
+            next.domains = [DomainRule(id: id, domain: id + ".example.com", action: .direct)]
+            return await store.commitWithUndo(next, sections: [.sites], text: id)
+        }
+        let first = Task { await edit("a") }
+        await gate.waitUntilArrived()
+        let second = Task { await edit("b") }
+        while store.rules.domains.first?.id != "b" { await Task.yield() }
+        let third = Task { await edit("c") }
+        while store.rules.domains.first?.id != "c" { await Task.yield() }
+        await gate.open()
+        let (old, superseded, newest) = await (first.value, second.value, third.value)
+        XCTAssertNil(old)
+        XCTAssertNil(superseded)
+        let offer = try XCTUnwrap(newest)
+        XCTAssertEqual(sends.value, 2)
+        XCTAssertEqual(store.lastAppliedRules.domains.first?.id, "c")
+        await store.commitApps([AppRule(id: "a", name: "Mail", bundlePath: "/Applications/Mail.app", action: .block)])
+        XCTAssertTrue(store.canUndo(offer))
+        let applied = await store.undo(offer)
+        XCTAssertTrue(applied)
+        XCTAssertEqual(store.lastAppliedRules.domains.first?.id, "a")
+        XCTAssertEqual(store.lastAppliedRules.apps.first?.action, .block)
+        let stale = await store.undo(offer)
+        XCTAssertFalse(stale)
+        XCTAssertEqual(sends.value, 4)
     }
 
     func testParseDomainListCleansLinksAndSplitsLists() {

@@ -23,6 +23,14 @@ public enum RulesSection: Hashable, CaseIterable, Sendable {
     }
 }
 
+/// A successful change can only undo the sections it actually wrote.
+struct RuleUndoOffer: Equatable {
+    let id: UInt64
+    let text: String
+    fileprivate let sections: Set<RulesSection>
+    fileprivate let previous: UserRules
+}
+
 @MainActor
 @Observable
 public final class RulesStore {
@@ -34,7 +42,9 @@ public final class RulesStore {
     /// on one page can never be overwritten by an older snapshot sent for the other page.
     private var pendingSections: Set<RulesSection> = []
     private var inFlightSections: Set<RulesSection> = []
-    private var isCommitting = false
+    @ObservationIgnored private var pendingResults: [CheckedContinuation<UserRules?, Never>] = []
+    private var revision: UInt64 = 0
+    private var latestEdit: [RulesSection: UInt64] = [:]
 
     /// True while an app-list change from the Apps tab is being applied.
     public var isApplyingApps: Bool { pendingSections.contains(.apps) || inFlightSections.contains(.apps) }
@@ -56,8 +66,15 @@ public final class RulesStore {
     }
 
     public func loadRules() async {
+        guard inFlightSections.isEmpty else { return }
+        let startingRevision = revision
         do {
             let loadedRules = try await service.fetchRules()
+            guard startingRevision == revision, inFlightSections.isEmpty else { return }
+            if loadedRules != lastAppliedRules {
+                revision &+= 1
+                latestEdit.removeAll()
+            }
             self.rules = loadedRules
             self.lastAppliedRules = loadedRules
             self.hasUnappliedChanges = false
@@ -94,40 +111,76 @@ public final class RulesStore {
     /// by accident. While an apply runs, a new change is queued and its sections are sent next, read from
     /// `rules` at that moment, so only the newest values go out. If an apply fails, the sections it sent
     /// return to what is really applied (unless a newer change for them is already queued).
-    /// A queued call returns `true` at once; the running call reports the outcome.
+    /// Each caller waits for its own batch. New edits can arrive even during the status refresh.
     @discardableResult
     public func commit(_ next: UserRules, sections: Set<RulesSection>) async -> Bool {
+        guard !sections.isEmpty else { return true }
+        return await enqueue(next, sections: sections).previous != nil
+    }
+
+    func commitWithUndo(_ next: UserRules, sections: Set<RulesSection>, text: String) async -> RuleUndoOffer? {
+        guard !sections.isEmpty else { return nil }
+        let result = await enqueue(next, sections: sections)
+        guard let previous = result.previous else { return nil }
+        let offer = RuleUndoOffer(id: result.id, text: text, sections: sections, previous: previous)
+        return canUndo(offer) ? offer : nil
+    }
+
+    func canUndo(_ offer: RuleUndoOffer) -> Bool {
+        offer.sections.allSatisfy { latestEdit[$0] == offer.id }
+    }
+
+    @discardableResult
+    func undo(_ offer: RuleUndoOffer) async -> Bool {
+        guard canUndo(offer) else { return false }
+        return await commit(offer.previous, sections: offer.sections)
+    }
+
+    private func enqueue(_ next: UserRules, sections: Set<RulesSection>) async -> (id: UInt64, previous: UserRules?) {
+        revision &+= 1
+        let id = revision
+        for section in sections { latestEdit[section] = id }
         for section in sections { section.copy(from: next, into: &rules) }
         pendingSections.formUnion(sections)
-        if isCommitting { return true }
-        isCommitting = true
-        defer {
-            isCommitting = false
-            inFlightSections = []
+        let previous = await withCheckedContinuation { result in
+            pendingResults.append(result)
+            if inFlightSections.isEmpty { startNextBatch() }
         }
+        return (id, previous)
+    }
 
-        var succeeded = true
-        while !pendingSections.isEmpty {
-            let batch = pendingSections
-            pendingSections = []
-            inFlightSections = batch
-            var snapshot = lastAppliedRules
-            for section in batch { section.copy(from: rules, into: &snapshot) }
+    private func startNextBatch() {
+        let batch = pendingSections
+        let results = pendingResults
+        pendingSections = []
+        pendingResults = []
+        inFlightSections = batch
+        let previous = lastAppliedRules
+        var snapshot = previous
+        for section in batch { section.copy(from: rules, into: &snapshot) }
+
+        Task { @MainActor [snapshot] in
+            let succeeded: Bool
             do {
                 try await service.applyRules(snapshot)
                 lastAppliedRules = snapshot
                 succeeded = true
             } catch {
-                onToast(L("Ошибка применения правил: %@", "\(error.localizedDescription)"), true)
+                onToast(L("Ошибка применения правил: %@", error.localizedDescription), true)
                 succeeded = false
                 for section in batch where !pendingSections.contains(section) {
                     section.copy(from: lastAppliedRules, into: &rules)
                 }
             }
+            hasUnappliedChanges = rules != lastAppliedRules
+            inFlightSections = []
+            for result in results { result.resume(returning: succeeded ? previous : nil) }
+            if !pendingSections.isEmpty {
+                startNextBatch()
+            } else if succeeded {
+                await onRefreshStatus()
+            }
         }
-        hasUnappliedChanges = rules != lastAppliedRules
-        if succeeded { await onRefreshStatus() }
-        return succeeded
     }
 
     public func addDomain(input: String, action: RuleAction = .proxy) {

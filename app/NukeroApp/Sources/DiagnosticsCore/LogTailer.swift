@@ -23,12 +23,16 @@ public enum LogTailer {
             return "(Лог пуст)"
         }
 
-        let fd = open(path, O_RDONLY | O_CLOEXEC)
+        let fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
         guard fd >= 0 else {
             return "(Ошибка чтения \(path): errno \(errno))"
         }
         defer { close(fd) }
 
+        var st = stat()
+        guard fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG else {
+            return "(Недопустимый файл журнала)"
+        }
         let fileSize = lseek(fd, 0, SEEK_END)
         guard fileSize >= 0 else {
             return "(Ошибка чтения \(path): errno \(errno))"
@@ -42,7 +46,9 @@ public enum LogTailer {
         var chunks: [Data] = []
         var newlineCount = 0
 
-        while pos > 0 && newlineCount <= maxLines {
+        // Bound memory even if a daemon prints a single unterminated line.
+        let byteBudget: off_t = 512 * 1024
+        while pos > 0 && newlineCount <= maxLines && fileSize - pos < byteBudget {
             let readSize = Int(min(chunkSize, pos))
             pos -= off_t(readSize)
             if lseek(fd, pos, SEEK_SET) < 0 {
@@ -75,6 +81,13 @@ public enum LogTailer {
         var tailBytes = Data()
         for chunk in chunks.reversed() {
             tailBytes.append(chunk)
+        }
+        if pos > 0 {
+            // Never return a partial line that may have lost its redaction prefix.
+            guard let end = tailBytes.firstIndex(of: 0x0A) else {
+                return "(Слишком длинная строка журнала)"
+            }
+            tailBytes = Data(tailBytes.dropFirst(end + 1))
         }
 
         // Split lines on raw byte ranges (\n, \r\n, \r) without copying each line via `subdata(in:)`.

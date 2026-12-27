@@ -245,10 +245,10 @@ fi
 # System user: _nukero_proxy (unprivileged daemon account), UID 489 / GID 889.
 # Each attribute is checked on its own, so a record left half-created by an interrupted run is
 # completed instead of skipped. Another account already holding UID 489 is a hard error: macOS
-# refuses the duplicate, and deleting that account needs Full Disk Access (see uninstall.sh).
+# refuses the duplicate, and an unrelated account must be left intact.
 PROXY_UID_OWNER="$(dscl . -list /Users UniqueID 2>/dev/null | awk '$2 == 489 { print $1 }' | head -n 1)"
 if [[ -n "${PROXY_UID_OWNER}" && "${PROXY_UID_OWNER}" != "_nukero_proxy" ]]; then
-    echo -e "    ${C_RED}[!] UID 489 already belongs to '${PROXY_UID_OWNER}'. Remove it first: sudo dscl . -delete /Users/${PROXY_UID_OWNER} (Terminal needs Full Disk Access).${C_RESET}" >&2
+    echo -e "    ${C_RED}[!] UID 489 already belongs to '${PROXY_UID_OWNER}'. Installation stopped. Ask your administrator to resolve the UID conflict.${C_RESET}" >&2
     exit 1
 fi
 if ! dscl . -read /Users/_nukero_proxy RecordName &>/dev/null; then

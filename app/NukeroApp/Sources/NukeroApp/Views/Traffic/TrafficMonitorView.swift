@@ -64,7 +64,7 @@ public struct TrafficMonitorView: View {
     @State private var expanded: Set<String> = []
     @State private var explained: Set<String> = []
     @State private var showCloseAllAlert: Bool = false
-    @State private var undo: UndoOffer? = nil
+    @State private var undo: RuleUndoOffer? = nil
 
     @State private var menu: MenuTarget? = nil
     @State private var menuAnchor: TrafficMenuAnchor? = nil
@@ -86,13 +86,6 @@ public struct TrafficMonitorView: View {
         case header
         case app(String)
         case site(app: String, site: String)
-    }
-
-    private struct UndoOffer: Equatable {
-        let id = UUID()
-        let text: String
-        let previous: UserRules
-        let sections: Set<RulesSection>
     }
 
     // MARK: - Data
@@ -590,8 +583,7 @@ public struct TrafficMonitorView: View {
     // MARK: - Changes (applied at once, with undo)
 
     private func setAppRule(path: String, action: RuleAction, appName: String) {
-        let previous = vm.rules
-        var next = previous
+        var next = vm.rules
         let target = RulesStore.canonicalProcessTarget(from: path)
         if let index = next.apps.firstIndex(where: { $0.bundlePath == target.path }) {
             next.apps[index].action = action
@@ -599,25 +591,23 @@ public struct TrafficMonitorView: View {
         } else {
             next.apps.append(AppRule(name: target.name, bundlePath: target.path, action: action, enabled: true))
         }
-        commit(next, previous: previous, sections: [.apps], text: "\(appName) → \(action.displayName)")
+        commit(next, sections: [.apps], text: "\(appName) → \(action.displayName)")
     }
 
     private func setSiteRule(domain: String, action: RuleAction) {
-        let previous = vm.rules
-        var next = previous
+        var next = vm.rules
         if let index = next.domains.firstIndex(where: { $0.domain.caseInsensitiveCompare(domain) == .orderedSame }) {
             next.domains[index].action = action
             next.domains[index].enabled = true
         } else {
             next.domains.append(DomainRule(domain: domain, action: action, enabled: true))
         }
-        commit(next, previous: previous, sections: [.sites], text: "\(domain) → \(action.displayName)")
+        commit(next, sections: [.sites], text: "\(domain) → \(action.displayName)")
     }
 
-    private func commit(_ next: UserRules, previous: UserRules, sections: Set<RulesSection>, text: String) {
+    private func commit(_ next: UserRules, sections: Set<RulesSection>, text: String) {
         Task {
-            guard await vm.commitRules(next, sections: sections) else { return }
-            let offer = UndoOffer(text: text, previous: previous, sections: sections)
+            guard let offer = await vm.rulesStore.commitWithUndo(next, sections: sections, text: text) else { return }
             withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { undo = offer }
             DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
                 withAnimation(.easeOut(duration: 0.2)) {
@@ -629,11 +619,10 @@ public struct TrafficMonitorView: View {
 
     @ViewBuilder
     private var undoToast: some View {
-        if let undo {
+        if let undo, vm.rulesStore.canUndo(undo) {
             RuleUndoToast(text: undo.text) {
-                let offer = undo
                 withAnimation(.easeOut(duration: 0.15)) { self.undo = nil }
-                Task { _ = await vm.commitRules(offer.previous, sections: offer.sections) }
+                Task { await vm.rulesStore.undo(undo) }
             }
         }
     }

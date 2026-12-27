@@ -423,19 +423,8 @@ public final class NukeroService {
         """
 
         return try await Task.detached(priority: .userInitiated) {
-            let proc = Process()
-            proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            proc.arguments = ["-e", script, "--", reqJSON]
-            let outPipe = Pipe()
-            let errPipe = Pipe()
-            proc.standardOutput = outPipe
-            proc.standardError = errPipe
-            try proc.run()
-            let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-            let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
-            proc.waitUntilExit()
-
-            guard proc.terminationStatus == 0 else {
+            let (status, outData, errData) = try await Self.runAdminScript(script, argument: reqJSON)
+            guard status == 0 else {
                 let errStr = String(decoding: errData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
                 if errStr.contains("-128") || errStr.localizedCaseInsensitiveContains("cancel") {
                     throw NukeroError.commandFailed(L("Экспорт отменён"))
@@ -451,6 +440,23 @@ public final class NukeroService {
             let name = obj["name"] as? String ?? "Nukero"
             return ExportedServer(id: id, name: name, format: format, payload: payload)
         }.value
+    }
+
+    private static func runAdminScript(_ script: String, argument: String) async throws -> (Int32, Data, Data) {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        proc.arguments = ["-e", script, "--", argument]
+        let outPipe = Pipe()
+        let errPipe = Pipe()
+        proc.standardOutput = outPipe
+        proc.standardError = errPipe
+        try proc.run()
+        // Drain stderr concurrently so a chatty failure can never block stdout.
+        let errTask = Task.detached { errPipe.fileHandleForReading.readDataToEndOfFile() }
+        let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
+        let errData = await errTask.value
+        proc.waitUntilExit()
+        return (proc.terminationStatus, outData, errData)
     }
 
     // MARK: - Encrypted backup (admin password prompt, intentionally NOT in sudoers)
@@ -483,21 +489,8 @@ public final class NukeroService {
         """
 
         return try await Task.detached(priority: .userInitiated) {
-            let proc = Process()
-            proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            proc.arguments = ["-e", script, "--", reqPath]
-            let outPipe = Pipe()
-            let errPipe = Pipe()
-            proc.standardOutput = outPipe
-            proc.standardError = errPipe
-            try proc.run()
-            // Drain stderr concurrently so a chatty failure can never block stdout.
-            let errTask = Task.detached { errPipe.fileHandleForReading.readDataToEndOfFile() }
-            let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-            let errData = await errTask.value
-            proc.waitUntilExit()
-
-            guard proc.terminationStatus == 0 else {
+            let (status, outData, errData) = try await Self.runAdminScript(script, argument: reqPath)
+            guard status == 0 else {
                 let errStr = String(decoding: errData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
                 if errStr.contains("-128") || errStr.localizedCaseInsensitiveContains("cancel") {
                     throw NukeroError.commandFailed(L("Операция отменена"))

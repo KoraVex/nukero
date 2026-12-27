@@ -51,33 +51,38 @@ private final class FakeKeepAliveProxy {
         Thread.detachNewThread { [weak self] in self?.acceptLoop() }
     }
 
+    private var stopped = false
+
     func stop() {
+        lock.lock()
+        stopped = true
         shutdown(listenFd, SHUT_RDWR)
         close(listenFd)
-        lock.lock()
-        let fds = openFds
-        openFds.removeAll()
+        for fd in openFds { shutdown(fd, SHUT_RDWR) }
         lock.unlock()
-        for fd in fds { shutdown(fd, SHUT_RDWR) }
     }
 
     private func acceptLoop() {
-        while true {
+        while !lock.withLock({ stopped }) {
             let client = accept(listenFd, nil, nil)
             guard client >= 0 else { return }
             var one: Int32 = 1
             setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
             lock.lock()
+            if stopped { lock.unlock(); close(client); return }
             connections += 1
             let index = connections
             openFds.append(client)
             lock.unlock()
-            Thread.detachNewThread { [weak self] in self?.serve(client, connectionIndex: index) }
+            Thread.detachNewThread { [self] in serve(client, connectionIndex: index) }
         }
     }
 
     private func serve(_ fd: Int32, connectionIndex: Int) {
-        defer { close(fd) }
+        defer {
+            lock.withLock { openFds.removeAll { $0 == fd } }
+            close(fd)
+        }
         let status: Int
         let coldDelay: TimeInterval
         switch behavior {

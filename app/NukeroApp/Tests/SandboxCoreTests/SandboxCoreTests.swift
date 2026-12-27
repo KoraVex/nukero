@@ -166,5 +166,7 @@ final class SandboxCoreTests: XCTestCase {
         XCTAssertTrue(lines.contains { $0.contains("VPN RECONNECTED") && $0.contains("DE") })
         let notifyCalls = runner.calls.filter { $0.0 == "/usr/bin/osascript" }
         XCTAssertEqual(notifyCalls.count, 2)
+        XCTAssertFalse(lines.contains { $0.contains("Kill-switch active") })
+        XCTAssertTrue(notifyCalls.first?.1.last?.contains("Check VPN and kill-switch status") == true)
     }
 }

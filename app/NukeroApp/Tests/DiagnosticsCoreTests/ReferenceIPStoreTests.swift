@@ -46,8 +46,11 @@ final class ReferenceIPStoreTests: XCTestCase {
     func testSaveRejectsInvalidAddressAndClearRemoves() throws {
         XCTAssertThrowsError(try ReferenceIPStore.save(ip: "192.168.1.5", signature: sig, paths: paths))
         try ReferenceIPStore.save(ip: "203.0.113.7", signature: sig, paths: paths)
-        ReferenceIPStore.clear(paths: paths)
+        XCTAssertTrue(ReferenceIPStore.clear(paths: paths))
         XCTAssertFalse(FileManager.default.fileExists(atPath: paths.referenceIPPath))
+        XCTAssertTrue(ReferenceIPStore.clear(paths: paths))
+        try FileManager.default.createDirectory(atPath: paths.referenceIPPath, withIntermediateDirectories: true)
+        XCTAssertFalse(ReferenceIPStore.clear(paths: paths))
     }
 
     func testTamperedFileWithPrivateAddressIsIgnored() throws {

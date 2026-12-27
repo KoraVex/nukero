@@ -26,6 +26,51 @@ final class Phase1UITests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testFailedPingNeverActivatesFromStaleResults() async {
+        let activated = LockedValue(false)
+        let pinged = LockedValue(false)
+        let cli = ClosureCLIExecutor { args, _, _ in
+            if args.starts(with: ["server", "activate"]) { activated.value = true }
+            if args.starts(with: ["server", "ping"]) { pinged.value = true }
+            return CLIResult(exitCode: 1, stdout: "", stderr: "offline")
+        }
+        let vm = NukeroViewModel(service: NukeroService(executor: cli), startBackgroundTasks: false)
+        let controller = vm.serverFailoverController!
+        controller.servers = [makeServer(id: "1", name: "Old"), makeServer(id: "2", name: "Active", isActive: true)]
+        controller.lastPingCompletedAt = .distantPast
+        controller.serverLatencies = ["1": ServerPingResult(
+            id: "1", name: "Old", host: "example.com", ip: "203.0.113.10", port: 443,
+            latencyMs: 10, reachable: true, error: nil
+        )]
+        controller.selectFastestServer()
+        let deadline = ContinuousClock.now + .seconds(5)
+        while controller.isSelectingFastest && ContinuousClock.now < deadline { await Task.yield() }
+        XCTAssertFalse(controller.isSelectingFastest, "Selection must finish after a failed ping")
+        XCTAssertTrue(pinged.value)
+        XCTAssertFalse(activated.value)
+    }
+
+    @MainActor
+    func testImmediateImportRequiresSuccessfulActivation() async {
+        let activated = LockedValue(false)
+        let cli = ClosureCLIExecutor { args, _, _ in
+            if args.starts(with: ["server", "import"]) {
+                return CLIResult(exitCode: 0, stdout: """
+                {"status":"ok","detectedFormat":"awg-conf","server":{
+                    "id":"n1","name":"Home","protocol":"amneziawg","host":"203.0.113.7",
+                    "port":51820,"transport":"udp","security":"awg","isActive":false,"engine":"awg"}}
+                """, stderr: "")
+            }
+            if args.starts(with: ["server", "activate"]) { activated.value = true }
+            return CLIResult(exitCode: 1, stdout: "", stderr: "offline")
+        }
+        let vm = NukeroViewModel(service: NukeroService(executor: cli), startBackgroundTasks: false)
+        let result = await vm.importServer(text: "[Interface]", activateImmediately: true)
+        XCTAssertTrue(activated.value)
+        XCTAssertFalse(result)
+    }
+
     func testServerSortingByLatencyNameAndManual() {
         let s1 = makeServer(id: "1", name: "Zulu")
         let s2 = makeServer(id: "2", name: "Alpha")

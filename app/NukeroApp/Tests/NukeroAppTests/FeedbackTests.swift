@@ -239,7 +239,7 @@ final class FeedbackTests: XCTestCase {
     ) -> (FeedbackService, UserDefaults) {
         let suite = "FeedbackTests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         let url = URL(string: validURL)!
         let service = FeedbackService(
             defaults: defaults,
@@ -324,7 +324,7 @@ final class FeedbackTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
         var clock = Date().addingTimeInterval(-3600)
         var posts = 0
-        var holder: FeedbackService?
+        weak var holder: FeedbackService?
         let (service, _) = makeService(dir: dir, clock: { clock }) { req in
             posts += 1
             // The owner turns automatic reports off while the first request is in flight.

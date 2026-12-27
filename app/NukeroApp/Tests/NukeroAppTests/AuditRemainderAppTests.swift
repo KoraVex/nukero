@@ -79,13 +79,13 @@ final class AuditRemainderAppTests: XCTestCase {
     func testRuleProfileIdsNeverBecomePaths() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vg-prof-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: dir) }
-        let store = RuleProfilesStore(directoryURL: dir)
+        let store = RuleProfilesStore(directoryURL: dir.appendingPathComponent("nested/profiles", isDirectory: true))
         let hostile = RuleProfile(id: "../../escape", name: "  X  ", rules: RuleProfilesStore.builtInProfiles[0].rules)
         let stored = try store.saveCustom(hostile)
         XCTAssertNotEqual(stored.id, hostile.id)
         XCTAssertTrue(RuleProfilesStore.isSafeId(stored.id))
         XCTAssertEqual(stored.name, "X")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.deletingLastPathComponent().appendingPathComponent("escape.json").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("escape.json").path))
         XCTAssertEqual(store.loadCustom().count, 1)
         XCTAssertThrowsError(try store.importProfileJSON(Data(count: RuleProfilesStore.maxImportBytes + 1)))
     }

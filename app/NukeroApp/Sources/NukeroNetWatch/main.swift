@@ -684,7 +684,14 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
         subscriptionQueue.async { [weak self] in
             var results: [(id: String, ok: Bool, at: TimeInterval, message: String)] = []
             for subId in dueIds {
-                let outcome = Self.refreshSubscriptionInBackground(id: subId)
+                guard let self, self.isDesiredStateOn, !self.hasPauseState else { break }
+                var interrupted = false
+                let outcome = Self.refreshSubscriptionInBackground(id: subId) {
+                    interrupted = !self.isDesiredStateOn || self.hasPauseState
+                    return !interrupted
+                }
+                // Turning protection off or pausing is not a server failure: no log line, no backoff.
+                if interrupted { break }
                 results.append((subId, outcome.ok, Date().timeIntervalSince1970, outcome.message))
             }
             // Logging and monitor state stay on syncQueue (log rotation is not thread-safe).
@@ -701,11 +708,15 @@ private final class NetWatchDaemon: FailoverHost, PauseWatcherHost, KillSwitchGu
 
     /// Runs on `subscriptionQueue`. The fetch happens outside `StateLock`; only the `servers.json` write takes it.
     /// Returns the outcome and an unsanitized log line (the caller redacts and logs it on `syncQueue`).
-    private static func refreshSubscriptionInBackground(id subId: String) -> (ok: Bool, message: String) {
+    private static func refreshSubscriptionInBackground(id subId: String, canFetch: () -> Bool) -> (ok: Bool, message: String) {
         guard let encoded = try? JSONValue.object(["id": .string(subId)]).encodeData(pretty: false, sortedKeys: true) else {
             return (false, "Subscription background refresh failed for \(subId): cannot encode request")
         }
-        let out = SubscriptionCommands.refreshSubscription(rawInput: String(decoding: encoded, as: UTF8.self), background: true)
+        let out = SubscriptionCommands.refreshSubscription(
+            rawInput: String(decoding: encoded, as: UTF8.self),
+            background: true,
+            canFetch: canFetch
+        )
         if out.isError {
             let msg = out.payload["message"]?.stringValue ?? "error"
             return (false, "Subscription background refresh failed for \(subId): \(msg)")

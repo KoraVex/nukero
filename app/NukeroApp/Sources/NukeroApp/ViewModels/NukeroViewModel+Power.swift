@@ -4,13 +4,22 @@ import Foundation
 extension NukeroViewModel {
     // MARK: - Power Toggle (Two-Phase Activation + stateEpoch)
     public func toggleProtection(force: Bool = false) async {
+        await setProtection(enabled: force || !isKillSwitchArmed, force: force)
+    }
+
+    /// Onboarding has an explicit target even when PF is armed and the tunnel is recovering.
+    func enableProtection() async {
+        guard !isProtectionActive else { return }
+        await setProtection(enabled: true, force: false)
+    }
+
+    private func setProtection(enabled targetState: Bool, force: Bool) async {
         guard !isTogglingPower else { return }
         if statusError != nil {
             await refreshStatus(fast: true)
             return
         }
         let previousState = protectionState
-        let targetState = force ? true : !isKillSwitchArmed
         stateEpoch &+= 1
         let opEpoch = stateEpoch
         statusTask?.cancel()

@@ -43,7 +43,8 @@ func TestParseRejectsMalformedRecordsOfTheWantedCountry(t *testing.T) {
 		"ripencc|RU|ipv4|192.0.2.0|abc|20120101|allocated|x\n",
 		"ripencc|RU|ipv4|not-an-ip|256|20120101|allocated|x\n",
 		"ripencc|RU|ipv4|192.0.2.0|0|20120101|allocated|x\n",
-		"ripencc|RU|ipv4|255.255.255.0|512|20120101|allocated|x\n", // runs past 255.255.255.255
+		"ripencc|RU|ipv4|255.255.255.0|512|20120101|allocated|x\n",              // runs past 255.255.255.255
+		"ripencc|RU|ipv4|192.0.2.0|18446744073709551615|20120101|allocated|x\n", // addition would wrap uint64
 		"ripencc|RU|ipv4|192.0.2.0\n",
 	}
 	for _, line := range bad {

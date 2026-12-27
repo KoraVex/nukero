@@ -10,7 +10,6 @@ public final class ServerFailoverController {
     public var isLoadingServers: Bool = false
     @ObservationIgnored private var loadServersTask: Task<Void, Never>? = nil
     @ObservationIgnored private var needsReloadAfterCurrent: Bool = false
-    @ObservationIgnored private var didAutoRefreshStaleSubscriptions: Bool = false
     @ObservationIgnored private let alertNotifier = SubscriptionAlertNotifier()
     public var activatingServerId: String? = nil
     public var isUpdatingServer: Bool = false
@@ -312,19 +311,14 @@ public final class ServerFailoverController {
                 switch listRes {
                 case .success(let list):
                     self.servers = list
-                case .failure(let error):
-                    print("[ServerFailoverController] Failed to load servers: \(error)")
+                case .failure:
+                    // Keep the last good list. CLI errors can include provider data.
+                    break
                 }
                 if let subs {
                     self.subscriptions = subs
                     self.alertNotifier.process(subscriptions: subs) { [service = self.service] title, message in
                         service.sendUserNotification(title: title, message: message)
-                    }
-                    if !self.didAutoRefreshStaleSubscriptions {
-                        self.didAutoRefreshStaleSubscriptions = true
-                        Task { [weak self] in
-                            await self?.refreshStaleSubscriptionsIfNeeded()
-                        }
                     }
                 }
             } while self.needsReloadAfterCurrent
@@ -345,21 +339,17 @@ public final class ServerFailoverController {
         }
     }
 
-    public func refreshSubscription(id: String, sendHwid: Bool? = nil, userAgent: SubscriptionUserAgent? = nil, silent: Bool = false) async -> Bool {
+    public func refreshSubscription(id: String, sendHwid: Bool? = nil, userAgent: SubscriptionUserAgent? = nil) async -> Bool {
         guard refreshingSubscriptionId == nil else { return false }
         refreshingSubscriptionId = id
         defer { refreshingSubscriptionId = nil }
         do {
             let stats = try await service.refreshSubscription(id: id, sendHwid: sendHwid, userAgent: userAgent)
             await loadServers(force: true)
-            if !silent {
-                onToast(L("Подписка обновлена (+%@ / ~%@ / -%@)", "\(stats.added)", "\(stats.updated)", "\(stats.removed)"), false)
-            }
+            onToast(L("Подписка обновлена (+%@ / ~%@ / -%@)", "\(stats.added)", "\(stats.updated)", "\(stats.removed)"), false)
             return true
         } catch {
-            if !silent {
-                onToast(L("Ошибка обновления подписки: %@", "\(error.localizedDescription)"), true)
-            }
+            onToast(L("Ошибка обновления подписки: %@", "\(error.localizedDescription)"), true)
             return false
         }
     }
@@ -404,32 +394,26 @@ public final class ServerFailoverController {
         }
     }
 
-    /// Auto-refreshes subscriptions past their `updateIntervalHours` once per app session (ADR 0005).
-    private func refreshStaleSubscriptionsIfNeeded() async {
-        let now = Int64(Date().timeIntervalSince1970)
-        for sub in subscriptions {
-            let intervalSec = Int64(max(1, sub.updateIntervalHours)) * 3600
-            if sub.updatedAt > 0 && (now - sub.updatedAt) >= intervalSec {
-                _ = await refreshSubscription(id: sub.id, silent: true)
-            }
-        }
-    }
-
     /// Imports any supported format (`vless://`, `trojan://`, `vmess://`, `ss://`, `vpn://`, WireGuard/AmneziaWG `.conf`, Xray JSON).
-    public func importServer(text: String, name: String? = nil, activateImmediately: Bool) async -> Bool {
+    public func importServer(text: String, name: String? = nil, activateImmediately: Bool,
+                             onImported: (String) -> Void = { _ in }) async -> Bool {
         do {
             let response = try await service.importServer(text: text, name: name)
             guard let created = response.server else { return false }
+            onImported(created.id)
             var message = L("Сервер «%@» добавлен (%@)", "\(created.name)", "\(created.protocolDisplay)")
             if let skipped = response.skippedContainers, !skipped.isEmpty {
                 message += L(". В ключе есть другие протоколы — они пропущены")
             }
             onToast(message, false)
             if activateImmediately {
-                _ = await activateServer(id: created.id)
-            } else {
-                await loadServers(force: true)
+                if await activateServer(id: created.id) { return true }
+                // A refused or superseded activation returns before reloading: show the saved profile,
+                // so a retry finds it instead of importing a duplicate.
+                if !servers.contains(where: { $0.id == created.id }) { await loadServers(force: true) }
+                return false
             }
+            await loadServers(force: true)
             return true
         } catch {
             onToast(L("Ошибка импорта: %@", "\(error.localizedDescription)"), true)
@@ -612,8 +596,9 @@ public final class ServerFailoverController {
         }
     }
 
-    public func pingAllServers(silent: Bool = false) async {
-        guard !isPingingServers else { return }
+    @discardableResult
+    public func pingAllServers(silent: Bool = false) async -> Bool {
+        guard !isPingingServers else { return false }
         isPingingServers = true
         defer { isPingingServers = false }
 
@@ -623,28 +608,33 @@ public final class ServerFailoverController {
             for item in results {
                 map[item.id] = item
             }
+            guard !Task.isCancelled else { return false }
             self.serverLatencies = map
             self.lastPingCompletedAt = Date()
             if !silent {
                 let reachableCount = results.filter(\.reachable).count
                 onToast(L("Пинг завершён: доступно %@ из %@", "\(reachableCount)", "\(results.count)"), false)
             }
+            return true
         } catch {
             if !silent {
                 onToast(L("Ошибка пинга серверов: %@", "\(error.localizedDescription)"), true)
             }
+            return false
         }
     }
 
     public func selectFastestServer() {
-        guard !isSelectingFastest, !servers.isEmpty else { return }
+        guard !isSelectingFastest, !isPingingServers, !servers.isEmpty else { return }
         isSelectingFastest = true
         let startEpoch = onCurrentEpoch()
         selectFastestTask = Task { @MainActor [weak self] in
             guard let self else { return }
             defer {
-                self.isSelectingFastest = false
-                self.selectFastestTask = nil
+                if !Task.isCancelled {
+                    self.isSelectingFastest = false
+                    self.selectFastestTask = nil
+                }
             }
             let isStale: Bool
             if let last = self.lastPingCompletedAt {
@@ -653,7 +643,10 @@ public final class ServerFailoverController {
                 isStale = true
             }
             if isStale {
-                await self.pingAllServers(silent: true)
+                guard await self.pingAllServers(silent: true) else {
+                    if !Task.isCancelled { self.onToast(L("Не удалось выполнить пинг серверов"), true) }
+                    return
+                }
             }
             guard !Task.isCancelled, self.onCurrentEpoch() == startEpoch else { return }
             guard let fastest = ServerListSorting.fastestServer(in: self.servers, latencies: self.serverLatencies) else {
@@ -696,7 +689,9 @@ public final class ServerFailoverController {
         isCheckingHealth = true
         defer { isCheckingHealth = false }
 
+        let epoch = onCurrentEpoch()
         let probe = await service.measureTunnelHealth()
+        guard epoch == onCurrentEpoch(), onNeedEnvSnapshot().isProtectionActive, !Task.isCancelled else { return }
         lastHealthCheckAt = Date()
         tunnelHealthOk = probe.ok
         tunnelLatencyMs = probe.ok ? probe.latencyMs : nil

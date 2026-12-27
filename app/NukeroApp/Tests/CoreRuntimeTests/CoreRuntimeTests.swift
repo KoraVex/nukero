@@ -71,6 +71,12 @@ final class CoreRuntimeTests: XCTestCase {
         XCTAssertFalse(redacted.contains("203.0.113.42"))
     }
 
+    func testRedactionConsumesEscapedJSONQuotesAndCompleteBearerToken() {
+        let raw = #"{"password":"one\"two","encryption":"a\\\"b","name":"ok"}"#
+        XCTAssertEqual(SecretRedactor.redact(raw), #"{"password":"[REDACTED]","encryption":"[REDACTED]","name":"ok"}"#)
+        XCTAssertEqual(SecretRedactor.redact("Bearer abc+/~xyz== end"), "Bearer [REDACTED_SECRET] end")
+    }
+
     func testAtomicFilePermissionsAndPrivateValidationDir() throws {
         let dir = try makeTempDir()
         let file = dir.appendingPathComponent("secret.json").path
@@ -112,6 +118,27 @@ final class CoreRuntimeTests: XCTestCase {
         let timed = runner.run("/bin/sleep", ["5"], timeout: 0.2)
         XCTAssertFalse(timed.succeeded)
         XCTAssertTrue(timed.timedOut)
+    }
+
+    func testBoundedProcessDrainsBothStreamsWhileWritingLargeInput() {
+        let input = Data(repeating: 65, count: 1024 * 1024)
+        let result = BoundedProcess(maxOutputBytes: 128).run(
+            "/bin/sh", ["-c", "/usr/bin/tee /dev/stderr | /usr/bin/wc -c"],
+            stdin: input, timeout: 5
+        )
+        XCTAssertTrue(result.succeeded)
+        XCTAssertEqual(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines), String(input.count))
+        XCTAssertEqual(result.stderr, String(repeating: "A", count: 128))
+    }
+
+    func testBoundedProcessEnforcesDeadlineDuringContinuousOutput() {
+        let start = ProcessInfo.processInfo.systemUptime
+        let result = BoundedProcess(maxOutputBytes: 128).run(
+            "/bin/sh", ["-c", "/usr/bin/yes & /usr/bin/yes >&2 & wait"], timeout: 0.4
+        )
+        XCTAssertTrue(result.timedOut)
+        XCTAssertEqual(result.stdout.utf8.count, 128)
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 3)
     }
 
     func testStateLockReentrancyAndUnlinkRecovery() throws {
@@ -174,6 +201,21 @@ final class CoreRuntimeTests: XCTestCase {
         XCTAssertEqual(lstat(narrowLog + ".1", &stBak), 0)
         XCTAssertEqual(stNew.st_mode & 0o777, 0o600)
         XCTAssertEqual(stBak.st_mode & 0o777, 0o600)
+    }
+
+    func testInPlaceRotationPreservesPrivateModeAndDaemonRotationSkipsLinks() throws {
+        let dir = try makeTempDir()
+        let log = dir.appendingPathComponent("private.log").path
+        try AtomicFile.writeText("private", to: log, mode: 0o600)
+        let link = dir.appendingPathComponent("link.log").path
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: log)
+        XCTAssertFalse(LogRotation.rotateDaemonLogIfNeeded(path: link, maxBytes: 1))
+        XCTAssertTrue(LogRotation.rotateInPlaceIfNeeded(path: log, maxBytes: 1))
+        var backup = stat()
+        XCTAssertEqual(lstat(log + ".1", &backup), 0)
+        XCTAssertEqual(backup.st_mode & 0o777, 0o600)
+        XCTAssertEqual(try String(contentsOfFile: log + ".1", encoding: .utf8), "private")
+        XCTAssertEqual(try String(contentsOfFile: log, encoding: .utf8), "")
     }
 
     func testDesiredStateReadWrite() throws {

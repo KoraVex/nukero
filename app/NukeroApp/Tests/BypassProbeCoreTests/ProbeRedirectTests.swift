@@ -8,7 +8,6 @@ import XCTest
 private final class TinyHTTPServer: @unchecked Sendable {
     let port: Int
     private let fd: Int32
-    private var running = true
 
     init() throws {
         let sfd = socket(AF_INET, SOCK_STREAM, 0)
@@ -22,7 +21,10 @@ private final class TinyHTTPServer: @unchecked Sendable {
         let bound = withUnsafePointer(to: &addr) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(sfd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
         }
-        guard bound == 0, listen(sfd, 16) == 0 else { throw NSError(domain: "tiny", code: 1) }
+        guard bound == 0, listen(sfd, 16) == 0 else {
+            close(sfd)
+            throw NSError(domain: "tiny", code: 1)
+        }
         var out = sockaddr_in()
         var len = socklen_t(MemoryLayout<sockaddr_in>.size)
         _ = withUnsafeMutablePointer(to: &out) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(sfd, $0, &len) } }
@@ -31,12 +33,21 @@ private final class TinyHTTPServer: @unchecked Sendable {
         Thread.detachNewThread { [self] in loop() }
     }
 
-    func stop() { running = false; close(fd) }
+    private let lock = NSLock()
+    private var stopped = false
+
+    func stop() {
+        lock.withLock { stopped = true }
+        shutdown(fd, SHUT_RDWR)
+        close(fd)
+    }
 
     private func loop() {
-        while running {
+        while !lock.withLock({ stopped }) {
             let c = accept(fd, nil, nil)
             if c < 0 { return }
+            var one: Int32 = 1
+            setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
             Thread.detachNewThread { [self] in handle(c) }
         }
     }

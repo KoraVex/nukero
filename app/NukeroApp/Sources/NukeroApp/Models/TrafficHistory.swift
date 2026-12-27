@@ -100,28 +100,29 @@ public struct TrafficHistory: Codable, Equatable, Sendable {
         let upDelta = upload - base.upload
         cursor = next
 
-        guard downDelta + upDelta > 0 else { return previous != next }
         guard downDelta <= Self.maxDeltaPerSample, upDelta <= Self.maxDeltaPerSample else { return true }
+        let totalDelta = downDelta + upDelta
+        guard totalDelta > 0 else { return previous != next }
 
         var directDelta: Int64 = 0
         for (id, bytes) in directNow {
             let before = base.direct[id] ?? 0
-            directDelta += bytes >= before ? bytes - before : bytes
+            directDelta += min(totalDelta - directDelta, bytes >= before ? bytes - before : bytes)
+            if directDelta == totalDelta { break }
         }
-        directDelta = min(directDelta, downDelta + upDelta)
 
         let key = Self.dayKey(for: date, calendar: calendar)
+        if days[key] == nil { prune(now: date, calendar: calendar) }
         var day = days[key] ?? Day()
         day.download += downDelta
         day.upload += upDelta
         day.direct += directDelta
-        let tunnel = downDelta + upDelta - directDelta
+        let tunnel = totalDelta - directDelta
         if tunnel > 0 {
             let server = (serverId?.isEmpty == false ? serverId : nil) ?? Self.unknownServer
             day.servers[server, default: 0] += tunnel
         }
         days[key] = day
-        prune(now: date, calendar: calendar)
         return true
     }
 
@@ -254,8 +255,7 @@ public struct TrafficHistory: Codable, Equatable, Sendable {
     }
 
     private mutating func prune(now: Date, calendar: Calendar) {
-        guard days.count > Self.retentionDays,
-              let oldest = calendar.date(byAdding: .day, value: -(Self.retentionDays - 1), to: calendar.startOfDay(for: now))
+        guard let oldest = calendar.date(byAdding: .day, value: -(Self.retentionDays - 1), to: calendar.startOfDay(for: now))
         else { return }
         let cutoff = Self.dayKey(for: oldest, calendar: calendar)
         days = days.filter { $0.key >= cutoff }

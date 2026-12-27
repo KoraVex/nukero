@@ -116,7 +116,9 @@ func runReference(_ args: [String]) throws -> Int32 {
         return code
     }
     if action == "clear" {
-        ReferenceIPStore.clear()
+        guard ReferenceIPStore.clear() else {
+            return try emit(["status": .string("error"), "message": .string("Could not clear reference IP")], code: 1)
+        }
         return try emit(["status": .string("ok"), "message": .string("Reference IP cleared")], code: 0)
     }
     guard yes else {

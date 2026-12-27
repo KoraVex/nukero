@@ -77,6 +77,16 @@ final class DiagnosticsCoreTests: XCTestCase {
         XCTAssertTrue(tail.contains("🔒 Запись кириллицы №1499"))
     }
 
+    func testTailSkipsOversizedPartialLineAndRefusesLinks() throws {
+        let file = tmpDir.appendingPathComponent("long.log")
+        let link = tmpDir.appendingPathComponent("link.log")
+        let content = String(repeating: "a", count: 600_000) + "\ncomplete\n"
+        try content.write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertEqual(LogTailer.tailFileLines(path: file.path), "complete")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        XCTAssertFalse(LogTailer.tailFileLines(path: link.path).contains("complete"))
+    }
+
     func testBuildLogsReportRedactsSecretsAndBoundsLines() throws {
         var sbContent = ""
         for i in 0..<200 {

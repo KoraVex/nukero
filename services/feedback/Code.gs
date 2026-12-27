@@ -11,7 +11,7 @@
  * Record kinds: "feedback" (rating + comment), "crash" (crash summary), "errors" (daily error digest).
  */
 
-var MAX_BODY_BYTES = 64 * 1024;
+var MAX_BODY_UTF16_UNITS = 64 * 1024;
 var MAX_TEXT = 8000;
 var PER_INSTALL_PER_HOUR = 10;
 var GLOBAL_PER_DAY = 300;
@@ -25,7 +25,7 @@ var HEADERS = {
 function doPost(e) {
   try {
     var raw = e && e.postData ? e.postData.contents : '';
-    if (!raw || raw.length > MAX_BODY_BYTES) return reply_(413, 'too large');
+    if (!raw || raw.length > MAX_BODY_UTF16_UNITS) return reply_(413, 'too large');
     var rec = JSON.parse(raw);
     var problem = validate_(rec);
     if (problem) return reply_(400, problem);
@@ -62,8 +62,8 @@ function doGet() {
 function validate_(rec) {
   if (!rec || typeof rec !== 'object') return 'not an object';
   if (rec.schema !== 1) return 'schema';
-  if (!KINDS.hasOwnProperty(rec.kind)) return 'kind';
-  if (!/^[0-9A-Fa-f-]{36}$/.test(String(rec.installId || ''))) return 'installId';
+  if (typeof rec.kind !== 'string' || !KINDS.hasOwnProperty(rec.kind)) return 'kind';
+  if (typeof rec.installId !== 'string' || !/^[0-9A-Fa-f-]{36}$/.test(rec.installId)) return 'installId';
   if (rec.eventId !== undefined && (typeof rec.eventId !== 'string' ||
       !/^[0-9a-f]{32}$/.test(rec.eventId))) return 'eventId';
   if (typeof rec.appVersion !== 'string' || rec.appVersion.length > 40) return 'appVersion';

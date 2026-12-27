@@ -134,9 +134,12 @@ class TestThirdPartyPinsReachUsers(unittest.TestCase):
             )
             before = self.backend_hash(tmp)
             self.assertEqual(before, self.backend_hash(PROJECT_ROOT))
-            with open(os.path.join(tmp, "scripts", "fetch-third-party.sh"), "a") as f:
-                f.write("\n# pin bump\n")
-            self.assertNotEqual(before, self.backend_hash(tmp))
+            for script in ("fetch-third-party.sh", "build-geoip-ru.sh"):
+                with self.subTest(script=script):
+                    before = self.backend_hash(tmp)
+                    with open(os.path.join(tmp, "scripts", script), "a") as f:
+                        f.write("\n# pin bump\n")
+                    self.assertNotEqual(before, self.backend_hash(tmp))
 
     def test_bundle_carries_the_pin_script_so_its_hash_matches(self):
         with open(BACKEND_COMMON) as f:
@@ -184,6 +187,12 @@ class TestThirdPartyPinsReachUsers(unittest.TestCase):
 
     def test_ensure_third_party_rejects_stale_env_dir_and_update_sh_strips_it(self):
         with tempfile.TemporaryDirectory() as empty_dir:
+            for name in ("sing-box", "xray", "rulesets/geosite-ru.srs"):
+                path = os.path.join(empty_dir, name)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w") as f:
+                    f.write("present")
+                os.chmod(path, 0o755)
             env = dict(os.environ, NUKERO_THIRD_PARTY_DIR=empty_dir)
             res = subprocess.run(
                 ["/bin/bash", "-c", 'source "$1" && nukero_ensure_third_party_dir "$2"', "_", BACKEND_COMMON, PROJECT_ROOT],

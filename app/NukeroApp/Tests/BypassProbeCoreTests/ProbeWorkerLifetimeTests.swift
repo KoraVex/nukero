@@ -34,12 +34,13 @@ final class ProbeWorkerLifetimeTests: XCTestCase {
         XCTAssertTrue(out.timedOut, "the worker must still be waiting for Xray when it is killed: \(out.stdout)")
 
         let pid = try XCTUnwrap(pid_t(String(contentsOf: pidFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
-        defer { _ = kill(pid, SIGKILL) }
+        guard pid > 1 else { return XCTFail("Invalid fake Xray PID") }
         var alive = true
         for _ in 0..<40 where alive {
             alive = kill(pid, 0) == 0
             if alive { usleep(50_000) }
         }
+        if alive { _ = kill(pid, SIGKILL) }
         XCTAssertFalse(alive, "Xray \(pid) survived its worker")
     }
 }
