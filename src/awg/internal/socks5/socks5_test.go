@@ -16,6 +16,19 @@ import (
 
 func startServer(t testing.TB, hosts map[string][]string, idle time.Duration) (*Server, string) {
 	t.Helper()
+	ln, udp := listenPair(t)
+	s := &Server{
+		Dialer:   &upstream.Dialer{Net: &testnet.Loopback{Hosts: hosts}, Timeout: 2 * time.Second},
+		MaxFlows: 8,
+		UDPIdle:  idle,
+	}
+	s.Serve(ln, udp)
+	t.Cleanup(func() { s.Close() })
+	return s, ln.Addr().String()
+}
+
+func listenPair(t testing.TB) (net.Listener, *net.UDPConn) {
+	t.Helper()
 	// The OS assigns ephemeral TCP ports independently of UDP. Retry only
 	// a collision while reserving the same port for both transports.
 	var ln net.Listener
@@ -36,14 +49,7 @@ func startServer(t testing.TB, hosts map[string][]string, idle time.Duration) (*
 			t.Fatal(err)
 		}
 	}
-	s := &Server{
-		Dialer:   &upstream.Dialer{Net: &testnet.Loopback{Hosts: hosts}, Timeout: 2 * time.Second},
-		MaxFlows: 8,
-		UDPIdle:  idle,
-	}
-	s.Serve(ln, udp)
-	t.Cleanup(func() { s.Close() })
-	return s, ln.Addr().String()
+	return ln, udp
 }
 
 func roundTrip(t *testing.T, c net.Conn, msg []byte) {
@@ -202,6 +208,16 @@ func TestUDPAssociate(t *testing.T) {
 	if s.UDPFlows() != 2 {
 		t.Fatalf("flows = %d, want 2", s.UDPFlows())
 	}
+	// A second UDP socket can share the relay while the control is alive.
+	extra, err := net.DialUDP("udp4", nil, net.UDPAddrFromAddrPort(a.Relay))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer extra.Close()
+	shared := testnet.UDPAssociation{UDP: extra}
+	if got, err := shared.Exchange(echo.Addr().String(), echo.Port(), []byte("shared"), time.Second); err != nil || string(got) != "shared" {
+		t.Fatalf("shared source: %q %v", got, err)
+	}
 	// Closing the control connection ends the association and its flows.
 	a.Ctrl.Close()
 	deadline := time.Now().Add(3 * time.Second)
@@ -295,9 +311,8 @@ func TestUDPFlowLimit(t *testing.T) {
 func TestConnectionBudget(t *testing.T) {
 	echo, stop, _ := testnet.TCPEcho()
 	defer stop()
-	ln, _ := net.Listen("tcp4", "127.0.0.1:0")
+	ln, udp := listenPair(t)
 	addr := ln.Addr().(*net.TCPAddr).AddrPort()
-	udp, _ := net.ListenUDP("udp4", net.UDPAddrFromAddrPort(addr))
 	s := &Server{Dialer: &upstream.Dialer{Net: &testnet.Loopback{}}, Conns: upstream.NewLimiter(1)}
 	s.Serve(ln, udp)
 	defer s.Close()
@@ -317,9 +332,8 @@ func TestConnectionBudget(t *testing.T) {
 func TestCloseIsPrompt(t *testing.T) {
 	echo, stop, _ := testnet.TCPEcho()
 	defer stop()
-	ln, _ := net.Listen("tcp4", "127.0.0.1:0")
+	ln, udp := listenPair(t)
 	addr := ln.Addr().(*net.TCPAddr).AddrPort()
-	udp, _ := net.ListenUDP("udp4", net.UDPAddrFromAddrPort(addr))
 	s := &Server{Dialer: &upstream.Dialer{Net: &testnet.Loopback{}}}
 	s.Serve(ln, udp)
 	c, _, err := testnet.SocksConnect(addr.String(), echo.Addr().String(), echo.Port())
@@ -411,5 +425,40 @@ func BenchmarkSOCKSUDP(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+func TestReapKeepsPendingSource(t *testing.T) {
+	pending := netip.MustParseAddrPort("127.0.0.1:10001")
+	unused := netip.MustParseAddrPort("127.0.0.1:10002")
+	owned := netip.MustParseAddrPort("127.0.0.1:10003")
+	key := flowKey{src: pending, domain: "example.com", port: 53}
+	s := Server{sources: map[netip.AddrPort]*association{pending: nil, unused: nil, owned: {}}, pending: map[flowKey]bool{key: true}}
+	s.ownerlessCount.Store(2)
+	s.reapSourcesLocked()
+	if _, ok := s.sources[pending]; !ok || len(s.sources) != 2 || s.sources[owned] == nil || s.ownerlessCount.Load() != 1 {
+		t.Fatal("reaped a source during DNS resolution or retained an unused source")
+	}
+	delete(s.pending, key)
+	s.reapSourcesLocked()
+	if len(s.sources) != 1 || s.ownerlessCount.Load() != 0 {
+		t.Fatal("source leaked after failed resolution")
+	}
+}
+
+func BenchmarkReapSources(b *testing.B) {
+	s := Server{sources: make(map[netip.AddrPort]*association), flows: make(map[flowKey]*udpFlow)}
+	for i := 0; i < DefaultMaxUDPFlows; i++ {
+		src := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), uint16(i+1))
+		s.sources[src] = nil
+		s.flows[flowKey{src: src}] = &udpFlow{}
+	}
+	s.ownerlessCount.Store(DefaultMaxUDPFlows)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		s.reapSourcesLocked()
+	}
+	if len(s.sources) != DefaultMaxUDPFlows {
+		b.Fatal("active sources removed")
 	}
 }

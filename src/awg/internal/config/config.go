@@ -1,5 +1,5 @@
 // Package config loads and validates the nukero-awg daemon configuration
-// (/usr/local/etc/nukero/awg.json, written by the Python backend) and turns
+// (/usr/local/etc/nukero/awg.json, written by the Swift backend) and turns
 // it into the amneziawg-go UAPI text.
 //
 // Error messages never contain key material or obfuscation values: they name

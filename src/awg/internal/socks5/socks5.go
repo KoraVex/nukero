@@ -78,7 +78,8 @@ type Server struct {
 	unbound           []*association // FIFO of associations without a bound source
 	sources           map[netip.AddrPort]*association
 	flows             map[flowKey]*udpFlow
-	pending           map[flowKey]struct{}
+	pending           map[flowKey]bool
+	busySources       map[netip.AddrPort]struct{} // scratch space for reapSourcesLocked
 	flowCount         atomic.Int64
 	droppedUDPReplies atomic.Uint64
 	ownerlessCount    atomic.Int64
@@ -127,7 +128,7 @@ func (s *Server) Serve(ln net.Listener, udp *net.UDPConn) {
 	s.assocs = make(map[*association]struct{})
 	s.sources = make(map[netip.AddrPort]*association)
 	s.flows = make(map[flowKey]*udpFlow)
-	s.pending = make(map[flowKey]struct{})
+	s.pending = make(map[flowKey]bool)
 	if s.MaxFlows <= 0 {
 		s.MaxFlows = DefaultMaxUDPFlows
 	}
@@ -440,6 +441,20 @@ func (s *Server) dropAssociation(a *association) {
 		}
 	}
 	var doomed []*udpFlow
+	if len(s.assocs) == 0 {
+		// Extra UDP sources share the lifetime of the control sessions.
+		// Keep pending reservations until their goroutines finish, but
+		// prevent stale dials publishing after a source port is reused.
+		clear(s.sources)
+		s.ownerlessCount.Store(0)
+		for k := range s.pending {
+			s.pending[k] = false
+		}
+		for _, f := range s.flows {
+			doomed = append(doomed, f)
+		}
+		clear(s.flows)
+	}
 	for src := range a.sources {
 		delete(s.sources, src)
 		for k, f := range s.flows {
@@ -581,51 +596,41 @@ func (s *Server) handleDatagram(src netip.AddrPort, p []byte) {
 	}
 	s.mu.RUnlock()
 
+	if !ip.IsValid() {
+		if parsed, err := netip.ParseAddr(domain); err == nil {
+			ip = parsed.Unmap()
+			if !ip.Is4() {
+				return
+			}
+		}
+	}
 	s.mu.Lock()
-	if s.closed || !s.bindSourceLocked(src) {
+	if s.closed {
 		s.mu.Unlock()
 		return
 	}
-	f := s.flows[key]
-	if f == nil {
-		if _, busy := s.pending[key]; busy {
-			// Resolution in progress: UDP is lossy, drop.
-			s.mu.Unlock()
-			return
-		}
-	}
-	s.mu.Unlock()
-
-	if f != nil {
+	if f := s.flows[key]; f != nil {
+		s.mu.Unlock()
 		f.touch(s.touchGranNs)
 		_, _ = f.conn.Write(payload)
 		return
 	}
-	if ip.IsValid() {
-		if f = s.openFlow(key, ip, port); f != nil {
-			_, _ = f.conn.Write(payload)
-		}
-		return
-	}
-	if parsed, err := netip.ParseAddr(domain); err == nil {
-		parsed = parsed.Unmap()
-		if !parsed.Is4() {
-			return
-		}
-		if f = s.openFlow(key, parsed, port); f != nil {
-			_, _ = f.conn.Write(payload)
-		}
-		return
-	}
-	// A domain destination: resolve inside the tunnel without blocking the
-	// shared UDP socket.
-	s.mu.Lock()
-	if s.closed || len(s.flows)+len(s.pending) >= s.MaxFlows {
+	// Reserve the source and flow budget atomically through DNS and DialUDP.
+	if _, busy := s.pending[key]; busy || len(s.flows)+len(s.pending) >= s.MaxFlows || !s.bindSourceLocked(src) {
 		s.mu.Unlock()
 		return
 	}
-	s.pending[key] = struct{}{}
+	owner := s.sources[src]
+	s.pending[key] = true
 	s.mu.Unlock()
+
+	if ip.IsValid() {
+		if f := s.openFlow(key, ip, port, owner); f != nil {
+			_, _ = f.conn.Write(payload)
+		}
+		return
+	}
+	// Resolve domains inside the tunnel without blocking the shared socket.
 	data := append([]byte(nil), payload...)
 	s.wg.Add(1)
 	go func() {
@@ -633,28 +638,27 @@ func (s *Server) handleDatagram(src netip.AddrPort, p []byte) {
 		ctx, cancel := context.WithTimeout(s.ctx, upstream.DialTimeout)
 		resolved, err := s.Dialer.ResolveIPv4(ctx, domain)
 		cancel()
-		s.mu.Lock()
-		delete(s.pending, key)
-		s.mu.Unlock()
 		if err != nil {
+			s.finishPending(key)
 			return
 		}
-		if f := s.openFlow(key, resolved, port); f != nil {
+		if f := s.openFlow(key, resolved, port, owner); f != nil {
 			_, _ = f.conn.Write(data)
 		}
 	}()
 }
 
-func (s *Server) openFlow(key flowKey, ip netip.Addr, port uint16) *udpFlow {
-	dst := netip.AddrPortFrom(ip, port)
+func (s *Server) finishPending(key flowKey) {
 	s.mu.Lock()
-	full := s.closed || len(s.flows) >= s.MaxFlows
+	delete(s.pending, key)
 	s.mu.Unlock()
-	if full {
-		return nil
-	}
+}
+
+func (s *Server) openFlow(key flowKey, ip netip.Addr, port uint16, owner *association) *udpFlow {
+	dst := netip.AddrPortFrom(ip, port)
 	conn, err := s.Dialer.Net.DialUDP(dst)
 	if err != nil {
+		s.finishPending(key)
 		return nil
 	}
 	var hdr [10]byte
@@ -666,17 +670,14 @@ func (s *Server) openFlow(key flowKey, ip netip.Addr, port uint16) *udpFlow {
 	f.lastUsed.Store(time.Now().UnixNano())
 
 	s.mu.Lock()
-	if s.closed || len(s.flows) >= s.MaxFlows {
+	valid := s.pending[key]
+	delete(s.pending, key)
+	if !valid || s.closed || len(s.flows) >= s.MaxFlows {
 		s.mu.Unlock()
 		_ = conn.Close()
 		return nil
 	}
-	if existing := s.flows[key]; existing != nil {
-		s.mu.Unlock()
-		_ = conn.Close()
-		return existing
-	}
-	if _, bound := s.sources[key.src]; !bound {
+	if current, bound := s.sources[key.src]; !bound || current != owner {
 		// The owning association went away while we were dialing.
 		s.mu.Unlock()
 		_ = conn.Close()
@@ -774,29 +775,36 @@ func (s *Server) reapLoop() {
 					idle = append(idle, f)
 				}
 			}
-			// Forget owner-less sources that have no flows left.
-			if s.ownerlessCount.Load() > 0 {
-				for src, owner := range s.sources {
-					if owner != nil {
-						continue
-					}
-					has := false
-					for k := range s.flows {
-						if k.src == src {
-							has = true
-							break
-						}
-					}
-					if !has {
-						delete(s.sources, src)
-						s.ownerlessCount.Add(-1)
-					}
-				}
-			}
+			s.reapSourcesLocked()
 			s.mu.Unlock()
 			for _, f := range idle {
 				_ = f.conn.Close()
 			}
+		}
+	}
+}
+
+// reapSourcesLocked forgets unowned sources only after both active flows
+// and in-flight lookups/dials have finished. Caller holds mu for writing.
+func (s *Server) reapSourcesLocked() {
+	if s.ownerlessCount.Load() == 0 {
+		return
+	}
+	if s.busySources == nil {
+		s.busySources = make(map[netip.AddrPort]struct{}, len(s.flows)+len(s.pending))
+	}
+	busy := s.busySources
+	clear(busy)
+	for k := range s.flows {
+		busy[k.src] = struct{}{}
+	}
+	for k := range s.pending {
+		busy[k.src] = struct{}{}
+	}
+	for src, owner := range s.sources {
+		if _, ok := busy[src]; owner == nil && !ok {
+			delete(s.sources, src)
+			s.ownerlessCount.Add(-1)
 		}
 	}
 }

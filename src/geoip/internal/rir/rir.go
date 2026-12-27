@@ -55,7 +55,7 @@ func ParseDelegated(r io.Reader, cc string) ([]Range, error) {
 		}
 		b := start.As4()
 		s := uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
-		if uint64(s)+count > 1<<32 {
+		if count > 1<<32-uint64(s) {
 			return nil, fmt.Errorf("line %d: range runs past the end of the IPv4 space", line)
 		}
 		out = append(out, Range{Start: s, Count: count})
