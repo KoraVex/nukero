@@ -94,7 +94,8 @@ extension BackendSyncDecisionTests {
         let plist = ["CFBundleIdentifier": "com.example.fixture", "CFBundleExecutable": "Fixture", "CFBundlePackageType": "APPL"]
         try PropertyListEncoder().encode(plist).write(to: app.appendingPathComponent("Contents/Info.plist"))
         let installer = backend.appendingPathComponent("install.sh")
-        try Data("exit 42\n".utf8).write(to: installer)
+        let script = "if /usr/bin/xattr \"$0\" | grep -qx com.apple.quarantine; then exit 44; fi\nexit 42\n"
+        try Data(script.utf8).write(to: installer)
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: installer.path)
 
         func run(_ exe: String, _ args: [String]) throws -> (Int32, String) {
@@ -113,6 +114,9 @@ extension BackendSyncDecisionTests {
         let details = try run("/usr/bin/codesign", ["-dvvv", app.path]).1
         let hash = try XCTUnwrap(details.split(separator: "\n").first { $0.hasPrefix("CDHash=") }).dropFirst(7)
         let args = ["-c", GitHubReleaseUpdater.stageBackend, "test", app.path, "cdhash H\"\(hash)\"", "install.sh"]
+        // As after a browser download approved with «Open Anyway».
+        XCTAssertEqual(try run("/usr/bin/xattr", ["-wr", "com.apple.quarantine", "01c3;65a00000;Safari;", app.path]).0, 0)
+        XCTAssertTrue(try run("/bin/bash", ["-c", "xattr \"$1\" >&2", "test", installer.path]).1.contains("com.apple.quarantine"))
         let accepted = try run("/bin/bash", args)
         XCTAssertEqual(accepted.0, 42, accepted.1)
         try Data("exit 43\n".utf8).write(to: installer)

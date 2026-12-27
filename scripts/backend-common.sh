@@ -397,11 +397,22 @@ nukero_stage_backend_payload() {
 # replaces the target by rename. A running script or a mapped signed binary keeps its old inode, and an
 # interrupted install never leaves a half-written file. Run by install.sh as root.
 # Usage: nukero_install_file <owner:group> <mode> <source> <target>
+# An app downloaded with a browser carries com.apple.quarantine on every bundled file, and launchd
+# refuses to load a quarantined plist (error 5). `cp -X` and `ditto --noqtn` still copy the attribute,
+# so remove it explicitly and check. Call only on a private copy of an already verified payload.
+nukero_clear_quarantine() {
+    xattr -d com.apple.quarantine "$1" 2>/dev/null || true
+    if xattr "$1" 2>/dev/null | grep -qx com.apple.quarantine; then
+        echo "[!] Cannot remove the quarantine attribute from $1" >&2
+        return 1
+    fi
+}
+
 nukero_install_file() {
     local owner="$1" mode="$2" src="$3" dst="$4" tmp
     tmp="$(mktemp "$(dirname "${dst}")/.$(basename "${dst}").XXXXXX")" || return 1
     # chown clears setuid bits, so the mode is set last.
-    if cp -f "${src}" "${tmp}" && chown "${owner}" "${tmp}" && chmod "${mode}" "${tmp}" && mv -f "${tmp}" "${dst}"; then
+    if cp -f "${src}" "${tmp}" && nukero_clear_quarantine "${tmp}" && chown "${owner}" "${tmp}" && chmod "${mode}" "${tmp}" && mv -f "${tmp}" "${dst}"; then
         return 0
     fi
     rm -f "${tmp}"
@@ -440,7 +451,7 @@ nukero_install_step() {
 # Reload one LaunchDaemon. `bootout` can return while the old job is still exiting, and `bootstrap`
 # then fails with "operation in progress": wait until the job is gone and retry before giving up.
 nukero_reload_service() {
-    local label="$1" plist="$2" i rc
+    local label="$1" plist="$2" i rc reason=""
     nukero_bounded 10 launchctl bootout "system/${label}" >/dev/null 2>&1 || true
     for ((i=0; i<50; i++)); do
         rc=0
@@ -449,10 +460,14 @@ nukero_reload_service() {
         sleep 0.2
     done
     for i in 1 2 3; do
-        if nukero_bounded 10 launchctl bootstrap system "$plist" >/dev/null 2>&1; then return 0; fi
+        rc=0
+        reason="$(nukero_bounded 10 launchctl bootstrap system "$plist" 2>&1)" || rc=$?
+        [[ "$rc" != 0 ]] || return 0
         sleep 1
     done
-    echo "[!] Installation failed: bootstrap ${label}" >&2
+    # The app shows only the last line of stderr, so launchd's reason goes on it.
+    reason="${reason%%$'\n'*}"
+    echo "[!] Installation failed: bootstrap ${label}: ${reason:-exit ${rc}}" >&2
     return 1
 }
 

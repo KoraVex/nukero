@@ -54,7 +54,7 @@ public final class AppUninstaller {
             return L("Удаление отменено — пароль администратора не введён. Ничего не изменилось.")
         }
         // The last lines carry the reason and, for groups macOS refused to delete, the commands to finish.
-        let tail = VGFormatters.stripANSI(stderr)
+        let tail = VGFormatters.stripOsascriptWrapper(VGFormatters.stripANSI(stderr))
             .split(separator: "\n")
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
