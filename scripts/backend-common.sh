@@ -19,7 +19,7 @@ nukero_compute_backend_hash() {
                 swift_inputs+=("${src_dir}")
             done
         fi
-        find src install.sh scripts/backend-common.sh scripts/fetch-third-party.sh scripts/fetch-build-tools.sh \
+        find src install.sh scripts/backend-common.sh scripts/fetch-third-party.sh scripts/fetch-build-tools.sh scripts/build-geoip-ru.sh \
             "${swift_inputs[@]}" -type f \
             ! -name 'nukero-xray' ! -name 'nukero-exec' ! -name 'nukero-awg' \
             ! -name '*_test.go' \
@@ -77,12 +77,17 @@ nukero_assert_root_owned_chain() {
     done
 }
 
+_nukero_third_party_ready() {
+    [[ -x "$1/sing-box" && -x "$1/xray" && -s "$1/rulesets/geosite-ru.srs" &&
+       -s "$1/rulesets/geoip-ru.srs" && -s "$1/rulesets/geosite-category-ads-all.srs" ]]
+}
+
 # Pinned sing-box / Xray for builds from source: NUKERO_THIRD_PARTY_DIR if set, else a per-pin
 # cache under ~/Library/Caches/Nukero filled by scripts/fetch-third-party.sh. Prints the directory.
 nukero_ensure_third_party_dir() {
     local repo_root="$1"
     if [[ -n "${NUKERO_THIRD_PARTY_DIR:-}" ]]; then
-        if [[ ! -x "${NUKERO_THIRD_PARTY_DIR}/sing-box" || ! -x "${NUKERO_THIRD_PARTY_DIR}/xray" || ! -s "${NUKERO_THIRD_PARTY_DIR}/rulesets/geosite-ru.srs" ]]; then
+        if ! _nukero_third_party_ready "${NUKERO_THIRD_PARTY_DIR}"; then
             echo "NUKERO_THIRD_PARTY_DIR=${NUKERO_THIRD_PARTY_DIR} lacks sing-box/xray/rulesets; run scripts/fetch-third-party.sh" >&2
             return 1
         fi
@@ -98,7 +103,7 @@ nukero_ensure_third_party_dir() {
         declare -f nukero_build_singbox _nukero_go _nukero_go_target _nukero_abs_output _nukero_write_go_notices
     } | shasum -a 256 | awk '{print substr($1, 1, 16)}')"
     local cache="${HOME}/Library/Caches/Nukero/third_party/${arch}-${pin}"
-    if [[ ! -x "${cache}/sing-box" || ! -x "${cache}/xray" || ! -s "${cache}/rulesets/geosite-ru.srs" ]]; then
+    if ! _nukero_third_party_ready "${cache}"; then
         "${repo_root}/scripts/fetch-third-party.sh" "${cache}" "${arch}" >&2 || return 1
     fi
     printf '%s\n' "${cache}"
@@ -341,6 +346,10 @@ nukero_stage_backend_payload() {
     if [[ -f "${repo_root}/scripts/fetch-build-tools.sh" ]]; then
         cp "${repo_root}/scripts/fetch-build-tools.sh" "${dest_dir}/scripts/fetch-build-tools.sh"
         chmod +x "${dest_dir}/scripts/fetch-build-tools.sh"
+    fi
+    if [[ -f "${repo_root}/scripts/build-geoip-ru.sh" ]]; then
+        cp "${repo_root}/scripts/build-geoip-ru.sh" "${dest_dir}/scripts/build-geoip-ru.sh"
+        chmod +x "${dest_dir}/scripts/build-geoip-ru.sh"
     fi
     if [[ -d "${repo_root}/src" ]]; then
         rsync -a --exclude='__pycache__' --exclude='*.pyc' --exclude='xray/xray.json' --exclude='servers.json' --exclude='.DS_Store' \
